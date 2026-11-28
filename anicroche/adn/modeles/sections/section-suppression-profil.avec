@@ -15,6 +15,7 @@
             ? "Ce profil est le seul de votre compte : il ne peut être ni supprimé ni anonymisé. Créez d'abord un autre profil."
         : null
 
+    $nombre_derives_suppression = $profil.derives?.length ?? 0
     $exemple_derive_suppression = `@${$profil.identifiant}.exemple devient @${$profil.identifiant}-exemple`
 
     $mettre_a_jour_sort_suppression = () =>

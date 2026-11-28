@@ -508,6 +508,7 @@ const transformer_modele = (annotations) =>
                 entry               : typeof champ_brut.entry === 'string' ? champ_brut.entry : null,
                 key                 : typeof champ_brut.key === 'string' ? champ_brut.key : null,
                 champs_jonction     : Array.isArray(champ_brut.fields) ? champ_brut.fields : [],
+                on                  : champ_brut.on ?? null,
                 count               : String(champ_brut.count),
                 min                 : count.min,
                 max                 : count.max,
@@ -646,6 +647,55 @@ const decrire_jonction = (table_source, table_cible, rel, relation) =>
     }
 }
 
+// on : { champ_cible : "modèle" }, où <champ> est la valeur d'un champ de la table source et *
+// n'importe quelle suite de caractères. Lu une fois toutes les clefs étrangères ajoutées, pour
+// qu'un modèle puisse en citer une
+const MORCEAU_MODELE = /<([a-zA-Z_]\w*)>|(\*)|([^<*]+)/g
+
+const decrire_correspondance = (table_source, table_cible, on, nom_relation) =>
+{
+    const refuser = (raison) =>
+    {
+        console.log(`/!\\ relation \`${nom_relation}\` ignorée : on ${raison}`)
+        return null
+    }
+
+    if (typeof on !== 'object' || Array.isArray(on) || !Object.keys(on).length)
+        return refuser("s'écrit { champ_cible : \"modèle\" }")
+
+    const est_comparable = (table, nom) =>
+    {
+        const champ = table.fields.find(f => f.name === nom)
+        return champ && !champ.treatment
+    }
+
+    const correspondance = []
+    for (const [champ, modele] of Object.entries(on))
+    {
+        if (typeof modele !== 'string' || !modele)
+            return refuser(`: modèle de \`${champ}\` attendu entre guillemets`)
+        if (!est_comparable(table_cible, champ))
+            return refuser(`: \`${champ}\` n'est pas un champ non haché ni chiffré de \`${table_cible.name}\``)
+
+        const morceaux = []
+        let longueur = 0
+        for (const [brut, champ_source, joker, texte] of modele.matchAll(MORCEAU_MODELE))
+        {
+            longueur += brut.length
+            if (champ_source && !est_comparable(table_source, champ_source))
+                return refuser(`: <${champ_source}> n'est pas un champ non haché ni chiffré de \`${table_source.name}\``)
+            if (texte?.includes('\\'))
+                return refuser(`: le modèle de \`${champ}\` ne peut pas contenir \\`)
+            morceaux.push(champ_source ? { champ: champ_source } : joker ? { joker: true } : { texte })
+        }
+        if (longueur !== modele.length)
+            return refuser(`: modèle de \`${champ}\` invalide (« ${modele} »)`)
+
+        correspondance.push({ champ, morceaux })
+    }
+    return correspondance
+}
+
 const resoudre_relations = (tables) =>
 {
     const index = {}
@@ -679,7 +729,16 @@ const resoudre_relations = (tables) =>
                 rev_restrict_search : rel.rev_restrict_search ?? null
             }
 
-            if (rel.min === 'N' && rel.max === 'N')
+            if (rel.on !== null)
+            {
+                if (rel.min === 'N' || rel.key || rel.champs_jonction.length)
+                {
+                    console.log(`/!\\ \`${table.name}.${rel.champ_source}\` : on n'est accepté ni sur une relation N-N, ni avec key ou fields`)
+                    continue
+                }
+                relation.on = rel.on
+            }
+            else if (rel.min === 'N' && rel.max === 'N')
             {
                 const nom_source = table.entry_name ?? table.name
                 relation.table_jonction       = `${rel.champ_source}_${table.name}`
@@ -742,7 +801,18 @@ const resoudre_relations = (tables) =>
         delete table._relations
     }
 
-    return relations
+    return relations.filter(relation =>
+    {
+        if (!relation.on)
+            return true
+        const on = relation.on
+        delete relation.on
+        relation.correspondance = decrire_correspondance(
+            index[relation.table_source], index[relation.table_cible], on,
+            `${relation.table_source}.${relation.champ_source}`
+        )
+        return relation.correspondance !== null
+    })
 }
 
 // ─── Chargement ───────────────────────────────────────────────────────────────

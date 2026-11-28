@@ -100,18 +100,19 @@
         ref   : comptes
         count : N-N
     }
+
+    # Profils dérivés d un profil racine : @racine.nom (sens inverse : is_derive_of_profil)
+    {
+        name  : derives
+        entry : derive
+        ref   : profils
+        count : 0-N
+        on    : { identifiant : "<identifiant>.*" }
+    }
 ]
 
 @rules [
     restrict_update : "#gerants.id = $context.compte.id"
-]
-
-@routes [
-    {
-        path   : /profil/<$id>/derives
-        method : get
-        action : $compter_profils_derives($request)
-    }
 ]
 
 @script [
@@ -406,19 +407,5 @@
                 )
               + `<p>Si ni vous ni un autre gérant de ce profil n'êtes à l'origine de ce changement, changez votre mot de passe et fermez les sessions que vous ne reconnaissez pas.</p>`
             )
-    }
-
-    $compter_profils_derives = async ($request) =>
-    {
-        await $exiger_compte()
-
-        const id = $request.params.id
-        if (!await est_gerant(id))
-            return $indicate(404, "Introuvable")
-
-        const profil = await $search_one('profil', `#id = $id`, { $id: id })
-        const derives = profil.identifiant.includes('.') ? [] : await chercher_derives(profil.identifiant)
-
-        return $indicate(200, "Profils dérivés comptés", { nombre: derives.length })
     }
 ]

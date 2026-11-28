@@ -25,13 +25,13 @@
         bases.unshift(base_actuelle)
     $options_edition = bases.map(base => ({ etiquette: base, nom: base }))
 
-    // $nombre_derives_edition est chargé par la page avant son affichage
+    const nombre_derives = $profil.derives?.length ?? 0
     if (base_actuelle)
         $choix_type_edition = racines_gerees.length < LIMITE_RACINES
     else
     {
-        $choix_type_edition    = $nombre_derives_edition === 0 && $options_edition.length > 0
-        $a_des_derives_edition = $nombre_derives_edition > 0
+        $choix_type_edition    = nombre_derives === 0 && $options_edition.length > 0
+        $a_des_derives_edition = nombre_derives > 0
     }
 
     // Le type est lu dans le formulaire : l'événement input précède le change qui met à jour $type_edition

@@ -84,6 +84,10 @@ const afficher_schemas = ({ tables, relations }) =>
                 ligne += `  (FK : ${rel.cle_etrangere})`
             if (rel.table_jonction)
                 ligne += `  (jonction : ${rel.table_jonction})`
+            if (rel.correspondance)
+                ligne += `  (on : ${rel.correspondance.map(({ champ, morceaux }) =>
+                    `${champ} ~ ${morceaux.map(m => m.joker ? '*' : m.champ ? `<${m.champ}>` : m.texte).join('')}`
+                ).join(', ')})`
             console.log(ligne)
         }
         console.log('')

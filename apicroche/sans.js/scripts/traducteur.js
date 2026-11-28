@@ -54,6 +54,33 @@ export const resoudre_relation = (schemas, modele, token) =>
     return null
 }
 
+// Condition de jointure d'une relation déclarée par `on` : chaque champ de la cible est égal à
+// son modèle, ou lui ressemble (LIKE) quand le modèle contient *. Les valeurs de la source sont
+// alors échappées, pour que leurs % et _ ne comptent pas comme des jokers
+const echapper_like     = (texte) => texte.replace(/[!%_]/g, '!$&')
+const echapper_like_sql = (colonne) => `REPLACE(REPLACE(REPLACE(${colonne}, '!', '!!'), '%', '!%'), '_', '!_')`
+const texte_sql         = (texte) => `'${texte.replace(/'/g, "''")}'`
+
+export const sql_correspondance = (relation, alias_source, alias_cible) =>
+    relation.correspondance.map(({ champ, morceaux }) =>
+    {
+        const colonne   = `\`${alias_cible}\`.\`${champ}\``
+        const ressemble = morceaux.some(morceau => morceau.joker)
+        const parties   = morceaux.map(morceau =>
+        {
+            if (morceau.joker)
+                return "'%'"
+            if (morceau.champ)
+            {
+                const source = `\`${alias_source}\`.\`${morceau.champ}\``
+                return ressemble ? echapper_like_sql(source) : source
+            }
+            return texte_sql(ressemble ? echapper_like(morceau.texte) : morceau.texte)
+        })
+        const valeur = parties.length === 1 ? parties[0] : `CONCAT(${parties.join(', ')})`
+        return ressemble ? `${colonne} LIKE ${valeur} ESCAPE '!'` : `${colonne} = ${valeur}`
+    }).join(' AND ')
+
 // ─── Utilitaires de valeurs ───────────────────────────────────────────────────
 
 const UNITES_MS  = { s: 1000, m: 60 * 1000, h: 60 * 60 * 1000, d: 24 * 60 * 60 * 1000 }
@@ -481,7 +508,14 @@ const ajouter_jointures = (schemas, requete, chemin_relations) =>
         const pk_source    = table_source.primary[0]
         const pk_cible     = table_cible.primary[0]
 
-        if (relation.table_jonction)
+        if (relation.correspondance)
+        {
+            const [alias_source, alias_cible] = direct ? [alias_courant, alias_enfant] : [alias_enfant, alias_courant]
+            requete.sql_jointures.push(
+                `LEFT JOIN \`${modele_enfant.name}\` AS \`${alias_enfant}\` ON ${sql_correspondance(relation, alias_source, alias_cible)}`
+            )
+        }
+        else if (relation.table_jonction)
         {
             const [cle_source, cle_cible] = relation.modele_jonction.primary
             const alias_jonction = `${relation.table_jonction}_${numero}`

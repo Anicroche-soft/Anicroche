@@ -109,6 +109,7 @@ Déclare la liste des champs de la table. Chaque champ est un dictionnaire `{ }`
 | `fallback`, `fallback_default` | [Repli](#fallback--replis) d'un champ de la clef primaire dans les recherches |
 | `ref`, `entry` | Table cible et nom d'entrée d'une [relation](#relations) |
 | `key`, `fields` | Colonne visée et colonnes supplémentaires de la table de jonction d'une relation `N-N` (voir [Tables de jonction](#tables-de-jonction-relation-n-n)) |
+| `on` | [Correspondance](#on--relation-sans-clef-étrangère) qui établit une relation sans clef étrangère |
 | `can_create`, `prior_create`, `post_create` | Route automatique `POST` (voir [Routes](routes.md#post-entrée--création)) |
 | `can_update`, `prior_update`, `post_update` | Route automatique `PATCH` (voir [Routes](routes.md#patch-entréeclef--modification)) |
 | `can_search`, `restrict_search`, `prior_search`, `post_search` | Routes automatiques `GET` (voir [Routes](routes.md#get-table-et-get-entréeclef--recherche)) |
@@ -375,6 +376,39 @@ Les clefs étrangères sont de vraies contraintes en base (`ON UPDATE CASCADE`) 
 - une référence vers une entrée inexistante est refusée (réponse `422` sur les routes automatiques).
 
 La colonne d'une relation peut être déclarée explicitement dans `@fields` sous le même nom (par exemple pour lui donner `can_create`) : elle est alors réutilisée comme clef étrangère.
+
+### `on` — Relation sans clef étrangère
+
+Par défaut, une relation lie les entrées dont la clef étrangère (`id_<entrée>`) est égale à la clef primaire de l'autre table. `on` établit à la place la relation par une **correspondance** entre leurs champs : aucune colonne ni clef étrangère n'est créée.
+
+```
+# modèle profils (entrée : profil)
+{
+    name  : derives
+    entry : derive
+    ref   : profils
+    count : 0-N
+    on    : { identifiant : "<identifiant>.*" }
+}
+```
+
+Ici, les dérivés du profil `anicroche` sont les profils dont l'identifiant commence par `anicroche.` (`anicroche.royaume`…).
+
+`on` associe à chaque champ de la **table cible** un modèle :
+
+| Dans le modèle | Signification |
+|---|---|
+| `<champ>` | Valeur d'un champ de la **table source** |
+| `*` | N'importe quelle suite de caractères, même vide |
+| autre texte | Texte à l'identique (sans `\`) |
+
+- Sans `*`, le champ cible doit être égal au modèle (`{ id_auteur : "<id>" }` équivaut à la relation par défaut, sans clef étrangère) ; avec `*`, il doit lui ressembler (`LIKE`, où les `%` et `_` des valeurs de la source ne comptent pas comme des jokers).
+- Plusieurs champs cibles doivent tous correspondre.
+- Un champ sans valeur (`NULL`) ne correspond à rien.
+- Les champs cités ne peuvent être ni hachés ni chiffrés.
+- La relation se traverse comme les autres, dans les conditions (`#derives.identifiant`) et les projections (`select: 'derives.identifiant'`), dans les deux sens (`is_derive_of_profil`), avec les mêmes règles d'accès (`can_search`, `rev_can_search`…). Le sens direct d'une relation `0-N`/`1-N` donne une liste, son sens inverse une entrée unique (la première, si plusieurs correspondent).
+- Comme rien ne lie les entrées en base, rien n'en garantit l'intégrité : une entrée peut être supprimée même si d'autres lui correspondent.
+- `on` n'est accepté ni sur une relation `N-N`, ni avec `key` ou `fields`.
 
 ### Tables de jonction (relation `N-N`)
 

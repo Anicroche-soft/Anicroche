@@ -3,7 +3,7 @@ import crypto from 'node:crypto'
 
 import { hacher_hmac, hacher_argon2, chiffrer_aes, dechiffrer_aes } from './crypto.js'
 import { evaluer, ERREUR as ERREUR_AUGURE } from './augure.js'
-import { trouver_table, resoudre_relation as resoudre_projection_relation, preparer_lecture, traduire_now_sql } from './traducteur.js'
+import { trouver_table, resoudre_relation as resoudre_projection_relation, preparer_lecture, traduire_now_sql, sql_correspondance } from './traducteur.js'
 import { lire_tri, tri_par_defaut, tri_en_sql, clause_tri, comparable, comparer_lignes } from './tri.js'
 
 // Les requêtes contiennent des données personnelles : elles ne sont journalisées qu'en dev
@@ -447,6 +447,46 @@ const projeter_lignes_select = async (schemas, modele, lignes, select, contexte_
 
         const pk_source = trouver_pk(table_source)
         const pk_cible = trouver_pk(table_cible)
+
+        if (relation.correspondance)
+        {
+            // Relation déclarée par on : les couples (ligne, entrée liée) sont lus par une
+            // jointure, puis les entrées liées par lire_liees pour les restrictions et les replis
+            const est_direct   = sens === 'direct'
+            const modele_ligne = est_direct ? table_source : table_cible
+            const cle_ligne    = trouver_pk(modele_ligne)?.name
+            const cle_enfant   = trouver_pk(modele_enfant)?.name
+            const en_liste     = est_direct ? relation.max === 'N' : relation.max !== 'N'
+            const ids_lignes   = [...new Set(lignes.map(ligne => ligne[cle_ligne]).filter(v => v !== undefined && v !== null))]
+
+            let liens = []
+            if (ids_lignes.length)
+            {
+                const [alias_source, alias_cible] = est_direct ? ['__ligne', '__liee'] : ['__liee', '__ligne']
+                liens = (await pool().query(
+                    `SELECT \`__ligne\`.\`${cle_ligne}\` AS \`ligne\`, \`__liee\`.\`${cle_enfant}\` AS \`liee\``
+                  + ` FROM \`${modele_ligne.name}\` AS \`__ligne\``
+                  + ` JOIN \`${modele_enfant.name}\` AS \`__liee\` ON ${sql_correspondance(relation, alias_source, alias_cible)}`
+                  + ` WHERE \`__ligne\`.\`${cle_ligne}\` IN (${ids_lignes.map(() => '?').join(', ')})`,
+                    ids_lignes
+                ))[0]
+            }
+
+            const liens_par_ligne = indexer_lignes_par_clef(liens, 'ligne')
+            const relatives       = (await lire_liees(modele_enfant, cle_enfant, [...new Set(liens.map(lien => lien.liee))]))
+                .map(ligne_rel => traiter_lecture(modele_enfant, ligne_rel))
+
+            // Les entrées liées gardent l'ordre de leur modèle
+            for (let i = 0; i < lignes.length; i++)
+            {
+                const liees   = new Set((liens_par_ligne.get(lignes[i][cle_ligne]) ?? []).map(lien => lien.liee))
+                const entrees = relatives.filter(ligne_rel => liees.has(ligne_rel[cle_enfant]))
+                const valeurs = spec.select ? await projection_enfant(entrees) : entrees.map(ligne_rel => ({ ...ligne_rel }))
+                resultats[i][token] = en_liste ? valeurs : valeurs[0] ?? null
+            }
+
+            continue
+        }
 
         if (relation.table_jonction)
         {
