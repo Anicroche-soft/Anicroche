@@ -101,6 +101,14 @@
         count : N-N
     }
 
+    # Paramètres du profil (voir parametres.sans), dont seuls les publics se lisent par tous
+    {
+        name       : parametres
+        count      : 0-N
+        as         : proprietaire
+        can_search : ':)'
+    }
+
     # Profils dérivés d un profil racine : @racine.nom (sens inverse : is_derive_of_profil)
     {
         name  : derives
@@ -206,6 +214,10 @@
             id_compte: $context.compte.id,
             id_profil: $values.id
         })
+
+        // POST /profil { …, parametres } : paramètres choisis avant la création du profil
+        // (localStorage du site), les invalides ignorés
+        await $enregistrer_parametres($values.id, 'profil', $body.parametres)
     }
 
     // PATCH /profil/<id> { identifiant, mot_de_passe } : changer d identifiant demande le mot de

@@ -901,16 +901,16 @@ const construire_conditionnel = (chaine, donnees) =>
 
             if (deps_null.size > 0)
             {
-                const desabonner = observer_sculpteur((propriete) =>
+                const reagir = () =>
                 {
-                    if (!deps_null.has(propriete)) return
-                    if (!ancre_debut.parentNode) { desabonner(); return }
                     if (en_retrait(ancre_debut)) return
 
-                    const val = lire_dependance_par_clef(propriete, donnees.args)
-                    if (val === null || val === undefined) return
-
-                    deps_null.delete(propriete)
+                    for (const clef of [ ...deps_null ])
+                    {
+                        const val = lire_dependance_par_clef(clef, donnees.args)
+                        if (val !== null && val !== undefined)
+                            deps_null.delete(clef)
+                    }
 
                     const nouvelle_branche = evaluer_chaine(chaine, donnees)
                     if (nouvelle_branche !== branche_active)
@@ -921,20 +921,24 @@ const construire_conditionnel = (chaine, donnees) =>
 
                     if (deps_null.size === 0)
                         desabonner()
+                }
+
+                const desabonner = observer_sculpteur((propriete) =>
+                {
+                    if (!deps_null.has(propriete)) return
+                    if (hors_document(ancre_debut, desabonner, reagir)) return
+
+                    const val = lire_dependance_par_clef(propriete, donnees.args)
+                    if (val === null || val === undefined) return
+
+                    reagir()
                 })
             }
         }
         else
         {
-            const desabonner = observer_sculpteur((propriete) =>
+            const reagir = () =>
             {
-                if (!deps_condition.has(propriete)) return
-
-                if (!ancre_debut.parentNode)
-                {
-                    desabonner()
-                    return
-                }
                 if (en_retrait(ancre_debut))
                     return
 
@@ -952,6 +956,13 @@ const construire_conditionnel = (chaine, donnees) =>
                     branche_en_attente = nouvelle_branche
                 else
                     executer_transition(nouvelle_branche)
+            }
+
+            const desabonner = observer_sculpteur((propriete) =>
+            {
+                if (!deps_condition.has(propriete)) return
+                if (hors_document(ancre_debut, desabonner, reagir)) return
+                reagir()
             })
         }
     }
@@ -1026,15 +1037,8 @@ const construire_cle = (bloc, donnees, construire_contenu = null, nom_ancre = `@
         }
     }
 
-    const desabonner = observer_sculpteur((propriete) =>
+    const reagir = () =>
     {
-        if (!ancre_debut._avec_deps?.has(propriete)) return
-
-        if (!ancre_debut.parentNode)
-        {
-            desabonner()
-            return
-        }
         if (en_retrait(ancre_debut))
             return
 
@@ -1063,6 +1067,13 @@ const construire_cle = (bloc, donnees, construire_contenu = null, nom_ancre = `@
             }
             reconstruire()
         })
+    }
+
+    const desabonner = observer_sculpteur((propriete) =>
+    {
+        if (!ancre_debut._avec_deps?.has(propriete)) return
+        if (hors_document(ancre_debut, desabonner, reagir)) return
+        reagir()
     })
 
     return [ancre_debut, ...noeuds_actifs, ancre_fin]
@@ -1312,19 +1323,18 @@ const construire_for_each = (bloc, donnees) =>
 
     if (deps_source.size > 0)
     {
+        const reagir = () =>
+        {
+            if (en_retrait(ancre_debut))
+                return
+            executer_rendu()
+        }
+
         const desabonner = observer_sculpteur((propriete) =>
         {
             if (!deps_source.has(propriete)) return
-
-            if (!ancre_debut.parentNode)
-            {
-                desabonner()
-                return
-            }
-            if (en_retrait(ancre_debut))
-                return
-
-            executer_rendu()
+            if (hors_document(ancre_debut, desabonner, reagir)) return
+            reagir()
         })
     }
 
@@ -1736,6 +1746,7 @@ const construire_apres_script = (attente_script, construire, modele_actif, class
             if (!present()) return false
             for (const n of attente.noeuds)
             {
+                n._avec_retrait = true
                 nettoyer_noeud(n)
                 n.parentNode?.removeChild(n)
             }
@@ -1847,6 +1858,7 @@ const construire_modele = (bloc, donnees, options = {}) =>
             const modeles_englobants = reprendre_modeles_englobants()
             for (const n of noeuds_attente)
             {
+                n._avec_retrait = true
                 nettoyer_noeud(n)
                 n.parentNode?.removeChild(n)
             }
@@ -2158,6 +2170,12 @@ const construire_modele = (bloc, donnees, options = {}) =>
 
 const monter_noeud = (noeud) =>
 {
+    if (blocs_en_attente.size && !reprise_prevue)
+    {
+        reprise_prevue = true
+        queueMicrotask(reprendre_blocs_en_attente)
+    }
+
     if (noeud.nodeType === 1)
     {
         // Un nœud en cours de retrait a déjà été démonté : il ne doit pas être remonté
@@ -2193,6 +2211,43 @@ const retire_du_document = (noeud) =>
         return false
     const element = noeud.nodeType === 1 ? noeud : noeud.parentElement
     return !element || element._avec_monte !== undefined
+}
+
+// Un bloc réactif (@if, @for, @key) dont une variable change avant son insertion dans le
+// document (contenu construit pendant qu un modèle d attente reste affiché, par exemple) n a
+// pas encore de parent : il ne peut pas se reconstruire. Il garde son abonnement, et sa réaction
+// est reprise au prochain montage de nœuds, qui suit une insertion. Seul un bloc retiré par le
+// cadriciel (_avec_retrait) se désabonne. Renvoie vrai si le bloc ne peut pas réagir maintenant
+const blocs_en_attente = new Map()
+let reprise_prevue      = false
+
+const hors_document = (ancre, desabonner, reagir) =>
+{
+    if (ancre.parentNode)
+        return false
+    if (ancre._avec_retrait)
+    {
+        blocs_en_attente.delete(ancre)
+        desabonner()
+    }
+    else
+        blocs_en_attente.set(ancre, reagir)
+    return true
+}
+
+const reprendre_blocs_en_attente = () =>
+{
+    reprise_prevue = false
+    for (const [ancre, reagir] of [ ...blocs_en_attente ])
+    {
+        if (ancre._avec_retrait)
+            blocs_en_attente.delete(ancre)
+        else if (ancre.parentNode)
+        {
+            blocs_en_attente.delete(ancre)
+            reagir()
+        }
+    }
 }
 
 const en_retrait = (noeud) =>

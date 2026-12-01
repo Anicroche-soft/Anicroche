@@ -9,8 +9,6 @@
     # sans son anicroche
     {
         name         : id_anicroche
-        type         : char
-        size         : 1-48
         can_create   : ':)'
         can_search   : ':)'
         prior_create : $verifier_source($values)

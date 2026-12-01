@@ -17,6 +17,7 @@ pages : {
 routes : {
     accueil             : { path : /,                     model : page-accueil }
     gadgets             : { path : /gadgets,              model : page-gadgets }
+    parametres          : { path : /parametres,           model : page-parametres }
     connexion           : { path : /connexion,            model : page-connexion }
     profil              : { path : [/profil, /compte],    model : page-profil }
     creation_profil     : { path : /profil/creation,      model : page-creation-profil }

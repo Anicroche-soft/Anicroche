@@ -43,6 +43,18 @@
         flex-shrink: 0;
     }
 
+    /* Désactivé ($desactive) : l allure d un champ non modifiable */
+    .bouton-soumission:disabled,
+    .bouton-soumission:disabled:hover {
+        border-color: var(--c-vif);
+
+        cursor: not-allowed;
+
+        --f-fond: transparent;
+        --c-fond: var(--c-analogue);
+        --c-flux: var(--c-vif);
+    }
+
     /* Deux traits de 10 sur un tour de 100, à un demi-tour l un de l autre : centrés au départ
        en haut et en bas. Les décalages sont calculés par $attendre_action : un calc() qui donne
        un nombre sans unité n est pas accepté par stroke-dashoffset */
@@ -128,12 +140,14 @@
     }
 ]
 
-@args [$type : :(]
+# $desactive : le bouton ne peut pas être utilisé (rien à envoyer…)
+@args [$type : :(, $desactive : :(]
 
 <button
     .bouton .bouton-soumission
     type="submit"
     [$type] ? value="$type"
+    [$desactive] ? disabled
 >
     @stud
 

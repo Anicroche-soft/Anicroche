@@ -41,7 +41,7 @@ const est_default_cadriciel = (valeur) =>
 
 const default_sql = (champ) =>
 {
-    if (!champ.default || est_default_cadriciel(champ.default)) return ''
+    if (champ.default === null || champ.default === undefined || est_default_cadriciel(champ.default)) return ''
     const now = parser_default_now(champ.default)
     if (now)
     {
@@ -58,7 +58,7 @@ const forme_expression = (valeur) =>
 
 const normaliser_default = (champ) =>
 {
-    if (!champ.default || est_default_cadriciel(champ.default)) return null
+    if (champ.default === null || champ.default === undefined || est_default_cadriciel(champ.default)) return null
     const now = parser_default_now(champ.default)
     if (now)
     {

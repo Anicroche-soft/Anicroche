@@ -45,3 +45,75 @@ types_anicroches : {
         ]
     }
 }
+
+types_parametres : {
+    teinte : {
+        libelle        : Teinte
+        proprietaire   : profil
+        format         : angle
+        defaut         : 30
+        hors_connexion : :)
+        public         : :)
+    }
+    langue_ecriture : {
+        libelle      : "Langue d'écriture"
+        proprietaire : profil
+        format       : langue
+        defaut       : en
+        nombre       : 1-1
+    }
+    region_ecriture : {
+        libelle      : "Région d'écriture"
+        proprietaire : profil
+        format       : region
+        nombre       : 1-1
+        portee       : langue_ecriture
+    }
+    theme : {
+        libelle          : Thème
+        description      : "Le thème adaptatif suit le jour et la nuit"
+        proprietaire     : compte
+        format           : clair/sombre/appareil/adaptatif
+        libelles_valeurs : {
+            clair     : Clair
+            sombre    : Sombre
+            appareil  : "Thème de l'appareil"
+            adaptatif : "Thème adaptatif"
+        }
+        defaut           : appareil
+        hors_connexion   : :)
+    }
+    fonctionnalites_age : {
+        libelle        : "Fonctionnalités liées à l'âge"
+        description    : "Autorise l'utilisatoin de votre âge pour certaines foncitonnalités du site"
+        proprietaire   : compte
+        format         : booleen
+        defaut         : 0
+        hors_connexion : :)
+    }
+    fuseau_horaire : {
+        libelle        : "Fuseau horaire"
+        proprietaire   : compte
+        format         : fuseau
+        defaut         : UTC
+        nombre         : 1-1
+        hors_connexion : :)
+    }
+    langues_lecture : {
+        libelle        : "Langues de lecture"
+        description    : "Vos langues prérérées pour lire du contenu"
+        proprietaire   : compte
+        format         : langue
+        defaut         : en
+        nombre         : 1-10
+        hors_connexion : :)
+    }
+    regions_lecture : {
+        libelle        : "Régions de lecture"
+        proprietaire   : compte
+        format         : region
+        nombre         : 0-10
+        portee         : langues_lecture
+        hors_connexion : :)
+    }
+}

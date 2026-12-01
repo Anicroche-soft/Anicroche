@@ -93,7 +93,7 @@ const generer_id = (taille = 12, alphabet = CHARS_ID) =>
 export const default_litteral = (champ) =>
 {
     const valeur = champ?.default
-    if (valeur === undefined || valeur === null || valeur === '')
+    if (valeur === undefined || valeur === null)
         return undefined
     if (typeof valeur === 'string'
      && (valeur === 'auto' || valeur.startsWith('$') || /^now(\s*\+\s*\d+[smhd])?$/.test(valeur)))
@@ -1265,6 +1265,87 @@ const verifier_mise_a_jour_groupes = async (schemas, modele, lignes, donnees) =>
     }
 }
 
+// ─── Intégrité des relations à plusieurs tables sources (as) ─────────────────
+// Les relations x-N qui partagent un as vers une même table partagent sa colonne id_<as>,
+// type_<as> désignant la table de chaque entrée : aucune clef étrangère n'est possible en
+// base, et le magasin vérifie lui-même les références, avec les mêmes codes d'erreur que MySQL.
+
+const est_vide = (valeur) => valeur === undefined || valeur === null
+
+// Chaque entrée doit appartenir à une entrée existante de la table que désigne type_<as>
+const verifier_proprietaires_vises = async (modele, lignes) =>
+{
+    for (const ref of modele.references_proprietaires ?? [])
+    {
+        const par_table = new Map()
+        for (const ligne of lignes)
+        {
+            const id   = ligne?.[ref.colonne]
+            const type = ligne?.[ref.colonne_type]
+            if (est_vide(id) && est_vide(type))
+                continue
+            const cible = est_vide(type) ? null : ref.cibles[String(type)]
+            if (est_vide(id) || !cible)
+                throw erreur_reference('ER_NO_REFERENCED_ROW_2', `Référence incomplète ou invalide : ${ref.colonne_type} = ${type ?? 'null'}, ${ref.colonne} = ${id ?? 'null'}`)
+            if (!par_table.has(cible))
+                par_table.set(cible, new Set())
+            par_table.get(cible).add(id)
+        }
+
+        for (const [cible, ids] of par_table)
+        {
+            const valeurs = [...ids]
+            const [rows]  = await pool().query(
+                `SELECT \`${cible.cle}\` AS valeur FROM \`${cible.table}\` WHERE \`${cible.cle}\` IN (${valeurs.map(() => '?').join(', ')})`,
+                valeurs
+            )
+            const existantes = new Set(rows.map(r => String(r.valeur)))
+            const manquante  = valeurs.find(v => !existantes.has(String(v)))
+            if (manquante !== undefined)
+                throw erreur_reference('ER_NO_REFERENCED_ROW_2', `Référence introuvable : ${cible.table}.${cible.cle} = ${manquante}`)
+        }
+    }
+}
+
+const relations_proprietaires = (schemas, modele) =>
+    (schemas.relations ?? []).filter(r => r.proprietaire && r.table_source === modele.name)
+
+// Une entrée source encore référencée ne peut ni disparaître ni changer de clef (RESTRICT)
+const verifier_proprietaires_restants = async (schemas, modele, lignes) =>
+{
+    for (const relation of relations_proprietaires(schemas, modele))
+    {
+        const { colonne, colonne_type, valeur, cle } = relation.proprietaire
+        const ids = [...new Set(lignes.map(ligne => ligne?.[cle]).filter(v => !est_vide(v)))]
+        if (!ids.length)
+            continue
+
+        const [liens] = await pool().query(
+            `SELECT \`${colonne}\` AS id FROM \`${relation.table_cible}\``
+          + ` WHERE \`${colonne_type}\` = ? AND \`${colonne}\` IN (${ids.map(() => '?').join(', ')}) LIMIT 1`,
+            [valeur, ...ids]
+        )
+        if (liens.length)
+            throw erreur_reference('ER_ROW_IS_REFERENCED_2', `${modele.name}.${cle} = ${liens[0].id} est encore référencé par ${relation.table_cible}`)
+    }
+}
+
+const verifier_mise_a_jour_proprietaires = async (schemas, modele, lignes, donnees) =>
+{
+    const references = modele.references_proprietaires ?? []
+    if (references.some(ref => ref.colonne in donnees || ref.colonne_type in donnees))
+        await verifier_proprietaires_vises(modele, lignes.map(ligne => ({ ...ligne, ...donnees })))
+
+    for (const relation of relations_proprietaires(schemas, modele))
+    {
+        const cle = relation.proprietaire.cle
+        if (!(cle in donnees))
+            continue
+        const sortantes = lignes.filter(ligne => String(ligne[cle]) !== String(donnees[cle]))
+        await verifier_proprietaires_restants(schemas, modele, sortantes)
+    }
+}
+
 // ─── Replis (fallback) ───────────────────────────────────────────────────────
 // Parmi les entrées qui partagent le reste de la clef primaire, une seule est gardée : celle
 // qui répond le mieux aux valeurs demandées, les champs étant départagés dans l'ordre de
@@ -1414,6 +1495,7 @@ const creer_delete_one = (schemas) => async (nom_modele, condition, contexte_con
         return 0
 
     await verifier_groupes_restants(schemas, modele, [lignes[0]])
+    await verifier_proprietaires_restants(schemas, modele, [lignes[0]])
     await supprimer_par_pk(modele, lignes[0])
     await compacter_positions(modele, [lignes[0]])
     return 1
@@ -1430,6 +1512,7 @@ const creer_delete_all = (schemas) => async (nom_modele, condition, contexte_con
     const cibles = await lire_entrees(schemas, modele, condition, contexte_condition, 'delete_all', options_norm)
 
     await verifier_groupes_restants(schemas, modele, cibles.map(element => element.brute))
+    await verifier_proprietaires_restants(schemas, modele, cibles.map(element => element.brute))
     for (const element of cibles)
         await supprimer_par_pk(modele, element.brute)
     await compacter_positions(modele, cibles.map(element => element.brute))
@@ -1450,6 +1533,7 @@ const creer_update_one = (schemas) => async (nom_modele, condition, donnees, con
         return 0
 
     await verifier_mise_a_jour_groupes(schemas, modele, [lignes[0]], donnees_norm)
+    await verifier_mise_a_jour_proprietaires(schemas, modele, [lignes[0]], donnees_norm)
     return mettre_a_jour_lignes(modele, [lignes[0]], donnees_norm)
 }
 
@@ -1466,6 +1550,7 @@ const creer_update_all = (schemas) => async (nom_modele, condition, donnees, con
         return 0
 
     await verifier_mise_a_jour_groupes(schemas, modele, lignes, donnees_norm)
+    await verifier_mise_a_jour_proprietaires(schemas, modele, lignes, donnees_norm)
     return mettre_a_jour_lignes(modele, lignes, donnees_norm)
 }
 
@@ -1739,6 +1824,7 @@ const creer_create_one = (schemas) => async (nom_modele, donnees = {}) =>
     const modele = trouver_modele_entree(schemas, nom_modele)
     if (!modele) throw new Error(`Modèle introuvable : ${nom_modele}`)
     await verifier_groupes_vises(modele, [donnees])
+    await verifier_proprietaires_vises(modele, [donnees])
     const [resultat] = await inserer_batch(modele, [donnees])
     return resultat
 }
@@ -1750,6 +1836,7 @@ const creer_create_all = (schemas) => async (nom_modele, tableau = []) =>
     const modele = trouver_modele_table(schemas, nom_modele)
     if (!modele) throw new Error(`Modèle introuvable : ${nom_modele}`)
     await verifier_groupes_vises(modele, tableau)
+    await verifier_proprietaires_vises(modele, tableau)
     return inserer_batch(modele, tableau)
 }
 

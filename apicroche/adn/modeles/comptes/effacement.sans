@@ -173,6 +173,7 @@
         if (adresses.length)
             await $delete_all('clefs', `#hachage_coordonnee -{ $adresses`, { $adresses: adresses })
         await $delete_all('coordonnees', `#id_compte = $id`, { $id: compte.id })
+        await $supprimer_parametres(compte.id, 'compte')
         await $delete_one('compte', `#id = $id`, { $id: compte.id })
 
         // Après le compte : ses profils dérivés partagés ne sont plus gérés que par les autres

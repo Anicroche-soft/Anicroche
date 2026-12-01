@@ -1,0 +1,27 @@
+@style [
+    .section-parametres .formulaire {
+        --l-ecart: 1.5rem;
+    }
+]
+
+# Section de la page des paramètres : un formulaire avec ses champs (champs-parametres) en
+# contenu, qui enregistre les paramètres de ses propriétaires ($proprietaires : compte et/ou
+# profil), et une indication facultative sous le titre
+@args [$nom, $titre, $proprietaires, $indication : :(]
+
+$section_parametres_modifiee = $modifications_section($proprietaires)
+
+section [parametres-$nom]
+    titre
+        "$titre"
+    @if [$indication]
+        indication
+            "$indication"
+    carte
+        formulaire [$enregistrer_parametres_section($nom, $proprietaires)]
+            @if [$erreurs_parametres[$nom]]
+                erreur-formulaire
+                    "$erreurs_parametres[$nom]"
+            @stud
+            bouton-soumission [$desactive : [$section_parametres_modifiee] ? :( : :)]
+                "Enregistrer les paramètres"

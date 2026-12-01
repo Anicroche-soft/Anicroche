@@ -2,7 +2,7 @@ Tâches :
 - relire et compléter les premières versions des pages légales (juridique/conditions-generales-d-utilisation.md, juridique/politique-de-confidentialite.md, juridique/mentions-legales.md : passages « À compléter », adresse d'Infomaniak à vérifier), et les publier avant le lancement (les liens du pied de page y mènent déjà)
 - conserver les secrets et les certificats légaux
 - permettre de remplacer une adresse principale perdue (changement différé, avec opposition possible depuis l'adresse actuelle)
-- mettre en place la configuration de compte et de profils (dont la case à cocher des fonctionnalités liées à l'âge, voir juridique/RGPD.md § 2.4, la teinte, le fuseau horaire, les langues)
+- terminer les paramètres sur le site (page /parametres faite) : appliquer le thème (dont adaptatif), le fuseau horaire et les langues de lecture (la teinte est appliquée) ; puis mettre à jour la politique de confidentialité (paramètres, localStorage)
 - ajout des comptes sous contrôle parental
 
 Tâches dépendantes :

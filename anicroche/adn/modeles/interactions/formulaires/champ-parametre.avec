@@ -1,0 +1,70 @@
+@style [
+    .champ-parametre {
+        --l-ecart: 0.5rem;
+    }
+
+    /* Comme dans un formulaire */
+    .champ-parametre .indication {
+        --c-flux: var(--c-moins);
+    }
+]
+
+# Champ d'un paramètre, selon son format (voir types_parametres de l'API) : liste ordonnée pour
+# un paramètre à plusieurs valeurs, case à cocher (booleen), teinte (angle), ou liste d'options :
+# les valeurs séparées par des / (sa valeur par défaut choisie d'avance), ou langue, region et
+# fuseau, dont la première option retire le choix. $entrees : entrées du propriétaire ({ nom, portee, position, valeur })
+@args [$type, $proprietaire, $entrees]
+
+$valeurs_champ = $valeurs_parametre($entrees, $type.nom)
+$valeur_champ  = $valeur_affichee($entrees, $type)
+
+# Calculées ici : en argument d'un modèle, un appel de fonction serait passé comme fonction
+$choix_options = $options_choix_parametre($type)
+
+# Précision à une seule valeur (la région de la langue d'écriture) : les valeurs de celle choisie
+$choix_precision  = [$type.portee & $type.maximum = 1] ? $options_precision_unique($entrees, $type) : []
+$valeur_precision = [$type.portee & $type.maximum = 1] ? $valeur_precision_unique($entrees, $type) : :o
+
+<div .champ-parametre>
+    @if [$type.portee & $type.maximum > 1]
+        @if [$a_precisions($entrees, $type)]
+            liste-parametre [$type, $proprietaire, $entrees]
+
+    @else-if [$type.portee]
+        @if [_ $choix_precision > 0]
+            choix-option [
+                $type.libelle, $type.nom
+                $choix  : $choix_precision
+                $valeur : $valeur_precision
+                $action : $changer_precision($proprietaire, $type.nom)
+            ]
+
+    @else-if [$type.maximum > 1]
+        liste-parametre [$type, $proprietaire, $entrees]
+
+    @else-if [$type.format = booleen]
+        case-a-cocher [
+            $type.libelle, $type.nom
+            $coche  : [$valeur_champ = 1] ? :) : :(
+            $action : $changer_parametre($proprietaire, $type.nom)
+        ]
+
+    @else-if [$type.format = angle]
+        champ-teinte [
+            $type.libelle, $type.nom
+            $valeur : $valeur_champ
+            $action : $changer_parametre($proprietaire, $type.nom)
+            $suivi  : $apercevoir_teinte()
+        ]
+
+    @else
+        choix-option [
+            $type.libelle, $type.nom
+            $choix  : $choix_options
+            $valeur : [$valeur_champ] ? $valeur_champ : ''
+            $action : $changer_parametre($proprietaire, $type.nom)
+        ]
+
+    @if [$type.description & (! $type.portee | ($type.maximum > 1 & $a_precisions($entrees, $type)) | ($type.maximum = 1 & _ $choix_precision > 0))]
+        indication
+            "$type.description"

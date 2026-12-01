@@ -22,9 +22,15 @@
     }
 ]
 
+# Avatar d'un profil, de sa teinte ($teinte_profil : celle de ses paramètres)
 @args [$profil_avatar]
 
-<div .avatar-profil>
+$teinte_avatar = $teinte_profil($profil_avatar)
+
+<div
+    .avatar-profil
+    [$teinte_avatar] ? style="--t-avatar: $teinte_avatar"
+>
     <span>
         "$profil_avatar.pseudonyme[0]"
 

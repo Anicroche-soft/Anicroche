@@ -27,13 +27,16 @@
             : data.get('identifiant')
         const pseudonyme = data.get('pseudonyme')
 
+        // La teinte choisie sans profil, la langue et la région détectées sont reprises par le profil
         const reponse = await $create('profil', {
             identifiant: identifiant,
-            pseudonyme : pseudonyme
+            pseudonyme : pseudonyme,
+            parametres : $parametres_a_envoyer('profil')
         })
 
         if (!reponse.error)
         {
+            $oublier_parametres_locaux('profil')
             $notifier("Profil créé")
             const reponse_compte = await $search('moi')
             if (!reponse_compte.error)

@@ -1,6 +1,6 @@
 # Export des données du compte connecté (RGPD art. 15 et 20), y compris pendant l effacement
-# demandé : le compte, ses adresses, ses sessions, les annonces des pages soumises au préavis
-# qu il a reçues, les profils qu il gère et leurs anicroches.
+# demandé : le compte, ses adresses, ses paramètres, ses sessions, les annonces des pages
+# soumises au préavis qu il a reçues, les profils qu il gère, leurs paramètres et leurs anicroches.
 # Les empreintes, les clefs et les identifiants internes en sont exclus, comme les autres
 # gérants d un profil partagé (données d autres personnes).
 
@@ -129,6 +129,7 @@
                 date_fermeture        : profil.date_fermeture ?? null,
                 identifiants_reserves : (await $lire_reservations_profil(profil.id))
                     .map(reservation => ({ identifiant: reservation.identifiant, date_fin: reservation.date_fin })),
+                parametres            : await $exporter_parametres(profil.id, 'profil'),
                 anicroches            : await lire_anicroches(profil.id)
             })
 
@@ -151,7 +152,8 @@
             compte      : {
                 ...compte,
                 date_effacement : $date_effacement(compte),
-                coordonnees     : await lire_coordonnees(id_compte)
+                coordonnees     : await lire_coordonnees(id_compte),
+                parametres      : await $exporter_parametres(id_compte, 'compte')
             },
             sessions    : await lire_sessions(id_compte),
             annonces    : await lire_annonces(id_compte),

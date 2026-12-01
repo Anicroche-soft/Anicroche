@@ -1,0 +1,95 @@
+# Paramètres des comptes et des profils, une entrée par valeur : les types de paramètres sont
+# décrits dans la clef types_parametres d app.adn (voir types_parametres.sans). Le propriétaire
+# est un compte ou un profil (relations parametres de comptes.sans et profils.sans, as :
+# proprietaire).
+# - PATCH /parametres/<$id_proprietaire> { parametres : [{ nom, portee, valeur }] } enregistre
+#   tous les paramètres du compte connecté (son identifiant) ou d un profil qu il gère (voir
+#   $remplacer_parametres) ;
+# - le compte lit ses paramètres et ceux de ses profils par la projection de /moi ;
+# - les paramètres publics (public : :) dans types_parametres, comme la teinte) se lisent aussi
+#   par tous : GET /parametres/<$id_proprietaire>/<$nom>/<$portee>, ou la projection
+#   parametres.nom,valeur d un profil, qui ne renvoient que leur valeur, sans le propriétaire ni
+#   la date du choix.
+
+@name [ parametres, parametre ]
+
+@primary [ id_proprietaire, nom, portee, position ]
+
+@fields [
+    { name : id_proprietaire }
+
+    {
+        name       : nom
+        type       : char
+        size       : 1-32
+        can_search : ':)'
+    }
+
+    # Valeur du paramètre que précise l entrée (la langue d une région de lecture), vide sinon
+    {
+        name       : portee
+        type       : char
+        size       : 0-16
+        default    : ''
+        can_search : ':)'
+    }
+
+    # Rang de la valeur dans une liste, toujours 1 pour un paramètre à une seule valeur
+    {
+        name       : position
+        type       : order
+        can_search : ':)'
+    }
+
+    {
+        name       : valeur
+        type       : char
+        size       : 1-64
+        can_search : ':)'
+    }
+
+    # Date du choix : celle du consentement pour fonctionnalites_age (RGPD § 2.4 b)
+    {
+        name    : date_modification
+        type    : datetime
+        default : now
+    }
+]
+
+@rules [
+    restrict_search : "#nom -{ $context.parametres_publics | #id_proprietaire = $context.compte.id | #is_parametre_of_profil.gerants.id = $context.compte.id"
+]
+
+@routes [
+    {
+        path   : /parametres/<$id_proprietaire>
+        method : patch
+        action : "$enregistrer_parametres_proprietaire($body, $request)"
+        limit  : 30/1m
+    }
+]
+
+@script [
+    // Le propriétaire est le compte connecté ou un profil qu il gère
+    $enregistrer_parametres_proprietaire = async ($body, $request) =>
+    {
+        await $exiger_compte()
+
+        const id = String($request.params.id_proprietaire ?? '')
+        if (id === $context.compte.id)
+            return $remplacer_parametres(id, 'compte', $body?.parametres)
+
+        const gerant = await $search_one('gerant_profil',
+            `
+            #id_compte = $id_compte
+          & #id_profil = $id_profil
+            `,
+            { $id_compte: $context.compte.id, $id_profil: id }
+        )
+
+        if (!gerant)
+            return $indicate(403, 'Accès refusé')
+
+        return $remplacer_parametres(id, 'profil', $body?.parametres)
+    }
+]

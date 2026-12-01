@@ -97,7 +97,7 @@ Déclare la liste des champs de la table. Chaque champ est un dictionnaire `{ }`
 | Propriété | Description |
 |---|---|
 | `name` | Nom du champ (et de la colonne). **Obligatoire** |
-| `type` | [Type](#type) du champ. **Obligatoire**, sauf pour une relation |
+| `type` | [Type](#type) du champ. **Obligatoire**, sauf pour une relation et pour la [colonne d'une relation](#colonne-dune-relation) redéclarée |
 | `size` | [Taille](#size) ou longueur autorisée |
 | `count` | [Cardinalité](#count) : `1-1` par défaut |
 | `default` | [Valeur par défaut](#default) |
@@ -108,6 +108,7 @@ Déclare la liste des champs de la table. Chaque champ est un dictionnaire `{ }`
 | `read` | [Valeur lue](#read) à la place de la valeur stockée, sous condition |
 | `fallback`, `fallback_default` | [Repli](#fallback--replis) d'un champ de la clef primaire dans les recherches |
 | `ref`, `entry` | Table cible et nom d'entrée d'une [relation](#relations) |
+| `as` | Nom de la colonne d'une relation `0-N`/`1-N` dans sa table cible, que plusieurs tables sources peuvent partager (voir [`as`](#as--colonne-nommée-et-plusieurs-tables-sources)) |
 | `key`, `fields` | Colonne visée et colonnes supplémentaires de la table de jonction d'une relation `N-N` (voir [Tables de jonction](#tables-de-jonction-relation-n-n)) |
 | `on` | [Correspondance](#on--relation-sans-clef-étrangère) qui établit une relation sans clef étrangère |
 | `can_create`, `prior_create`, `post_create` | Route automatique `POST` (voir [Routes](routes.md#post-entrée--création)) |
@@ -263,7 +264,7 @@ Indique la cardinalité du champ ou de la relation :
 | `now` | Date ou date-heure courante (valeur par défaut SQL) |
 | `now+30d`, `now + 15m` | Date-heure courante décalée (unités `s`, `m`, `h`, `d`) |
 | `$autre_champ` | Copie de la valeur brute d'un autre champ, avant hachage ou chiffrement |
-| autre valeur | Valeur par défaut SQL littérale (ex. `default : 6`) |
+| autre valeur | Valeur par défaut SQL littérale (ex. `default : 6`, ou `default : ''` pour un texte vide) |
 
 `auto` et `$autre_champ` sont calculés par le cadriciel lors de l'insertion : ils ne sont pas inscrits dans la base.
 
@@ -359,13 +360,14 @@ Un champ sans `type` et avec un `count` déclare une relation vers un autre mod�
 | `name` | Nom de la relation, utilisé dans les projections (`select`) et les conditions (`#contacts.type`) |
 | `ref` | Nom de la table cible. Sans `ref`, le `name` est utilisé |
 | `entry` | Nom de l'entrée liée : nomme la clef étrangère d'une relation `0-1`/`1-1`, l'entrée de la table de jonction d'une relation `N-N`, et la relation inverse |
+| `as` | Nom de l'entrée source dans la table cible d'une relation `0-N`/`1-N` : nomme sa clef étrangère `id_<as>` (voir [`as`](#as--colonne-nommée-et-plusieurs-tables-sources)) |
 | `count` | Cardinalité, qui détermine la structure générée (voir ci-dessous) |
 
 ### Structure générée
 
 | `count` | Structure | Clef étrangère |
 |---|---|---|
-| `0-N`, `1-N` | Colonne `id_<entrée source>` ajoutée dans la **table cible** | `ON DELETE RESTRICT` |
+| `0-N`, `1-N` | Colonne `id_<as ou entrée source>` ajoutée dans la **table cible** | `ON DELETE RESTRICT` (vérifié par le magasin quand plusieurs tables partagent un `as`) |
 | `0-1`, `1-1` | Colonne `id_<entry ou entrée cible>` ajoutée dans la **table source** (`NULL` autorisé si `0-1`) | `ON DELETE RESTRICT` |
 | `N-N` | Table de jonction | `ON DELETE CASCADE` |
 
@@ -375,7 +377,55 @@ Les clefs étrangères sont de vraies contraintes en base (`ON UPDATE CASCADE`) 
 - `CASCADE` : la suppression d'une entrée supprime ses lignes dans les tables de jonction ;
 - une référence vers une entrée inexistante est refusée (réponse `422` sur les routes automatiques).
 
-La colonne d'une relation peut être déclarée explicitement dans `@fields` sous le même nom (par exemple pour lui donner `can_create`) : elle est alors réutilisée comme clef étrangère.
+### Colonne d'une relation
+
+La colonne d'une relation peut être redéclarée dans `@fields` de la table qui la porte, sous le même nom, pour lui donner d'autres propriétés (`can_create`, `rule`, hooks…) ou la citer dans `@primary`. Sans `type` ni `count`, elle prend le type de la clef primaire visée :
+
+```
+# sources.sans (la relation sources est déclarée dans anicroches.sans)
+@primary [ id_anicroche, role, position ]
+
+@fields [
+    {
+        name         : id_anicroche
+        can_create   : ':)'
+        prior_create : $verifier_source($values)
+    }
+]
+```
+
+Une telle colonne n'accepte ni `size` ni les propriétés d'une relation (`ref`, `entry`, `on`, `as`), et une colonne sans type qu'aucune relation n'ajoute empêche le démarrage. Redéclarée avec un `type`, la colonne garde ce type : il est signalé au démarrage s'il ne peut pas recevoir toutes les valeurs de la clef visée.
+
+### `as` — Colonne nommée et plusieurs tables sources
+
+Sur une relation `0-N`/`1-N`, `as` remplace l'entrée source dans le nom de la colonne ajoutée à la table cible : `as : auteur` ajoute `id_auteur` au lieu de `id_compte`.
+
+Plusieurs tables peuvent déclarer une relation vers une même table avec le même `as` : chaque entrée de la cible appartient alors à une entrée de **l'une** de ces tables.
+
+```
+# comptes.sans                       # profils.sans
+{                                    {
+    name  : parametres                   name  : parametres
+    count : 0-N                          count : 0-N
+    as    : proprietaire                 as    : proprietaire
+}                                    }
+```
+
+La table cible reçoit deux colonnes :
+
+| Colonne | Type | Contenu |
+|---|---|---|
+| `id_<as>` | Réunion des types des clefs visées : `char(12)` et `char(15)` donnent un texte de 12 à 15 caractères ; des types d'autres familles que `char`/`varchar` doivent être identiques | Clef de l'entrée source |
+| `type_<as>` | Énuméré des entrées sources (`compte/profil`) | Table de l'entrée source |
+
+Les deux sont à renseigner à la création (`{ id_proprietaire, type_proprietaire : compte, … }`), et peuvent être redéclarées sans type (voir [Colonne d'une relation](#colonne-dune-relation)), par exemple pour les citer dans `@primary`.
+
+Chaque relation se traverse comme les autres, dans les deux sens (`parametres` depuis un compte, `is_parametre_of_compte` depuis un paramètre) : elle ne lie que les entrées dont `type_<as>` désigne sa table. Une clef étrangère vers plusieurs tables n'existe pas en base : le magasin (et donc les routes automatiques) vérifie lui-même les références, avec les mêmes réponses :
+
+- une entrée de la cible doit appartenir à une entrée existante de la table que désigne `type_<as>` (`422` sinon), à la création comme à la modification de `id_<as>` ou de `type_<as>` ;
+- une entrée source encore référencée ne peut être ni supprimée ni changer de clef (`409`, comme `RESTRICT`).
+
+Une table ne peut avoir qu'une relation d'un même `as` vers une même table. `as` n'est accepté ni sur une relation `0-1`/`1-1` ou `N-N`, ni avec `on`, `key` ou `fields`. Avec une seule table source, `as` ne fait que nommer la colonne, qui reste une vraie clef étrangère.
 
 ### `on` — Relation sans clef étrangère
 

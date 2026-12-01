@@ -1,0 +1,425 @@
+@script [
+    // ─── Propriétaires ───────────────────────────────────────────────────────
+
+    // Paramètres de compte : ceux du compte connecté, s il n est pas en cours d effacement ;
+    // paramètres de profil : ceux du profil sélectionné. Sinon, ceux du localStorage (id null),
+    // qui ne garde que les types hors_connexion
+    $proprietaire_parametres = (type) =>
+    {
+        const id = type === 'compte' ? ($compte_actif ? $compte?.id : null) : $profil?.id
+        return { type, id: id ?? null }
+    }
+
+    // Entrées enregistrées d un propriétaire : [{ nom, portee, position, valeur }]
+    const entrees_enregistrees = (proprietaire) =>
+    {
+        const est_du_proprietaire = (entree) => $types_parametres?.[entree.nom]?.proprietaire === proprietaire.type
+        if (proprietaire.id === null)
+            return $parametres_locaux.filter(est_du_proprietaire)
+        return (proprietaire.type === 'compte' ? $compte?.parametres : $profil?.parametres) ?? []
+    }
+
+    // ─── Brouillons ──────────────────────────────────────────────────────────
+
+    // Les champs ne modifient qu un brouillon par propriétaire (compte, profil), enregistré par
+    // le bouton de sa section ; sans brouillon, les champs montrent les entrées enregistrées
+    $brouillons_parametres = {}
+
+    $entrees_parametres = (proprietaire) =>
+        $brouillons_parametres[proprietaire.type] ?? entrees_enregistrees(proprietaire)
+
+    // Remplace, dans le brouillon, les valeurs d un paramètre pour une portée ; retirees choisit
+    // d autres entrées à retirer
+    const modifier_brouillon = (proprietaire, nom, portee, valeurs, retirees = () => false) =>
+    {
+        const autres = $entrees_parametres(proprietaire)
+            .filter(entree => !(entree.nom === nom && (entree.portee ?? '') === portee) && !retirees(entree))
+
+        $brouillons_parametres = {
+            ...$brouillons_parametres,
+            [proprietaire.type]: [ ...autres, ...valeurs.map((valeur, i) => ({ nom, portee, position: i + 1, valeur })) ]
+        }
+    }
+
+    // ─── Types ───────────────────────────────────────────────────────────────
+
+    // Types affichés par une section, dans l ordre de l API : [{ nom, libelle, format… }]
+    $types_section = (proprietaire) =>
+        Object.entries($types_parametres ?? {})
+            .filter(([, type]) => type.proprietaire === proprietaire.type)
+            .filter(([, type]) => proprietaire.id !== null || type.hors_connexion)
+            .map(([nom, type]) => ({ ...type, nom }))
+
+    const precision_de = (nom) => Object.keys($types_parametres ?? {}).find(autre => $types_parametres[autre].portee === nom) ?? null
+
+    $est_enumere = (format) => String(format).includes('/')
+
+    // Options d une liste de choix : la première retire le choix (valeur par défaut), sauf pour
+    // un paramètre obligatoire
+    $options_choix_parametre = (type) =>
+        type.minimum > 0 || $est_enumere(type.format)
+            ? $options_format(type.format, [], type.libelles_valeurs)
+            : [ { etiquette: "Par défaut", nom: '' }, ...$options_format(type.format, [], type.libelles_valeurs) ]
+
+    // Valeur affichée d un paramètre à une seule valeur : la sienne, sinon, pour un paramètre
+    // obligatoire, la valeur proposée (celle du navigateur…), sinon la valeur par défaut
+    $valeur_affichee = (entrees, type) =>
+        $valeurs_parametre(entrees, type.nom)[0] ?? (type.minimum > 0 ? $valeur_proposee(type) : type.defaut)
+
+    // ─── Précision à une seule valeur (la région de la langue d écriture) ────
+
+    const portee_unique = (entrees, type) => $valeurs_parametre(entrees, type.portee)[0] ?? ''
+
+    // Régions de la langue choisie, ou les valeurs du format : [{ etiquette, nom }]
+    $options_precision_unique = (entrees, type) =>
+    {
+        const portee = portee_unique(entrees, type)
+        if (!portee)
+            return []
+        const valeurs = type.format === 'region' ? $regions_langue(portee) : $options_format(type.format).map(option => option.nom)
+        return valeurs
+            .map(valeur => ({ etiquette: $etiquette_valeur(type.format, valeur, type.libelles_valeurs), nom: valeur }))
+            .sort((a, b) => a.etiquette.localeCompare(b.etiquette, 'fr'))
+    }
+
+    $valeur_precision_unique = (entrees, type) =>
+    {
+        const portee = portee_unique(entrees, type)
+        return $valeurs_parametre(entrees, type.nom, portee)[0] ?? (portee ? $valeur_proposee(type, portee) : null)
+    }
+
+    // ─── Précisions (les régions des langues) ───────────────────────────────
+
+    // Valeurs d un type qui en précise un autre (portee) : celles de chaque valeur de celui-ci,
+    // dans son ordre (les régions dans l ordre des langues), chacune avec sa position et son
+    // rang dans le groupe de sa portée :
+    // [{ portee, valeur, position, rang, taille, etiquette }]
+    $elements_precision = (entrees, type) =>
+        $valeurs_parametre(entrees, type.portee).flatMap(portee =>
+        {
+            const valeurs = $valeurs_parametre(entrees, type.nom, portee)
+            return valeurs.map((valeur, rang) => ({
+                portee,
+                valeur,
+                position  : rang + 1,
+                rang,
+                taille    : valeurs.length,
+                etiquette : $etiquette_precision(type, portee, valeur)
+            }))
+        })
+
+    // Valeur précisée par son code, puis la valeur : « fr · Belgique »
+    $etiquette_precision = (type, portee, valeur) =>
+        `${portee} · ${$etiquette_valeur(type.format, valeur, type.libelles_valeurs)}`
+
+    // Valeurs à ajouter, groupées par valeur précisée (seules les régions de chaque langue, sans
+    // celles déjà choisies, tant que le maximum n est pas atteint) :
+    // [{ portee, etiquette, options: [{ nom: '<portee>:<valeur>', etiquette }] }]
+    $groupes_precision = (entrees, type) =>
+    {
+        const precise = $types_parametres?.[type.portee]
+        return $valeurs_parametre(entrees, type.portee)
+            .map(portee =>
+            {
+                const choisies = $valeurs_parametre(entrees, type.nom, portee)
+                const valeurs  = type.format === 'region' ? $regions_langue(portee) : $options_format(type.format).map(option => option.nom)
+                return {
+                    portee,
+                    etiquette : $etiquette_valeur(precise?.format, portee, precise?.libelles_valeurs),
+                    options   : choisies.length >= type.maximum ? [] : valeurs
+                        .filter(valeur => !choisies.includes(valeur))
+                        .map(valeur => ({ nom: `${portee}:${valeur}`, etiquette: $etiquette_valeur(type.format, valeur, type.libelles_valeurs) }))
+                        .sort((a, b) => a.etiquette.localeCompare(b.etiquette, 'fr'))
+                }
+            })
+            .filter(groupe => groupe.options.length)
+    }
+
+    // Le champ d un type de précision n est affiché que s il a des valeurs, ou peut en recevoir
+    $a_precisions = (entrees, type) =>
+        $elements_precision(entrees, type).length > 0 || $groupes_precision(entrees, type).length > 0
+
+    // ─── Modifications du brouillon ──────────────────────────────────────────
+
+    // Paramètre à une seule valeur : une valeur vide retire le choix (valeur par défaut). Une
+    // entrée est gardée même quand elle vaut la valeur par défaut : c est un choix explicite,
+    // qu un changement de la valeur par défaut ne touche pas
+    // La précision à une seule valeur d un paramètre (la région de la langue d écriture) suit sa
+    // valeur : celle de l ancienne part, et, obligatoire, elle prend la valeur proposée pour la
+    // nouvelle, si elle en a
+    const definir = (proprietaire, nom, valeur) =>
+    {
+        modifier_brouillon(proprietaire, nom, '', valeur === '' ? [] : [ valeur ])
+
+        const precision      = precision_de(nom)
+        const type_precision = precision ? $types_parametres[precision] : null
+        if (!type_precision || type_precision.maximum > 1)
+            return
+
+        const proposee = valeur && type_precision.minimum > 0 ? $valeur_proposee(type_precision, valeur) : null
+        modifier_brouillon(proprietaire, precision, valeur, proposee ? [ proposee ] : [],
+            entree => entree.nom === precision && entree.portee !== valeur)
+    }
+
+    const ajouter = (proprietaire, nom, valeur, portee = '') =>
+    {
+        if (valeur)
+            modifier_brouillon(proprietaire, nom, portee, [ ...$valeurs_parametre($entrees_parametres(proprietaire), nom, portee), valeur ])
+    }
+
+    // Une valeur retirée emporte les entrées qui la précisent (les régions d une langue)
+    $retirer_valeur = (proprietaire, nom, portee, position) =>
+    {
+        const valeurs   = $valeurs_parametre($entrees_parametres(proprietaire), nom, portee)
+        const retiree   = valeurs[position - 1]
+        const precision = precision_de(nom)
+
+        modifier_brouillon(proprietaire, nom, portee, valeurs.filter((valeur, i) => i !== position - 1),
+            entree => entree.nom === precision && entree.portee === retiree)
+    }
+
+    $deplacer_valeur = (proprietaire, nom, portee, position, nouvelle) =>
+    {
+        const valeurs    = [ ...$valeurs_parametre($entrees_parametres(proprietaire), nom, portee) ]
+        const [ valeur ] = valeurs.splice(position - 1, 1)
+        valeurs.splice(nouvelle - 1, 0, valeur)
+        modifier_brouillon(proprietaire, nom, portee, valeurs)
+    }
+
+    // ─── Champs ──────────────────────────────────────────────────────────────
+
+    // Appelée par l événement change d un champ ($node) : une case donne 1 ou 0, une option vide
+    // retire le choix
+    $changer_parametre = (proprietaire, nom) =>
+        definir(proprietaire, nom, $node.type === 'checkbox' ? ($node.checked ? '1' : '0') : $node.value)
+
+    // Appelée par la liste d une précision à une seule valeur : la portée est la valeur actuelle
+    // du paramètre précisé
+    $changer_precision = (proprietaire, nom) =>
+    {
+        const type   = $types_parametres[nom]
+        const portee = portee_unique($entrees_parametres(proprietaire), type)
+        if (portee)
+            modifier_brouillon(proprietaire, nom, portee, [ $node.value ])
+    }
+
+    // Appelée par la liste d ajout d une liste de valeurs, remise ensuite sur son invite
+    // (« Ajouter », non sélectionnable). Pour une précision, l option vaut <portee>:<valeur> :
+    // la valeur est ajoutée à la fin de celles de sa portée
+    $ajouter_valeur_choisie = (proprietaire, nom, precision = false) =>
+    {
+        const noeud         = $node
+        const choix         = noeud.value
+        noeud.selectedIndex = 0
+
+        if (!precision)
+            return ajouter(proprietaire, nom, choix)
+
+        const separateur = choix.indexOf(':')
+        ajouter(proprietaire, nom, choix.slice(separateur + 1), choix.slice(0, separateur))
+    }
+
+    // ─── Enregistrement ──────────────────────────────────────────────────────
+
+    // Erreur de chaque section, par son nom
+    $erreurs_parametres = {}
+
+    // Entrées d un brouillon, dans l ordre des types puis des positions
+    const ranger = (entrees) =>
+    {
+        const ordre = Object.keys($types_parametres ?? {})
+        return [ ...entrees ].sort((a, b) =>
+            ordre.indexOf(a.nom) - ordre.indexOf(b.nom) || a.position - b.position)
+    }
+
+    // Bouton d une section : enregistre les brouillons de ses propriétaires (types : compte,
+    // profil), dans l API (tous les paramètres du propriétaire à la fois) ou dans le
+    // localStorage. Le brouillon d un propriétaire enregistré est oublié
+    $enregistrer_parametres_section = async (nom_section, types) =>
+    {
+        $erreurs_parametres = { ...$erreurs_parametres, [nom_section]: false }
+        let relire = false
+        const enregistres = []
+
+        for (const type of types)
+        {
+            const brouillon = $brouillons_parametres[type]
+            if (!brouillon)
+                continue
+
+            const proprietaire = $proprietaire_parametres(type)
+            if (proprietaire.id === null)
+            {
+                const autres = $parametres_locaux.filter(entree => $types_parametres?.[entree.nom]?.proprietaire !== type)
+                $ecrire_parametres_locaux([ ...autres, ...ranger(brouillon) ])
+            }
+            else
+            {
+                const reponse = await $update(`parametres/${encodeURIComponent(proprietaire.id)}`, {
+                    parametres: ranger(brouillon).map(({ nom, portee, valeur }) => ({ nom, portee, valeur }))
+                })
+
+                if (reponse.error)
+                {
+                    $erreurs_parametres = {
+                        ...$erreurs_parametres,
+                        [nom_section]: reponse.code === 429 ? "Trop de tentatives, veuillez réessayer plus tard" : reponse.error
+                    }
+                    break
+                }
+                relire = true
+            }
+
+            enregistres.push(type)
+        }
+
+        // Les brouillons enregistrés ne sont oubliés qu une fois le compte relu : les champs
+        // passent directement du brouillon aux valeurs enregistrées, sans revenir aux anciennes
+        if (relire)
+            await $obtenir_compte()
+
+        $brouillons_parametres = Object.fromEntries(
+            Object.entries($brouillons_parametres).filter(([type]) => !enregistres.includes(type)))
+
+        // La teinte enregistrée remplace son aperçu, si elle est de cette section
+        if (types.includes($types_parametres?.teinte?.proprietaire))
+            $appliquer_teinte()
+
+        if (!$erreurs_parametres[nom_section])
+            $notifier("Paramètres enregistrés")
+    }
+
+    // ─── Modifications non enregistrées ──────────────────────────────────────
+
+    const comparable = (entrees) =>
+        JSON.stringify(ranger(entrees).map(({ nom, portee, valeur }) => [ nom, portee ?? '', valeur ]))
+
+    // Un brouillon qui diffère de ce qui est enregistré (un choix défait n en est plus un), pour
+    // les propriétaires d une section (types : compte, profil), ou pour tous
+    $modifications_section = (types) =>
+        types.some(type => !!$brouillons_parametres[type]
+            && comparable($brouillons_parametres[type]) !== comparable(entrees_enregistrees($proprietaire_parametres(type))))
+
+    $modifications_en_attente = () => $modifications_section(Object.keys($brouillons_parametres))
+
+    // Le site prend la teinte du curseur pendant qu il bouge, jusqu à l enregistrement ou au
+    // départ de la page (voir $appliquer_teinte)
+    $apercevoir_teinte = () => $poser_teinte($node.value)
+
+    // Réponse attendue de la boîte de confirmation, pour la navigation demandée
+    let repondre_depart = null
+
+    // Un tiroir ou une boîte déjà ouverts (menu…) sont fermés avant la confirmation
+    const fermer_fenetres = async () =>
+    {
+        const tiroir = document.querySelector('dialog.tiroir[open]')
+        if (tiroir)
+        {
+            const ferme = new Promise(resolve => tiroir.addEventListener('close', resolve, { once: true }))
+            $fermer_tiroir()
+            await ferme
+        }
+        await $fermer_boite()
+    }
+
+    // Garde des navigations du site : avec des modifications non enregistrées, la boîte
+    // quitter-parametres demande de les abandonner ; la fermer autrement garde la page
+    const garder_page = async () =>
+    {
+        if (!$modifications_en_attente())
+            return true
+
+        await fermer_fenetres()
+        return new Promise(resolve =>
+        {
+            repondre_depart = resolve
+            const ouverte = $ouvrir_boite('quitter-parametres', () =>
+            {
+                repondre_depart?.(false)
+                repondre_depart = null
+            })
+            if (!ouverte)
+            {
+                repondre_depart = null
+                resolve(false)
+            }
+        })
+    }
+
+    $quitter_sans_enregistrer = async () =>
+    {
+        const repondre  = repondre_depart
+        repondre_depart = null
+        await $fermer_boite()
+        repondre?.(true)
+    }
+
+    // Fermeture ou rechargement de l onglet, adresse saisie… : l avertissement du navigateur
+    const avertir_depart = (evenement) =>
+    {
+        if ($modifications_en_attente())
+            evenement.preventDefault()
+    }
+
+    let retirer_garde = null
+
+    $surveiller_modifications = () =>
+    {
+        retirer_garde = $add_navigation_guard(garder_page)
+        window.addEventListener('beforeunload', avertir_depart)
+    }
+
+    // En quittant la page, le site reprend sa teinte enregistrée
+    $cesser_surveillance = () =>
+    {
+        retirer_garde?.()
+        retirer_garde = null
+        $appliquer_teinte()
+        window.removeEventListener('beforeunload', avertir_depart)
+    }
+]
+
+$titre = "Paramètres"
+$puce  = profil
+
+page [$authentification : ouverte]
+    navigation
+        <div .gauche>
+            fleche-retour [$page_repli : [$connecte] ? /profil : /connexion]
+
+        <div .centre>
+            <span>
+                "Paramètres"
+
+        <div .droite>
+            icone-engrenage
+
+    # Sans connexion, une seule section ; connecté, les paramètres du profil puis ceux du compte.
+    # Chaque section enregistre ceux de ses propriétaires
+    onglet
+        @if [$connecte]
+            section-parametres [
+                profil, "Paramètres de profil", [profil]
+                $indication : [$profil] ? :( : "Enregistrés sur cet appareil tant qu'aucun profil n'est sélectionné, puis repris par le prochain profil créé."
+            ]
+                champs-parametres [profil]
+            section-parametres [compte, "Paramètres de compte", [compte]]
+                champs-parametres [compte]
+        @else
+            section-parametres [
+                hors-connexion, "Paramètres", [profil, compte]
+                $indication : "Enregistrés sur cet appareil, puis repris par votre compte à l'inscription et par votre premier profil."
+            ]
+                champs-parametres [profil]
+                champs-parametres [compte]
+
+        <div hidden @mount="$surveiller_modifications()" @unmount="$cesser_surveillance()">
+
+        boite-dialogue [quitter-parametres, "Modifications non enregistrées"]
+            <p>
+                "Vos paramètres modifiés n'ont pas été enregistrés. Les quitter les abandonne."
+            ligne
+                bouton-action [$fermer_boite()]
+                    "Annuler"
+                bouton-action [$quitter_sans_enregistrer]
+                    "Quitter sans enregistrer"

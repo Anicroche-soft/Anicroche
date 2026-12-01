@@ -31,9 +31,9 @@ page [:(, $authentification : interdite]
             <span>
                 "Connexion"
 
-        # <div .droite>
-        #     boite-ancre [/preferences, Préférences]
-        #         icone-engrenage
+        <div .droite>
+            boite-ancre [parametres, Paramètres]
+                icone-engrenage
 
     onglet
         section-connexion [courriel]

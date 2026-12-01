@@ -152,7 +152,8 @@
             mot_de_passe       : $mot_de_passe_formulaire,
             date_naissance     : $date_naissance_formulaire,
             accepte_conditions : data.get('conditions') === 'oui',
-            ids                : $ids
+            ids                : $ids,
+            parametres         : $parametres_a_envoyer('compte')
         })
 
         if (reponse.error)
@@ -163,6 +164,8 @@
             return
         }
 
+        // Les paramètres choisis sans connexion (et le fuseau détecté) sont repris par le compte
+        $oublier_parametres_locaux('compte')
         $notifier("Compte créé")
         reponse = await $create('connexion', {
             coordonnee   : $courriel_formulaire,

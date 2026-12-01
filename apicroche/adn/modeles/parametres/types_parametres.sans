@@ -1,0 +1,487 @@
+# Types de paramètres, décrits dans la clef types_parametres d app.adn. Un paramètre est une
+# préférence d un compte ou d un profil, enregistrée dans la table parametres, une entrée par
+# valeur (voir parametres.sans). Un paramètre sans entrée prend sa valeur par défaut, appliquée
+# par le site ; une entrée est gardée même quand elle vaut la valeur par défaut : c est un choix
+# explicite, qu un changement de la valeur par défaut ne touche pas. Propriétés d un type :
+# - libelle        : nom du paramètre affiché par le site ; par défaut, son nom ;
+# - description    : texte affiché par le site avec le champ ; par défaut aucun ;
+# - proprietaire   : compte ou profil (obligatoire) ;
+# - format         : angle (entier de 0 à 359), booleen (0 ou 1), langue (fr, eng…), region
+#                    (FR, 419…), fuseau (fuseau horaire IANA : Europe/Paris…), ou la liste des
+#                    valeurs permises, séparées par des / (appareil/clair/sombre) (obligatoire) ;
+# - libelles_valeurs : nom affiché de valeurs du format ({ appareil : "Thème de l'appareil" }) ;
+#                    par défaut, le site les nomme lui-même ;
+# - defaut         : valeur par défaut ; par défaut aucune ; obligatoire pour un paramètre
+#                    obligatoire, sauf pour les régions d une langue (portee d un type langue),
+#                    dont la valeur par défaut est la région la plus probable de la langue ;
+# - nombre         : nombre de valeurs, 0-1 par défaut ; au-delà de 1, une liste ordonnée par
+#                    la position de ses entrées ; un minimum de 1 ou plus rend le paramètre
+#                    obligatoire (1-1, 1-10) : complété avec la valeur reçue ou par défaut à la
+#                    création du compte ou du profil, et à la mise en route pour les existants,
+#                    il ne peut plus être retiré ;
+# - portee         : type du même propriétaire dont chaque valeur est précisée par celui-ci
+#                    (regions_lecture pour chaque langue de langues_lecture, region_ecriture
+#                    pour langue_ecriture) : la portée de chaque entrée est cette valeur. Des
+#                    régions d une langue (format region, portée de format langue) doivent être
+#                    les siennes (données CLDR : BE, CA… pour fr), et leur minimum ne vaut que
+#                    pour une langue qui en a ;
+# - hors_connexion : :) si le site garde le paramètre sans connexion (localStorage), puis
+#                    l envoie à l inscription (paramètre de compte) ou à la création d un
+#                    profil (paramètre de profil) ; par défaut :( ;
+# - public         : :) si tout le monde peut lire le paramètre (la teinte d un profil), et pas
+#                    seulement le compte ou les gérants du profil ; par défaut :(.
+# GET /types donne la configuration des types de paramètres avec celle des types d anicroches
+# (voir types.sans).
+
+@actions [
+    {
+        prior_run : $verifier_types_parametres()
+    }
+
+    # Les comptes et profils existants reçoivent leurs paramètres obligatoires manquants
+    {
+        prior_run : $completer_parametres_existants()
+    }
+
+    # Les paramètres publics se lisent par tous : leurs noms passent dans $context pour le
+    # restrict_search de parametres.sans
+    {
+        prior_respond : $preparer_parametres_publics()
+    }
+]
+
+@script [
+    const PROPRIETAIRES = [ 'compte', 'profil' ]
+    const PROPRIETES    = [ 'libelle', 'description', 'proprietaire', 'format', 'libelles_valeurs', 'defaut', 'nombre', 'portee', 'hors_connexion', 'public' ]
+    const MOTIF_NOMBRE  = /^(\d+)-(\d+)$/
+    const FUSEAUX       = new Set([ ...Intl.supportedValuesOf('timeZone'), 'UTC' ])
+
+    // Pays et territoires de la norme ISO 3166-1 (la même liste que le site)
+    const REGIONS = 'AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW'.split(' ')
+
+    // Régions d une langue : celles où elle a une variante régionale connue (données CLDR :
+    // fr-BE, fr-CA… mais pas fr-JP), mémorisées par langue
+    const regions_langues = new Map()
+
+    const regions_langue = (langue) =>
+    {
+        if (!regions_langues.has(langue))
+            regions_langues.set(langue, REGIONS.filter(region =>
+            {
+                try
+                {
+                    const locale = new Intl.Locale(new Intl.DateTimeFormat(`${langue}-${region}`).resolvedOptions().locale)
+                    return locale.language === langue && locale.region === region
+                }
+                catch
+                {
+                    return false
+                }
+            }))
+        return regions_langues.get(langue)
+    }
+
+    // Région la plus probable d une langue (fr → FR, en → US), si elle est l une des siennes
+    const region_probable = (langue) =>
+    {
+        const regions = regions_langue(langue)
+        try
+        {
+            const region = new Intl.Locale(langue).maximize().region
+            return regions.includes(region) ? region : regions[0] ?? null
+        }
+        catch
+        {
+            return regions[0] ?? null
+        }
+    }
+
+    // Chaque format vérifie une valeur, toujours enregistrée comme un texte
+    const FORMATS = {
+        angle   : (valeur) => /^(0|[1-9]\d{0,2})$/.test(valeur) && Number(valeur) < 360,
+        booleen : (valeur) => valeur === '0' || valeur === '1',
+        langue  : (valeur) => /^[a-z]{2,3}$/.test(valeur),
+        region  : (valeur) => /^([A-Z]{2}|[0-9]{3})$/.test(valeur),
+        fuseau  : (valeur) => FUSEAUX.has(valeur)
+    }
+
+    const est_dictionnaire = (valeur) => !!valeur && typeof valeur === 'object' && !Array.isArray(valeur)
+
+    // Valeurs d un format énuméré (appareil/clair/sombre), null pour un format nommé
+    const lire_valeurs = (format) =>
+        String(format).includes('/') ? String(format).split('/') : null
+
+    const configurations = est_dictionnaire($app.types_parametres) ? $app.types_parametres : {}
+
+    // Motif du refus d un type, ou null s il est valide (sans tenir compte de sa portée)
+    const examiner_type = (config) =>
+    {
+        if (!est_dictionnaire(config))
+            return `la configuration doit être un dictionnaire`
+        if (!PROPRIETAIRES.includes(config.proprietaire))
+            return `proprietaire doit valoir ${PROPRIETAIRES.join(' ou ')}`
+        for (const propriete of [ 'libelle', 'description' ])
+            if (config[propriete] !== undefined && typeof config[propriete] !== 'string')
+                return `${propriete} doit être un texte`
+
+        const valeurs = config.format === undefined ? null : lire_valeurs(config.format)
+        if (valeurs ? valeurs.some(valeur => !valeur) : !FORMATS[config.format])
+            return `format doit valoir ${Object.keys(FORMATS).join(', ')}, ou lister les valeurs permises séparées par des /`
+
+        if (config.libelles_valeurs !== undefined
+         && (!est_dictionnaire(config.libelles_valeurs) || Object.values(config.libelles_valeurs).some(libelle => typeof libelle !== 'string')))
+            return `libelles_valeurs doit associer un texte à des valeurs du format`
+
+        const nombre = MOTIF_NOMBRE.exec(String(config.nombre ?? '0-1'))
+        if (!nombre || Number(nombre[2]) < 1 || Number(nombre[1]) > Number(nombre[2]))
+            return `nombre doit valoir 0-1, 1-1, 0-10… (minimum inférieur ou égal au maximum, maximum d au moins 1)`
+        for (const propriete of [ 'hors_connexion', 'public' ])
+            if (config[propriete] !== undefined && typeof config[propriete] !== 'boolean')
+                return `${propriete} doit valoir :) ou :(`
+        return null
+    }
+
+    const valeur_permise = (type, valeur) =>
+        type.valeurs ? type.valeurs.includes(valeur) : FORMATS[type.format](valeur)
+
+    // Configuration complétée, la seule lue par le reste des scripts ; un type invalide est
+    // ignoré (et signalé au démarrage)
+    const completer_type = (nom, config) => ({
+        libelle          : config.libelle ?? nom,
+        description      : config.description ?? null,
+        proprietaire     : config.proprietaire,
+        format           : String(config.format),
+        valeurs          : lire_valeurs(config.format),
+        libelles_valeurs : config.libelles_valeurs ?? {},
+        minimum          : Number(MOTIF_NOMBRE.exec(String(config.nombre ?? '0-1'))[1]),
+        maximum          : Number(MOTIF_NOMBRE.exec(String(config.nombre ?? '0-1'))[2]),
+        defaut           : config.defaut === undefined || config.defaut === null ? null : String(config.defaut),
+        portee           : typeof config.portee === 'string' ? config.portee : null,
+        hors_connexion   : config.hors_connexion === true,
+        public           : config.public === true
+    })
+
+    const types_completes = new Map(Object.entries(configurations)
+        .filter(([, config]) => !examiner_type(config))
+        .map(([nom, config]) => [ nom, completer_type(nom, config) ]))
+
+    // Portée : un autre type valide du même propriétaire
+    const examiner_portee = (nom, type) =>
+    {
+        if (type.portee === null)
+            return null
+        const precise = types_completes.get(type.portee)
+        if (!precise || type.portee === nom || precise.portee)
+            return `portee doit être un autre type valide, sans portée`
+        if (precise.proprietaire !== type.proprietaire)
+            return `portee doit être un type du même propriétaire`
+        return null
+    }
+
+    // Régions d une langue : un type de format region qui précise un type de format langue
+    const est_region_de_langue = (type) =>
+        type.format === 'region' && types_completes.get(type.portee)?.format === 'langue'
+
+    // Valeurs permises d un type pour une portée : les régions de la langue, ou null (toutes
+    // celles du format)
+    const valeurs_portee = (type, portee) =>
+        est_region_de_langue(type) ? regions_langue(portee) : null
+
+    // Valeur par défaut d un type (pour une portée) : la région probable de la langue, ou defaut
+    const defaut_parametre = (type, portee = '') =>
+        est_region_de_langue(type) ? region_probable(portee) : type.defaut
+
+    // Un paramètre obligatoire doit pouvoir être complété
+    const examiner_obligatoire = (type) =>
+        type.minimum > 0 && !est_region_de_langue(type) && type.defaut === null
+            ? `un paramètre obligatoire (nombre ${type.minimum}-${type.maximum}) doit avoir un defaut`
+            : null
+
+    for (const [nom, type] of [ ...types_completes ])
+        if (examiner_portee(nom, type) || examiner_obligatoire(type))
+            types_completes.delete(nom)
+
+    const noms_publics = [ ...types_completes ].filter(([, type]) => type.public).map(([nom]) => nom)
+
+    $type_parametre = (nom) => types_completes.get(nom) ?? null
+
+    $verifier_types_parametres = () =>
+    {
+        for (const [nom, config] of Object.entries(configurations))
+        {
+            const motif = examiner_type(config) ?? (types_completes.has(nom) ? null : examiner_portee(nom, completer_type(nom, config)) ?? examiner_obligatoire(completer_type(nom, config)))
+            if (motif)
+            {
+                console.log(`/!\\ app.adn : paramètre ${nom} ignoré : ${motif}`)
+                continue
+            }
+            for (const propriete of Object.keys(config).filter(propriete => !PROPRIETES.includes(propriete)))
+                console.log(`/!\\ app.adn : paramètre ${nom} : propriété ${propriete} inconnue, ignorée`)
+            for (const valeur of Object.keys(config.libelles_valeurs ?? {}).filter(valeur => !valeur_permise(completer_type(nom, config), valeur)))
+                console.log(`/!\\ app.adn : paramètre ${nom} : libelles_valeurs : ${valeur} n'est pas une valeur permise`)
+            if (config.defaut !== undefined && !valeur_permise(completer_type(nom, config), String(config.defaut)))
+                console.log(`/!\\ app.adn : paramètre ${nom} : defaut n'est pas une valeur permise`)
+        }
+    }
+
+    $preparer_parametres_publics = () =>
+    {
+        $context.parametres_publics = noms_publics
+    }
+
+    // Pour GET /types (voir types.sans) : la configuration de chaque type, sans valeurs (le
+    // format les liste déjà)
+    $decrire_types_parametres = () =>
+    {
+        const types = {}
+        for (const [nom, { valeurs, ...type }] of types_completes)
+            types[nom] = type
+        return types
+    }
+
+    // ─── Vérification des entrées ────────────────────────────────────────────
+
+    // Entrée { nom, portee, valeur } normalisée, ou le motif de son refus ({ code, message }) :
+    // existantes sont les entrées déjà enregistrées pour le même propriétaire
+    const examiner_entree = (entree, type_proprietaire, existantes) =>
+    {
+        const refus = (code, message) => ({ refus: { code, message } })
+
+        if (!est_dictionnaire(entree))
+            return refus(400, "Paramètre invalide")
+
+        const type = $type_parametre(entree.nom)
+        if (!type)
+            return refus(422, "Paramètre inconnu")
+        if (type.proprietaire !== type_proprietaire)
+            return refus(422, type.proprietaire === 'compte' ? "Paramètre réservé aux comptes" : "Paramètre réservé aux profils")
+
+        const valeur = String(entree.valeur ?? '')
+        if (!valeur_permise(type, valeur))
+            return refus(422, "Valeur de paramètre invalide")
+
+        const portee = String(entree.portee ?? '')
+        if (type.portee
+            ? !existantes.some(existante => existante.nom === type.portee && existante.valeur === portee)
+            : portee !== '')
+            return refus(422, "Portée de paramètre invalide")
+
+        const permises = valeurs_portee(type, portee)
+        if (permises && !permises.includes(valeur))
+            return refus(422, "Région invalide pour cette langue")
+
+        const groupe = existantes.filter(existante => existante.nom === entree.nom && existante.portee === portee)
+        if (groupe.some(existante => existante.valeur === valeur))
+            return refus(409, "Valeur de paramètre déjà enregistrée")
+        if (groupe.length >= type.maximum)
+            return refus(409, type.maximum === 1 ? "Paramètre déjà enregistré" : "Trop de valeurs pour ce paramètre")
+
+        return { entree: { nom: entree.nom, portee, valeur } }
+    }
+
+    // Les entrées d un type qui en précise un autre (portee) passent après celles de ce type,
+    // pour être vérifiées avec elles ; l ordre est gardé sinon
+    const ranger_entrees = (liste) =>
+        [ ...liste ].sort((a, b) =>
+            ($type_parametre(a?.nom)?.portee ? 1 : 0) - ($type_parametre(b?.nom)?.portee ? 1 : 0))
+
+    // ─── Paramètres obligatoires ─────────────────────────────────────────────
+
+    // Types d un propriétaire, ceux qui en précisent un autre après celui-ci
+    const types_proprietaire = (type_proprietaire) =>
+        [ ...types_completes ]
+            .filter(([, type]) => type.proprietaire === type_proprietaire)
+            .sort(([, a], [, b]) => (a.portee ? 1 : 0) - (b.portee ? 1 : 0))
+
+    // Groupes (nom, portée) qu un paramètre obligatoire doit remplir : un seul, ou, pour un type
+    // qui en précise un autre, un par valeur de celui-ci (sauf une langue sans région)
+    const portees_obligatoires = (nom, type, entrees) =>
+    {
+        if (!type.portee)
+            return [ '' ]
+        return entrees
+            .filter(entree => entree.nom === type.portee)
+            .map(entree => entree.valeur)
+            .filter(portee => valeurs_portee(type, portee)?.length !== 0)
+    }
+
+    const compter = (entrees, nom, portee) =>
+        entrees.filter(entree => entree.nom === nom && entree.portee === portee).length
+
+    // Complète les entrées d un propriétaire avec les valeurs par défaut des paramètres
+    // obligatoires qui manquent ; renvoie les entrées ajoutées
+    const completer_obligatoires = (type_proprietaire, entrees) =>
+    {
+        const ajoutees = []
+        for (const [nom, type] of types_proprietaire(type_proprietaire))
+        {
+            if (!type.minimum)
+                continue
+            for (const portee of portees_obligatoires(nom, type, [ ...entrees, ...ajoutees ]))
+            {
+                const valeur = defaut_parametre(type, portee)
+                if (valeur === null || compter([ ...entrees, ...ajoutees ], nom, portee) >= type.minimum)
+                    continue
+                if (!examiner_entree({ nom, portee, valeur }, type_proprietaire, [ ...entrees, ...ajoutees ]).refus)
+                    ajoutees.push({ nom, portee, valeur })
+            }
+        }
+        return ajoutees
+    }
+
+    // Premier paramètre obligatoire incomplet parmi des entrées, ou null
+    const obligatoire_manquant = (type_proprietaire, entrees) =>
+    {
+        for (const [nom, type] of types_proprietaire(type_proprietaire))
+            if (type.minimum && portees_obligatoires(nom, type, entrees).some(portee => compter(entrees, nom, portee) < type.minimum))
+                return type
+        return null
+    }
+
+    // Paramètres envoyés à l inscription ou à la création d un profil (localStorage du site,
+    // valeurs détectées par le navigateur) : les entrées invalides (type retiré depuis, valeur
+    // en double…) sont ignorées sans bloquer la création, les listes gardent l ordre reçu, et
+    // les paramètres obligatoires manquants prennent leur valeur par défaut
+    $enregistrer_parametres = async (id_proprietaire, type_proprietaire, liste) =>
+    {
+        const retenues = []
+        for (const entree of ranger_entrees(Array.isArray(liste) ? liste : []))
+        {
+            const examen = examiner_entree(entree, type_proprietaire, retenues)
+            if (examen.entree)
+                retenues.push(examen.entree)
+        }
+        retenues.push(...completer_obligatoires(type_proprietaire, retenues))
+
+        for (const entree of retenues)
+            await $create_one('parametre', { ...entree, id_proprietaire, type_proprietaire })
+    }
+
+    // Au démarrage : les comptes et les profils (sauf anonymisés) qui n ont pas tous leurs
+    // paramètres obligatoires (paramètre devenu obligatoire, ou créés avant) les reçoivent
+    $completer_parametres_existants = async () =>
+    {
+        const entrees = await $search_all('parametres', ':)', {},
+            { select: 'id_proprietaire ; type_proprietaire ; nom ; portee ; position ; valeur', order: [[ 'position', 'increasing' ]] })
+        const proprietaires = [
+            ...(await $search_all('comptes', ':)', {}, { select: 'id' })).map(compte => [ compte.id, 'compte' ]),
+            ...(await $search_all('profils', ':)', {}, { select: 'id ; identifiant' }))
+                .filter(profil => profil.identifiant)
+                .map(profil => [ profil.id, 'profil' ])
+        ]
+
+        let total = 0
+        for (const [ id_proprietaire, type_proprietaire ] of proprietaires)
+        {
+            const siennes = entrees.filter(entree => entree.id_proprietaire === id_proprietaire && entree.type_proprietaire === type_proprietaire)
+            for (const entree of completer_obligatoires(type_proprietaire, siennes))
+            {
+                await $create_one('parametre', { ...entree, id_proprietaire, type_proprietaire })
+                total++
+            }
+        }
+
+        if (total)
+            console.log(`  PARAMÈTRES obligatoires complétés : ${total}`)
+    }
+
+    // Valeurs par groupe (nom et portée), dans l ordre des entrées
+    const grouper = (entrees) =>
+    {
+        const groupes = new Map()
+        for (const entree of entrees)
+        {
+            const clef = JSON.stringify([ entree.nom, entree.portee ])
+            groupes.set(clef, [ ...(groupes.get(clef) ?? []), entree.valeur ])
+        }
+        return groupes
+    }
+
+    const memes_valeurs = (a, b) => !!a && !!b && a.length === b.length && a.every((valeur, i) => valeur === b[i])
+
+    // PATCH /parametres/<id_proprietaire> { parametres : [{ nom, portee, valeur }] } : tous les
+    // paramètres du propriétaire, les listes dans leur ordre ; un paramètre absent reprend sa
+    // valeur par défaut, sauf un paramètre obligatoire, dont l absence est refusée. Une entrée
+    // refusée fait tout refuser, avant toute écriture. Un groupe
+    // inchangé (nom, portée et valeurs dans le même ordre) garde ses entrées, et donc la date
+    // du choix ; les autres sont remplacés
+    $remplacer_parametres = async (id_proprietaire, type_proprietaire, liste) =>
+    {
+        if (!Array.isArray(liste))
+            return $indicate(400, "Corps incomplet")
+
+        const retenues = []
+        for (const entree of ranger_entrees(liste))
+        {
+            const examen = examiner_entree(entree, type_proprietaire, retenues)
+            if (examen.refus)
+                return $indicate(examen.refus.code, examen.refus.message)
+            retenues.push(examen.entree)
+        }
+
+        const manquant = obligatoire_manquant(type_proprietaire, retenues)
+        if (manquant)
+            return $indicate(422, `Paramètre obligatoire : ${manquant.libelle}`)
+
+        const existantes = await $search_all('parametres',
+            `
+            #id_proprietaire   = $id
+          & #type_proprietaire = $type
+            `,
+            { $id: id_proprietaire, $type: type_proprietaire },
+            { select: 'nom ; portee ; position ; valeur', order: [[ 'position', 'increasing' ]] }
+        )
+
+        const avant = grouper(existantes)
+        const apres = grouper(retenues)
+
+        for (const [clef, valeurs] of avant)
+        {
+            if (memes_valeurs(valeurs, apres.get(clef)))
+                continue
+            const [ nom, portee ] = JSON.parse(clef)
+            await $delete_all('parametres',
+                `
+                #id_proprietaire   = $id
+              & #type_proprietaire = $type
+              & #nom               = $nom
+              & #portee            = $portee
+                `,
+                { $id: id_proprietaire, $type: type_proprietaire, $nom: nom, $portee: portee }
+            )
+        }
+
+        for (const [clef, valeurs] of apres)
+        {
+            if (memes_valeurs(avant.get(clef), valeurs))
+                continue
+            const [ nom, portee ] = JSON.parse(clef)
+            for (const valeur of valeurs)
+                await $create_one('parametre', { id_proprietaire, type_proprietaire, nom, portee, valeur })
+        }
+
+        return $indicate(200, "Paramètres enregistrés")
+    }
+
+    // Avant l effacement d un compte ou la fermeture d un profil (voir effacement.sans et
+    // fermetures_profils.sans)
+    $supprimer_parametres = (id_proprietaire, type_proprietaire) =>
+        $delete_all('parametres',
+            `
+            #id_proprietaire   = $id
+          & #type_proprietaire = $type
+            `,
+            { $id: id_proprietaire, $type: type_proprietaire }
+        )
+
+    // Pour l export des données (voir export.sans)
+    $exporter_parametres = async (id_proprietaire, type_proprietaire) =>
+        (await $search_all('parametres',
+            `
+            #id_proprietaire   = $id
+          & #type_proprietaire = $type
+            `,
+            { $id: id_proprietaire, $type: type_proprietaire },
+            { select: 'nom ; portee ; position ; valeur ; date_modification', order: [[ 'nom', 'increasing' ], [ 'portee', 'increasing' ], [ 'position', 'increasing' ]] }
+        )).map(({ portee, ...parametre }) => portee ? { ...parametre, portee } : parametre)
+]

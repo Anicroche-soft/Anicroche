@@ -1,0 +1,196 @@
+@script [
+    // Pendant le mouvement, seuls le numéro et la place du curseur suivent la valeur : les
+    // couleurs (aperçu du champ, et du site par $suivi) et la valeur du champ ($action) ne
+    // changent qu au relâchement de la souris ou de la touche (une touche maintenue répète
+    // l événement change)
+    $deplacer_teinte = () =>
+    {
+        const piste = $node.parentNode
+        piste.style.setProperty('--position', $node.value)
+
+        // Le nœud de texte du gabarit est gardé, pour que le cadriciel puisse encore le mettre à jour
+        const texte = [ ...piste.querySelector('.numero').childNodes ].find(noeud => noeud.nodeType === Node.TEXT_NODE)
+        if (texte)
+            texte.data = $node.value
+    }
+
+    const valider = () =>
+    {
+        const champ = $node.closest('.champ-teinte > div')
+        if (champ.style.getPropertyValue('--teinte').trim() === $node.value)
+            return
+
+        champ.style.setProperty('--teinte', $node.value)
+        if ($suivi)
+            $suivi()
+        if ($action)
+            $action()
+    }
+
+    $appuyer_teinte = () =>
+    {
+        $vars.touche_teinte = true
+    }
+
+    $relacher_teinte = () =>
+    {
+        $vars.touche_teinte = false
+        valider()
+    }
+
+    $changer_teinte = () =>
+    {
+        if (!$vars.touche_teinte)
+            valider()
+    }
+]
+
+@style [
+    .champ-teinte {
+        flex: 1024;
+
+        --l-ecart: 0.5rem;
+    }
+
+    .champ-teinte > div {
+        flex-direction: row;
+        align-items: center;
+
+        --l-ecart: 0.5rem;
+        --l-curseur: 1rem;
+    }
+
+    /* Aperçu de la teinte choisie, avec la saturation du site */
+    .champ-teinte .apercu {
+        flex-shrink: 0;
+
+        width: 2rem;
+        height: 2rem;
+
+        border-radius: 0.5rem;
+
+        background: oklch(0.65 var(--s-theme) var(--teinte));
+    }
+
+    .champ-teinte .piste {
+        position: relative;
+
+        flex-grow: 1;
+        min-width: 0;
+    }
+
+    /* Le cercle des teintes, de 0 à 360 */
+    .champ-teinte input[type="range"] {
+        appearance: none;
+        -webkit-appearance: none;
+
+        width: 100%;
+        height: 2rem;
+        margin: 0;
+
+        border-radius: 0.5rem;
+
+        background: linear-gradient(90deg,
+            oklch(0.65 var(--s-theme) 0),
+            oklch(0.65 var(--s-theme) 60),
+            oklch(0.65 var(--s-theme) 120),
+            oklch(0.65 var(--s-theme) 180),
+            oklch(0.65 var(--s-theme) 240),
+            oklch(0.65 var(--s-theme) 300),
+            oklch(0.65 var(--s-theme) 360)
+        );
+
+        cursor: pointer;
+
+        --c-focus: var(--c-vif);
+    }
+
+    /* La poignée du navigateur reste, invisible, pour la souris et le clavier : le curseur
+       dessiné (.curseur) se place au même endroit */
+    .champ-teinte input[type="range"]::-webkit-slider-thumb {
+        -webkit-appearance: none;
+
+        width: var(--l-curseur);
+        height: 2rem;
+
+        border: none;
+        background: transparent;
+    }
+
+    .champ-teinte input[type="range"]::-moz-range-thumb {
+        width: var(--l-curseur);
+        height: 2rem;
+
+        border: none;
+        background: transparent;
+    }
+
+    /* Capsule de la hauteur de la barre, dont seuls les demi-cercles du haut et du bas (rayon
+       0.5rem) sont tracés */
+    .champ-teinte .curseur {
+        position: absolute;
+        top: 0;
+        left: calc(var(--position) / 359 * (100% - var(--l-curseur)));
+
+        width: var(--l-curseur);
+        height: 2rem;
+
+        pointer-events: none;
+    }
+
+    .champ-teinte .curseur path {
+        stroke: var(--c-creme);
+        stroke-width: 2;
+        stroke-linecap: round;
+        fill: none;
+    }
+
+    /* La valeur choisie, fixe au centre de la barre */
+    .champ-teinte .numero {
+        position: absolute;
+        inset: 0;
+
+        display: grid;
+        place-items: center;
+
+        color: var(--c-creme);
+
+        pointer-events: none;
+
+        --p-fonte: var(--p-bouton);
+        --e-fonte: var(--e-bouton);
+    }
+]
+
+# Teinte (angle oklch de 0 à 359) : le numéro et le curseur suivent le mouvement ; au relâchement,
+# l'aperçu prend la teinte, $suivi puis $action sont appelées
+@args [$etiquette, $nom, $valeur : 30, $action : :(, $suivi : :(]
+
+<label
+    .champ
+    .champ-teinte
+    for="champ-$nom"
+>
+    <span .etiquette>
+        "$etiquette"
+    <div style="--teinte: $valeur">
+        <span .apercu>
+        <div .piste style="--position: $valeur">
+            <input
+                #champ-$nom
+                name="$nom"
+                type="range"
+                min="0"
+                max="359"
+                step="1"
+                value="$valeur"
+                @input="$deplacer_teinte()"
+                @change="$changer_teinte()"
+                @keydown="$appuyer_teinte()"
+                @keyup="$relacher_teinte()"
+            >
+            <svg .curseur viewBox="0 0 16 32" aria-hidden="true">
+                <path d="M1 8A7 7 0 0 1 15 8">
+                <path d="M1 24A7 7 0 0 0 15 24">
+            <span .numero aria-hidden="true">
+                "$valeur"

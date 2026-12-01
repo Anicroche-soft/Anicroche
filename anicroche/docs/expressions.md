@@ -42,6 +42,7 @@ Si une variable n'existe dans aucun parent, l'affectation crée la variable dans
 | `$navigate_prev` | fonction | Reproduit la flèche "retour" du navigateur (`$navigate_prev()`) |
 | `$navigate_post` | fonction | Reproduit la flèche "suivant" du navigateur (`$navigate_post()`) |
 | `$history` | fonction | Retourne une entrée de l'historique interne (`$history()`, `$history(1)`, `$history(2)`) |
+| `$add_navigation_guard` | fonction | Ajoute une garde de navigation, qui peut empêcher de quitter l'adresse actuelle (voir ci-dessous) ; renvoie la fonction qui la retire |
 | `$match` | fonction | Correspondance de motif de [`~=`](#correspondance-de-motif-) pour les scripts : `$match('/article/42', '/article/<$id>')` renvoie les captures (`{ id : "42" }`, `{}` sans capture), ou `null` si le texte ne correspond pas. Rien n'est écrit dans les variables |
 | `$title` | texte ou `:o` | Titre de la page (`<title>`) ; `:o` : `name` de la clef `config` d'`app.adn` |
 | `$description` | texte ou `:o` | Description de la page (`<meta name="description">`) ; `:o` : `description` de la clef `config` d'`app.adn` |
@@ -60,6 +61,19 @@ Précisions :
 - `$navigate_to(url, replace = :()` accepte une URL relative ou absolue. Par défaut, une entrée est ajoutée à l'historique ; avec `:)` en second argument, l'entrée actuelle est remplacée : le bouton « retour » du navigateur ne ramène pas à l'adresse quittée (utile pour les onglets d'une même page, par exemple). Si le remplacement rend l'entrée identique à la précédente (adresse `/profil` saisie depuis `/compte`, puis remplacée par `/compte`, par exemple), le cadriciel revient à cette entrée précédente, pour ne pas laisser deux entrées de suite vers la même adresse ; l'entrée remplacée reste seulement accessible par le bouton « suivant », jusqu'à la navigation suivante. Ce retour nécessite l'API Navigation du navigateur : sans elle, les deux entrées restent.
 - Si l'URL cible est externe (origine différente), la navigation est déléguée au navigateur (rechargement normal, avec `location.replace` en cas de remplacement).
 - Un clic sur un lien `<a>` interne est pris en charge par le cadriciel (navigation sans rechargement), sauf si un gestionnaire `@click` du modèle a déjà appelé `$event.preventDefault()` : le modèle traite alors le clic lui-même.
+- `$add_navigation_guard(garde)` : avant chaque navigation (lien interne, `$navigate_to`, `$navigate_prev`, `$navigate_post`, boutons précédent et suivant du navigateur), chaque garde reçoit l'adresse demandée (chemin + query + hash, l'URL complète pour une autre origine, ou `null` quand elle est inconnue, pour `$navigate_post`) et renvoie, ou promet, `false` pour empêcher la navigation : une garde peut ainsi attendre la réponse d'une boîte de dialogue. Pour les boutons du navigateur, dont l'adresse a déjà changé, le déplacement est annulé le temps de la réponse, puis rejoué s'il est autorisé. Une garde ne voit pas les navigations qui quittent le site (fermeture de l'onglet, adresse saisie, rechargement) : pour elles, l'événement `beforeunload` du navigateur affiche son propre avertissement. Une page retire ses gardes quand elle disparaît :
+
+    ```
+    @script [
+        let retirer_garde = null
+
+        $surveiller = () => { retirer_garde = $add_navigation_guard((adresse) => !$modifie) }
+        $cesser     = () => retirer_garde?.()
+    ]
+
+    <div hidden @mount="$surveiller()" @unmount="$cesser()">
+    ```
+
 - `$history(age = 0)` renvoie l'URL relative (chemin + query + hash) enregistrée lors des navigations internes :
     - `0` = entrée la plus récente,
     - `1` = entrée précédente,

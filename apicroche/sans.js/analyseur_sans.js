@@ -449,6 +449,16 @@ const lire_lecture = (champ_brut) =>
     return { when: read.when, value: read.value }
 }
 
+// as : nom de l'entrée source dans la table cible d'une relation x-N (colonne id_<as>)
+const lire_as = (champ_brut) =>
+{
+    if (champ_brut.as === undefined)
+        return null
+    if (typeof champ_brut.as !== 'string' || !/^[a-zA-Z_]\w*$/.test(champ_brut.as))
+        throw new Error(`@fields : as de \`${champ_brut.name}\` : nom attendu (lettres, chiffres, _), ${JSON.stringify(champ_brut.as)} trouvé`)
+    return champ_brut.as
+}
+
 const transformer_modele = (annotations) =>
 {
     const name_brut  = Array.isArray(annotations.name) ? annotations.name : [annotations.name]
@@ -497,8 +507,18 @@ const transformer_modele = (annotations) =>
 
         if (!champ_brut.type)
         {
-            if (!champ_brut.count)
-                throw new Error(`@fields : le champ \`${champ_brut.name}\` n'a ni type ni count (relation)`)
+            // Sans type ni count : colonne ajoutée par une relation, redéclarée pour lui donner
+            // des propriétés (can_create…) ; son type vient de la relation
+            if (champ_brut.count === undefined)
+            {
+                for (const clef of ['size', 'ref', 'entry', 'on', 'as'])
+                    if (champ_brut[clef] !== undefined)
+                        throw new Error(`@fields : \`${champ_brut.name}\` n'a ni type ni count (colonne d'une relation, dont le type vient de la relation) : ${clef} n'y est pas accepté`)
+                const champ = transformer_champ({ ...champ_brut, type: 'char' }, champs_dans_unique)
+                champ.herite = true
+                champs.push(champ)
+                continue
+            }
             const count = analyser_count(String(champ_brut.count))
             if (!count)
                 throw new Error(`@fields : count invalide pour \`${champ_brut.name}\` : « ${champ_brut.count} » (format attendu : 0-1, 1-N, N-N…)`)
@@ -506,6 +526,7 @@ const transformer_modele = (annotations) =>
                 champ_source        : champ_brut.name,
                 table_cible         : champ_brut.ref ?? champ_brut.name,
                 entry               : typeof champ_brut.entry === 'string' ? champ_brut.entry : null,
+                as                  : lire_as(champ_brut),
                 key                 : typeof champ_brut.key === 'string' ? champ_brut.key : null,
                 champs_jonction     : Array.isArray(champ_brut.fields) ? champ_brut.fields : [],
                 on                  : champ_brut.on ?? null,
@@ -696,11 +717,97 @@ const decrire_correspondance = (table_source, table_cible, on, nom_relation) =>
     return correspondance
 }
 
+// ─── Colonnes des relations ───────────────────────────────────────────────────
+
+// char et varchar forment une même famille : une colonne qui vise plusieurs tables peut
+// recevoir des clefs de l'un et de l'autre
+const famille_type = (type) => type === 'char' ? 'varchar' : type
+
+const taille_de = (champ) =>
+    champ.size ?? (champ.min !== null || champ.max !== null ? { min: champ.min, max: champ.max } : null)
+
+// Type d'une colonne de relation, tiré de la clef primaire visée. Pour plusieurs clefs (as
+// partagé), un texte assez long pour chacune ; les autres types doivent être identiques
+const reunir_types = (pks) =>
+{
+    if (new Set(pks.map(pk => famille_type(pk.type))).size > 1)
+        return null
+
+    if (pks.length === 1 || famille_type(pks[0].type) !== 'varchar')
+        return { type: pks[0].type, min: pks[0].min, max: pks[0].max, size: taille_de(pks[0]) }
+
+    const mins = pks.map(pk => pk.min)
+    const maxs = pks.map(pk => pk.max)
+    const min  = mins.includes(null) ? null : Math.min(...mins)
+    const max  = maxs.includes(null) ? null : Math.max(...maxs)
+    const fixe = min !== null && min === max && pks.every(pk => pk.type === 'char')
+
+    return {
+        type: fixe ? 'char' : 'varchar',
+        min,
+        max,
+        size: min !== null || max !== null ? { min, max } : null
+    }
+}
+
+const decrire_type = (champ) =>
+{
+    if (champ.values)
+        return champ.values.join('/')
+    if (champ.min === null && champ.max === null)
+        return champ.type
+    return champ.min === champ.max ? `${champ.type}(${champ.max})` : `${champ.type}(${champ.min ?? 0}, ${champ.max})`
+}
+
+// La colonne d'une relation est ajoutée à sa table, ou complétée si elle y est redéclarée sans
+// type ; redéclarée avec un type, elle doit pouvoir recevoir les valeurs de la relation
+const fixer_colonne = (table, attendue, nom_relation) =>
+{
+    const existante = table.fields.find(f => f.name === attendue.name)
+    if (!existante)
+    {
+        table.fields.push({ ...attendue, treatment: null })
+        return
+    }
+
+    if (existante.herite)
+    {
+        delete existante.herite
+        Object.assign(existante, attendue, { treatment: null })
+        return
+    }
+
+    const longueur = (champ) => champ.max ?? 255
+    const ecart    = famille_type(existante.type) !== famille_type(attendue.type)
+        || (famille_type(attendue.type) === 'varchar' && longueur(existante) < longueur(attendue))
+        || (attendue.values && !attendue.values.every(valeur => existante.values?.includes(valeur)))
+    if (ecart)
+        console.log(`/!\\ relation \`${nom_relation}\` : \`${table.name}.${attendue.name}\` est déclaré ${decrire_type(existante)}, alors que la relation attend ${decrire_type(attendue)} (le déclarer sans type pour qu'il prenne celui de la relation)`)
+}
+
+// as n'a de sens que sur une relation x-N : il nomme la colonne de la table cible
+const accepte_as = (rel) =>
+    rel.on === null && rel.max === 'N' && rel.min !== 'N' && !rel.key && !rel.champs_jonction.length
+
 const resoudre_relations = (tables) =>
 {
     const index = {}
     for (const table of tables)
         index[table.name] = table
+
+    // Les relations x-N qui partagent un as vers une même table partagent sa colonne
+    // id_<as> : chaque entrée de la cible appartient à une entrée de l'une des tables sources
+    const groupes_as = new Map()
+    for (const table of tables)
+        for (const rel of table._relations)
+        {
+            if (!rel.as || !accepte_as(rel) || !index[rel.table_cible])
+                continue
+            const clef = `${rel.table_cible}.${rel.as}`
+            if (!groupes_as.has(clef))
+                groupes_as.set(clef, [])
+            groupes_as.get(clef).push(table)
+        }
 
     const relations = []
 
@@ -708,10 +815,11 @@ const resoudre_relations = (tables) =>
     {
         for (const rel of table._relations)
         {
-            const table_cible = index[rel.table_cible]
+            const nom_relation = `${table.name}.${rel.champ_source}`
+            const table_cible  = index[rel.table_cible]
             if (!table_cible)
             {
-                console.log(`/!\\ relation introuvable : \`${table.name}.${rel.champ_source}\` → \`${rel.table_cible}\``)
+                console.log(`/!\\ relation introuvable : \`${nom_relation}\` → \`${rel.table_cible}\``)
                 continue
             }
 
@@ -729,11 +837,17 @@ const resoudre_relations = (tables) =>
                 rev_restrict_search : rel.rev_restrict_search ?? null
             }
 
+            if (rel.as && !accepte_as(rel))
+            {
+                console.log(`/!\\ relation \`${nom_relation}\` ignorée : as n'est accepté que sur une relation 0-N ou 1-N, sans on, key ni fields`)
+                continue
+            }
+
             if (rel.on !== null)
             {
                 if (rel.min === 'N' || rel.key || rel.champs_jonction.length)
                 {
-                    console.log(`/!\\ \`${table.name}.${rel.champ_source}\` : on n'est accepté ni sur une relation N-N, ni avec key ou fields`)
+                    console.log(`/!\\ \`${nom_relation}\` : on n'est accepté ni sur une relation N-N, ni avec key ou fields`)
                     continue
                 }
                 relation.on = rel.on
@@ -751,26 +865,73 @@ const resoudre_relations = (tables) =>
             }
             else if (rel.key || rel.champs_jonction.length)
             {
-                console.log(`/!\\ \`${table.name}.${rel.champ_source}\` : key et fields ne sont acceptés que sur une relation N-N`)
+                console.log(`/!\\ \`${nom_relation}\` : key et fields ne sont acceptés que sur une relation N-N`)
                 continue
             }
             else if (rel.max === 'N')
             {
-                const pk = trouver_champ_pk(table)
-                if (pk)
+                // Relation x-N : clef étrangère dans la table cible
+                const sources = rel.as ? groupes_as.get(`${rel.table_cible}.${rel.as}`) : [table]
+                const pks     = sources.map(trouver_champ_pk)
+
+                if (sources.length > 1 && new Set(sources).size < sources.length)
                 {
-                    const nom_fk  = `id_${table.entry_name ?? table.name}`
-                    const deja_la = table_cible.fields.some(f => f.name == nom_fk)
-                    if (!deja_la)
-                        table_cible.fields.push({
-                            name     : nom_fk,
-                            type     : pk.type,
-                            min      : pk.min,
-                            max      : pk.max,
-                            nullable : false,
-                            treatment: null
-                        })
-                    relation.cle_etrangere = nom_fk
+                    console.log(`/!\\ relation \`${nom_relation}\` ignorée : une table a plusieurs relations as : ${rel.as} vers \`${rel.table_cible}\``)
+                    continue
+                }
+
+                if (pks.includes(null))
+                {
+                    if (sources.length > 1)
+                    {
+                        console.log(`/!\\ relation \`${nom_relation}\` ignorée : chaque table de as : ${rel.as} doit avoir une clef primaire`)
+                        continue
+                    }
+                }
+                else
+                {
+                    const nom_fk  = `id_${rel.as ?? table.entry_name ?? table.name}`
+                    const type_fk = reunir_types(pks)
+                    if (!type_fk)
+                    {
+                        console.log(`/!\\ relation \`${nom_relation}\` ignorée : les clefs primaires des tables de as : ${rel.as} (${sources.map(s => s.name).join(', ')}) ont des types incompatibles`)
+                        continue
+                    }
+                    fixer_colonne(table_cible, { name: nom_fk, ...type_fk, nullable: false }, nom_relation)
+
+                    if (sources.length === 1)
+                        relation.cle_etrangere = nom_fk
+                    else
+                    {
+                        // Plusieurs tables sources : type_<as> désigne celle de chaque entrée,
+                        // et la relation est une correspondance (aucune clef étrangère n'est
+                        // possible en base : le magasin vérifie lui-même les références)
+                        const nom_type = `type_${rel.as}`
+                        const entrees  = sources.map(source => source.entry_name ?? source.name)
+                        const entree   = table.entry_name ?? table.name
+                        const pk       = pks[sources.indexOf(table)]
+
+                        fixer_colonne(table_cible, {
+                            name    : nom_type,
+                            type    : 'varchar',
+                            min     : 0,
+                            max     : Math.max(...entrees.map(e => e.length)),
+                            size    : null,
+                            values  : entrees,
+                            nullable: false
+                        }, nom_relation)
+
+                        relation.on           = { [nom_fk]: `<${pk.name}>`, [nom_type]: entree }
+                        relation.proprietaire = { colonne: nom_fk, colonne_type: nom_type, valeur: entree, cle: pk.name }
+
+                        table_cible.references_proprietaires ??= []
+                        if (!table_cible.references_proprietaires.some(ref => ref.colonne === nom_fk))
+                            table_cible.references_proprietaires.push({
+                                colonne     : nom_fk,
+                                colonne_type: nom_type,
+                                cibles      : Object.fromEntries(sources.map((source, i) => [entrees[i], { table: source.name, cle: pks[i].name }]))
+                            })
+                    }
                 }
             }
             else
@@ -780,18 +941,7 @@ const resoudre_relations = (tables) =>
                 if (pk_cible)
                 {
                     const nom_fk = `id_${rel.entry ?? table_cible.entry_name ?? table_cible.name}`
-                    // Un champ déclaré sous ce nom (par exemple pour lui donner can_create)
-                    // est réutilisé comme clef étrangère
-                    const existant = table.fields.find(f => f.name == nom_fk)
-                    if (!existant)
-                        table.fields.push({
-                            name     : nom_fk,
-                            type     : pk_cible.type,
-                            min      : pk_cible.min,
-                            max      : pk_cible.max,
-                            nullable : rel.min === 0,
-                            treatment: null
-                        })
+                    fixer_colonne(table, { name: nom_fk, ...reunir_types([pk_cible]), nullable: rel.min === 0 }, nom_relation)
                     relation.cle_locale = nom_fk
                 }
             }
@@ -800,6 +950,11 @@ const resoudre_relations = (tables) =>
         }
         delete table._relations
     }
+
+    for (const table of tables)
+        for (const champ of table.fields)
+            if (champ.herite)
+                throw new Error(`\`${table.name}.${champ.name}\` n'a ni type ni count, mais aucune relation n'ajoute cette colonne à \`${table.name}\``)
 
     return relations.filter(relation =>
     {

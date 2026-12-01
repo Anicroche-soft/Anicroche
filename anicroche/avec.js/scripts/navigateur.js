@@ -9,6 +9,44 @@ let remplacer_etat = null
 // Vrai pendant le retour vers l entrée précédente qui suit un remplacement par la même adresse
 let retour_vers_doublon = false
 
+// ─── Gardes de navigation ($add_navigation_guard) ────────────────────────────
+
+// Chaque garde reçoit l adresse demandée (chemin + query + hash, ou null si elle est inconnue)
+// et renvoie, ou promet, false pour empêcher la navigation
+const gardes = new Set()
+
+// Rang de l entrée actuelle de l historique, gardé dans son état (index_avec) : il donne le
+// déplacement demandé par les boutons précédent et suivant du navigateur, à annuler puis à
+// rejouer si les gardes l autorisent
+let rang_actuel = 0
+
+// Prochain popstate : celui d un déplacement autorisé (rejoué sans gardes), ou celui de
+// l annulation d un déplacement (ignoré)
+let deplacement_autorise = false
+let annulation_en_cours  = null
+
+const autoriser = async (adresse) =>
+{
+    for (const garde of [ ...gardes ])
+    {
+        try
+        {
+            if (await garde(adresse) === false)
+                return false
+        }
+        catch (erreur)
+        {
+            console.error(`Garde de navigation :`, erreur)
+        }
+    }
+    return true
+}
+
+const lire_rang = () => history.state?.index_avec ?? 0
+
+const avec_rang = (etat, rang) =>
+    ({ ...(etat && typeof etat === 'object' ? etat : {}), index_avec: rang })
+
 // Adresse relative (chemin + query + hash) de l entrée précédente de l historique, ou null si
 // elle est inconnue (navigateur sans API Navigation, autre origine, première entrée)
 const lire_adresse_precedente = () =>
@@ -31,12 +69,23 @@ export const initialiser_navigateur = () =>
 {
     initialiser_sculpteur()
 
+    rang_actuel = lire_rang()
+
+    // Ajoute une garde de navigation ; renvoie la fonction qui la retire
+    definir_variable_racine(`$add_navigation_guard`, (garde) => {
+        gardes.add(garde)
+        return () => gardes.delete(garde)
+    })
+
     // remplacer : vrai pour remplacer l entrée actuelle de l historique au lieu d en ajouter une
-    definir_variable_racine(`$navigate_to`, (board, remplacer = false) => {
+    definir_variable_racine(`$navigate_to`, async (board, remplacer = false) => {
         if (board === null || board === undefined)
             return
 
         const url = new URL(String(board), location.origin)
+
+        if (gardes.size && !await autoriser(url.origin === location.origin ? url.pathname + url.search + url.hash : url.href))
+            return
 
         if (url.origin !== location.origin)
         {
@@ -75,11 +124,23 @@ export const initialiser_navigateur = () =>
     // capture), ou null si le texte n y correspond pas
     definir_variable_racine(`$match`, (texte, motif) => correspondre_motif(texte, motif))
 
-    definir_variable_racine(`$navigate_prev`, () => {
+    definir_variable_racine(`$navigate_prev`, async () => {
+        if (gardes.size)
+        {
+            if (!await autoriser(lire_adresse_precedente()))
+                return
+            deplacement_autorise = true
+        }
         history.back()
     })
 
-    definir_variable_racine(`$navigate_post`, () => {
+    definir_variable_racine(`$navigate_post`, async () => {
+        if (gardes.size)
+        {
+            if (!await autoriser(null))
+                return
+            deplacement_autorise = true
+        }
         history.forward()
     })
 
@@ -119,30 +180,74 @@ export const initialiser_navigateur = () =>
         const nouvelle_url = lien.pathname + lien.search + lien.hash
         const ancienne_url = location.pathname + location.search + location.hash
 
-        if (nouvelle_url !== ancienne_url)
+        if (nouvelle_url === ancienne_url)
+            return
+
+        if (!gardes.size)
         {
             history.pushState({}, '', nouvelle_url)
+            return
         }
+
+        autoriser(nouvelle_url).then(autorisee =>
+        {
+            if (autorisee)
+                history.pushState({}, '', nouvelle_url)
+        })
     })
 
-    window.addEventListener('popstate', () => {
+    // Boutons précédent et suivant : l adresse a déjà changé. Avec des gardes, le déplacement
+    // est annulé (retour à l entrée quittée), puis rejoué s ils l autorisent
+    window.addEventListener('popstate', async () => {
+        const rang   = lire_rang()
+        const ecart  = rang - rang_actuel
+
+        if (annulation_en_cours)
+        {
+            const terminer      = annulation_en_cours
+            annulation_en_cours = null
+            rang_actuel         = rang
+            terminer()
+            return
+        }
+
+        if (gardes.size && !deplacement_autorise && !retour_vers_doublon && ecart !== 0)
+        {
+            const adresse  = location.pathname + location.search + location.hash
+            const annulee  = new Promise(resolve => { annulation_en_cours = resolve })
+            history.go(-ecart)
+
+            const [ autorisee ] = await Promise.all([ autoriser(adresse), annulee ])
+            if (autorisee)
+            {
+                deplacement_autorise = true
+                history.go(ecart)
+            }
+            return
+        }
+
+        deplacement_autorise = false
+        rang_actuel          = rang
+
         const remplacer = retour_vers_doublon
         retour_vers_doublon = false
         naviguer(location.href, remplacer)
     })
 
+    // Chaque entrée ajoutée reçoit son rang ; une entrée remplacée garde le sien
     const push = history.pushState
-    history.pushState = function (...args)
+    history.pushState = function (etat, ...reste)
     {
-        push.apply(this, args)
+        rang_actuel += 1
+        push.call(this, avec_rang(etat, rang_actuel), ...reste)
         naviguer(location.href)
     }
 
     const replace = history.replaceState
-    remplacer_etat = (...args) => replace.apply(history, args)
-    history.replaceState = function (...args)
+    remplacer_etat = (etat, ...reste) => replace.call(history, avec_rang(etat, rang_actuel), ...reste)
+    history.replaceState = function (etat, ...reste)
     {
-        replace.apply(this, args)
+        replace.call(this, avec_rang(etat, rang_actuel), ...reste)
         naviguer(location.href, true)
     }
 

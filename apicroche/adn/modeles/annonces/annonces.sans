@@ -6,17 +6,10 @@
 @primary [ id_compte, id_anicroche, version ]
 
 @fields [
-    {
-        name : id_compte
-        type : char
-        size : 12
-    }
+    # Colonnes des relations annonces de comptes et d anicroches, dont elles prennent le type
+    { name : id_compte }
 
-    {
-        name : id_anicroche
-        type : char
-        size : 1-48
-    }
+    { name : id_anicroche }
 
     {
         name : version

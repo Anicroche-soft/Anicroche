@@ -148,6 +148,7 @@
         const id_profil = profil.id
         await reserver_nom_du_partant(profil)
         await $delete_all('gerants_profils', `#id_profil = $id`, { $id: id_profil })
+        await $supprimer_parametres(id_profil, 'profil')
         await $update_one('profil',
             `#id = $id`,
             {
@@ -176,6 +177,7 @@
                 await vider_anicroche(anicroche.id)
         }
 
+        await $supprimer_parametres(id_profil, 'profil')
         await $delete_one('profil', `#id = $id`, { $id: id_profil })
     }
 

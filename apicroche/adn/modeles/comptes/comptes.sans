@@ -104,6 +104,14 @@
         name  : annonces
         count : 0-N
     }
+
+    # Paramètres du compte (voir parametres.sans), dont seuls les publics se lisent par tous
+    {
+        name       : parametres
+        count      : 0-N
+        as         : proprietaire
+        can_search : ':)'
+    }
 ]
 
 @rules [
@@ -144,7 +152,7 @@
             #id = $id_compte
             `,
             { $id_compte: $context.compte.id },
-            { select: 'id ; date_inscription ; date_naissance ; date_demande_effacement ; date_changement_courriel_principal ; coordonnees.id,type,coordonnee,est_principale,date_ajout ; sessions.id,date_emission,date_validite,date_revocation,adresse_ip,agent_utilisateur,nom_appareil ; is_gerant_of_profils.id,identifiant,pseudonyme,role,date_creation,sort,date_fermeture,desactive,derives.identifiant' }
+            { select: 'id ; date_inscription ; date_naissance ; date_demande_effacement ; date_changement_courriel_principal ; coordonnees.id,type,coordonnee,est_principale,date_ajout ; sessions.id,date_emission,date_validite,date_revocation,adresse_ip,agent_utilisateur,nom_appareil ; is_gerant_of_profils.id,identifiant,pseudonyme,role,date_creation,sort,date_fermeture,desactive,derives.identifiant ; parametres.nom,portee,position,valeur,date_modification ; is_gerant_of_profils.parametres.nom,portee,position,valeur,date_modification' }
         )
 
         const maintenant = new Date()
@@ -290,6 +298,9 @@
             await $delete_one('compte', `#id = $compte.id`, { $compte: compte })
             throw erreur
         }
+
+        // Paramètres choisis avant l inscription (localStorage du site), les invalides ignorés
+        await $enregistrer_parametres(compte.id, 'compte', $body.parametres)
 
         // Pendant un préavis, l étape des conditions annonce aussi les versions à venir : le
         // nouveau compte ne reçoit pas leur courriel

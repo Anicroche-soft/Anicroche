@@ -95,7 +95,7 @@ L'inscription est donc refusée en dessous de 15 ans, en attendant les comptes s
 - la date de naissance est demandée à l'inscription, juste après la clef de validation, avec une phrase qui explique pourquoi ;
 - en dessous de 15 ans, le site affiche une étape de refus, et l'API refuse aussi l'inscription (`403`), même si le site est contourné (`$calculer_age` et `$age_minimum` dans `comptes/age.sans`) ;
 - l'âge est déclaratif : rien n'empêche une personne de saisir une autre date. C'est le niveau de vérification habituel aujourd'hui pour ce type de service ;
-- la case des fonctionnalités liées à l'âge (b) n'existe pas encore : personne n'y a donc consenti, et aucune de ces fonctionnalités ne doit utiliser la date de naissance tant qu'elle n'est pas en place.
+- le choix des fonctionnalités liées à l'âge (b) est le paramètre de compte `fonctionnalites_age` (§ 2.7) : `1` coché, `0` décoché, sans entrée tant qu'aucun choix n'a été fait (décoché) ; la date du choix est la `date_modification` de l'entrée. L'API l'enregistre, mais la case n'existe pas encore sur le site : personne n'y a donc consenti, et aucune de ces fonctionnalités ne doit utiliser la date de naissance tant qu'elle n'est pas en place.
 
 ### 2.5. Stockage sur l'appareil de l'utilisateur
 
@@ -104,6 +104,7 @@ L'inscription est donc refusée en dessous de 15 ans, en attendant les comptes s
 | Cookie `jeton` (HttpOnly, Secure) | Identifiant et jeton de session | Rester connecté | Non requis (strictement nécessaire) |
 | Cookie `avec-js` (1 an, `SameSite=Lax`) | La valeur `1`, sans donnée personnelle | Indiquer que JavaScript est actif : le serveur n'a alors pas à construire la page (rendu côté serveur réservé aux navigateurs sans JavaScript) | Non requis (strictement nécessaire) |
 | `localStorage` `id_profil` | Profil sélectionné | Mémoriser le profil actif | Non requis (strictement nécessaire) |
+| `localStorage` `parametres` | Paramètres choisis sans connexion sur la page `/parametres` (thème, fuseau, langues et régions de lecture, choix des fonctionnalités liées à l'âge, teinte), tant que le compte ou un profil ne les porte pas (§ 2.7) | Appliquer les préférences du visiteur | Non requis (réglage demandé par l'utilisateur) |
 | Cache du service worker | Fichiers du site uniquement (aucune réponse de l'API) | Chargement rapide, mode hors ligne | Non requis |
 
 Il n'y a ni outil de mesure d'audience, ni publicité, ni ressource tierce en production. Toute ressource externe (police, image, script) ajoutée plus tard doit être inscrite ici et évaluée.
@@ -114,6 +115,20 @@ Il n'y a ni outil de mesure d'audience, ni publicité, ni ressource tierce en pr
 |---|---|
 | Contenu | Journaux PM2 (`~/.pm2/logs/`) : démarrage, erreurs. Ni adresse IP ni journal des requêtes. Les erreurs de l'API sont notées avec leur méthode et leur adresse, et les échecs du rendu côté serveur avec l'adresse de la page : une adresse peut contenir un identifiant (ex. `/compte/<id>`). En `mode=prod`, les requêtes SQL ne sont pas journalisées. Les messages d'erreur MySQL peuvent toutefois contenir une valeur (ex. identifiant en double). L'effacement d'un compte n'est noté que par son motif, sans identifiant (§ 4.1) |
 | Durée de conservation | 30 jours au plus : rotation chaque nuit par `pm2-logrotate` (`rotateInterval '0 0 * * *'`, `retain 29`, `compress true`, `max_size` de 10 Mo par défaut, une rotation de plus pour cause de taille ne faisant que raccourcir la durée), puis 7 jours de plus au plus dans les sauvegardes, qui couvrent `~/.pm2/logs/` (§ 7) |
+
+### 2.7. Paramètres
+
+| | |
+|---|---|
+| Finalité | Adapter le site aux préférences de l'utilisateur : thème (clair, sombre, celui de l'appareil, ou adaptatif : clair de 8 h à 20 h), fuseau horaire, langues et régions de lecture, teinte d'un profil, langue et région d'écriture d'un profil ; recueillir le consentement aux fonctionnalités liées à l'âge (§ 2.4 b) |
+| Base légale | Exécution du contrat — art. 6.1.b ; consentement pour les fonctionnalités liées à l'âge — art. 6.1.a |
+| Données | Table `parametres` (`parametres/parametres.sans`) : une entrée par valeur (propriétaire, compte ou profil ; nom du paramètre ; valeur ; position dans une liste ; date du choix). Types décrits dans `types_parametres` d'`apicroche/adn/app.adn` |
+| Visibilité | Le compte et les gérants du profil (lecture par `GET /moi`, modification par `PATCH /parametres/<id du compte ou du profil>`, qui enregistre tous les paramètres à la fois, depuis la page `/parametres`). Les paramètres marqués `public` dans `types_parametres` (aujourd'hui la seule teinte d'un profil) se lisent aussi par tous (`GET /parametres/…`, ou la projection d'un profil) : seule leur valeur est renvoyée, sans le propriétaire ni la date du choix |
+| Durée de conservation | Jusqu'à leur retrait par l'utilisateur, l'effacement du compte (paramètres du compte) ou la fermeture du profil, anonymisation comprise (paramètres du profil) : `$supprimer_parametres`, appelée par `effacement.sans` et `fermetures_profils.sans` |
+
+Les paramètres marqués `hors_connexion` (thème, fuseau, fonctionnalités liées à l'âge, langues et régions de lecture, teinte) se choisissent aussi sans connexion, sur la page `/parametres` du site : ils sont alors gardés dans le `localStorage` de l'appareil (§ 2.5), puis envoyés à l'inscription (paramètres de compte) ou à la création d'un profil (teinte), et retirés du `localStorage`.
+
+Certains paramètres sont obligatoires (`nombre : 1-…` dans `types_parametres`) : le fuseau horaire et au moins une langue de lecture pour un compte, la langue d'écriture et, si elle en a, sa région pour un profil. À l'inscription et à la création d'un profil, le site les propose d'après le navigateur (fuseau de l'appareil, langue et région du navigateur, `navigator.language`), sans autre donnée ; à défaut, l'API prend la valeur par défaut (UTC, anglais, États-Unis). Ils peuvent ensuite être changés, mais pas retirés.
 
 ---
 
@@ -142,6 +157,7 @@ Avant d'ajouter un nouveau prestataire qui reçoit des données personnelles : v
 | Compte inactif | 3 ans après la dernière activité (requête authentifiée, notée au plus une fois par jour), avec au moins 30 jours de préavis : courriels 1 an, 6 mois, 3 mois, 1 mois, 2 semaines, 1 semaine et 1 jour avant | `$traiter_fins_de_comptes` (`effacement.sans`), voir § 4.1 |
 | Compte dont l'effacement est demandé | Suspendu dès la demande, effacé 30 jours après (rappels 14, 7, 3 et 1 jours avant) ; disparition des sauvegardes 7 jours plus tard au plus | `$traiter_fins_de_comptes` (`effacement.sans`), voir § 4.1 |
 | Versions publiées des pages légales | Sans limite : elles prouvent ce que chaque utilisateur a accepté | Voir § 11 |
+| Paramètres | Jusqu'à leur retrait, l'effacement du compte ou la fermeture du profil (anonymisation comprise) | `$supprimer_parametres` (`parametres/types_parametres.sans`), voir § 2.7 |
 | Annonces des nouvelles versions | Jusqu'à l'effacement du compte | Table `annonces`, effacée avec le compte (`effacement.sans`), voir § 11 |
 | Profil dont la fermeture est demandée | Anonymisé ou supprimé 30 jours après la demande (rappels 14, 7, 3 et 1 jours avant), restaurable d'ici là ; disparition des sauvegardes 7 jours plus tard au plus | `$traiter_fermetures_profils` (`profils/fermetures_profils.sans`), voir § 4.2 |
 | Identifiant réservé (ancien identifiant d'un profil renommé, ou d'un profil anonymisé ou supprimé) | 30 jours, suppression quotidienne après expiration | `$nettoyer_identifiants_reserves` (`profils/reservations.sans`), voir § 2.3 et § 4.1 |
@@ -296,7 +312,7 @@ Les demandes arrivent à l'adresse de contact RGPD (§ 1). **Délai de réponse 
 
    | Droit | Traitement |
    |---|---|
-   | Accès / portabilité (art. 15 et 20) | L'utilisateur télécharge lui-même ses données en JSON depuis son compte (bouton « Exporter les données » de la page du compte, page `/compte/export`, route `POST /export` d'`export.sans`), y compris pendant l'effacement demandé : compte (dates, dont naissance, inscription, acceptation des conditions, dernière activité, avertissements, demande d'effacement, et coordonnées), sessions (révoquées comprises, tant qu'elles ne sont pas nettoyées), profils gérés (dont leur désactivation et leur fermeture demandée), leurs identifiants réservés et leurs anicroches (versions, brouillons et sources). Pour un profil partagé, l'export contient toutes ses anicroches, y compris celles qu'un autre gérant a rédigées : l'auteur est le profil, pas le compte. Le mot de passe est demandé, chaque export est annoncé à toutes les adresses du compte, et la route est limitée à 5 requêtes par 10 min. Sont exclus les empreintes, les clefs, les identifiants internes et les autres gérants des profils partagés (seul le partage est indiqué). Une demande reçue par courriel : l'inviter à le faire en ligne ; si ce n'est pas possible, même extraction à la main |
+   | Accès / portabilité (art. 15 et 20) | L'utilisateur télécharge lui-même ses données en JSON depuis son compte (bouton « Exporter les données » de la page du compte, page `/compte/export`, route `POST /export` d'`export.sans`), y compris pendant l'effacement demandé : compte (dates, dont naissance, inscription, acceptation des conditions, dernière activité, avertissements, demande d'effacement, coordonnées et paramètres), sessions (révoquées comprises, tant qu'elles ne sont pas nettoyées), profils gérés (dont leur désactivation, leur fermeture demandée et leurs paramètres), leurs identifiants réservés et leurs anicroches (versions, brouillons et sources). Pour un profil partagé, l'export contient toutes ses anicroches, y compris celles qu'un autre gérant a rédigées : l'auteur est le profil, pas le compte. Le mot de passe est demandé, chaque export est annoncé à toutes les adresses du compte, et la route est limitée à 5 requêtes par 10 min. Sont exclus les empreintes, les clefs, les identifiants internes et les autres gérants des profils partagés (seul le partage est indiqué). Une demande reçue par courriel : l'inviter à le faire en ligne ; si ce n'est pas possible, même extraction à la main |
    | Rectification (art. 16) | L'utilisateur corrige lui-même ses données depuis son compte (page « Modifier le compte », `/compte/edition`, et sessions ouvertes sur `/profil`), voir le tableau ci-dessous. Profils : identifiant et pseudonyme. Une demande reçue par courriel : l'inviter à le faire en ligne ; si ce n'est pas possible, modification manuelle par l'API (les champs `crypt` et `hash` doivent passer par sans.js, pas par du SQL direct) |
    | Effacement (art. 17) | L'utilisateur le demande lui-même depuis son compte (§ 4.1), ou, pour un seul profil qu'il gère seul, depuis la page du profil (§ 4.2). Une demande reçue par courriel depuis l'adresse du compte : l'inviter à le faire en ligne, ou, si ce n'est pas possible, renseigner `date_demande_effacement` du compte (effacement au bout du délai). Retrait d'une publication anonymisée qui identifie son auteur : vider ses sources |
    | Opposition (art. 21) et retrait du consentement | Arrêter le traitement concerné (ex. décocher les fonctionnalités liées à l'âge) |
@@ -315,6 +331,7 @@ Les demandes arrivent à l'adresse de contact RGPD (§ 1). **Délai de réponse 
    | Identifiant d'un profil | `PATCH /profil/<id>` | session d'un gérant, mot de passe | Un profil racine renommé renomme ses profils dérivés ; le nom d'affichage seul ne demande que la session |
    | Fermeture d'un profil | `PATCH /profil/<id> { sort }` | session du seul gérant, mot de passe (pas pour l'annulation) | Profil ni `maitre`, ni dernier du compte ; fermeture 30 jours plus tard (§ 4.2) |
    | Désactivation d'un profil | `PATCH /profil/<id> { desactive }` | session d'un gérant | Réversible |
+   | Paramètres du compte ou d'un profil | `PATCH /parametres/<id>` (page `/parametres`) | session (d'un gérant, pour un profil) | Valeurs permises par `types_parametres` (§ 2.7) ; une valeur refusée fait tout refuser |
 
    Chaque changement d'adresse ou de mot de passe est annoncé par courriel à toutes les adresses du compte, y compris celle qui vient d'être retirée. Chaque changement d'identifiant est annoncé à toutes les adresses de chaque gérant d'un profil renommé (dérivés compris), avec l'ancien et le nouvel identifiant ; de même chaque demande, rappel, annulation et fin de fermeture d'un profil, et chaque désactivation ou réactivation. Une personne qui a perdu l'accès à son adresse principale ne peut pas encore la remplacer seule.
 

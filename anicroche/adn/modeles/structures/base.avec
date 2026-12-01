@@ -9,9 +9,12 @@
     // déconnecté, sauf la page du compte, qui affiche l effacement en cours
     $compte_actif = false
 
-    // Types d anicroches de l API (GET /types), gardés jusqu à l actualisation de la page :
-    // { <nom> : { libelle, identifiant, auteurs, administration, exceptions, sources } }
+    // Types d anicroches et de paramètres de l API (GET /types), gardés jusqu à l actualisation
+    // de la page : { <nom> : { libelle, identifiant, auteurs, administration, exceptions,
+    // sources } } et { <nom> : { proprietaire, format, maximum, defaut, portee, hors_connexion,
+    // public } }
     $types_anicroches = {}
+    $types_parametres = {}
 
     // Pages qui ont la spécificité legalite, tous types confondus, pour le pied de page :
     // [{ identifiant, specificites, titre }]
@@ -31,7 +34,8 @@
             const reponse = await $search('types')
             if (!reponse.error && reponse.data && typeof reponse.data === 'object')
             {
-                $types_anicroches = reponse.data
+                $types_anicroches = reponse.data.anicroches ?? {}
+                $types_parametres = reponse.data.parametres ?? {}
                 $pages_legales    = Object.values($types_anicroches).flatMap(type =>
                     (type.exceptions ?? []).filter(exception => exception.specificites.includes('legalite')))
             }
@@ -563,6 +567,225 @@
             $fermer_boite()
     }
 
+    // ─── Paramètres ──────────────────────────────────────────────────────────
+
+    // Paramètres choisis hors connexion (types hors_connexion de $types_parametres), gardés dans
+    // le localStorage sous la forme des entrées de l API : [{ nom, portee, position, valeur }].
+    // Ils servent tant que le compte (paramètres de compte) ou un profil (paramètres de profil)
+    // n est pas là
+    const lire_parametres_locaux = () =>
+    {
+        try
+        {
+            const liste = JSON.parse(localStorage.getItem('parametres') ?? '[]')
+            return Array.isArray(liste) ? liste : []
+        }
+        catch
+        {
+            return []
+        }
+    }
+
+    $parametres_locaux = lire_parametres_locaux()
+
+    $ecrire_parametres_locaux = (liste) =>
+    {
+        $parametres_locaux = liste
+        if (liste.length)
+            localStorage.setItem('parametres', JSON.stringify(liste))
+        else
+            localStorage.removeItem('parametres')
+    }
+
+    // Valeurs d un paramètre parmi des entrées, dans l ordre de leurs positions
+    $valeurs_parametre = (entrees, nom, portee = '') =>
+        (entrees ?? [])
+            .filter(entree => entree.nom === nom && (entree.portee ?? '') === portee)
+            .sort((a, b) => a.position - b.position)
+            .map(entree => entree.valeur)
+
+    // Valeurs permises des formats de liste (langue, region, fuseau, ou valeurs séparées par
+    // des / : appareil/clair/sombre), avec leur nom affiché : [{ etiquette, nom }]
+    const LANGUES = 'aa ab ae af ak am an ar as av ay az ba be bg bi bm bn bo br bs ca ce ch co cr cs cu cv cy da de dv dz ee el en eo es et eu fa ff fi fj fo fr fy ga gd gl gn gu gv ha he hi ho hr ht hu hy hz ia id ie ig ii ik io is it iu ja jv ka kg ki kj kk kl km kn ko kr ks ku kv kw ky la lb lg li ln lo lt lu lv mg mh mi mk ml mn mr ms mt my na nb nd ne ng nl nn no nr nv ny oc oj om or os pa pi pl ps pt qu rm rn ro ru rw sa sc sd se sg si sk sl sm sn so sq sr ss st su sv sw ta te tg th ti tk tl tn to tr ts tt ty ug uk ur uz ve vi vo wa wo xh yi yo za zh zu'.split(' ')
+
+    // Pays et territoires de la norme ISO 3166-1
+    const REGIONS = 'AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW'.split(' ')
+
+    const noms_langues = new Intl.DisplayNames([ 'fr' ], { type: 'language' })
+    const noms_regions = new Intl.DisplayNames([ 'fr' ], { type: 'region' })
+    const majuscule    = (texte) => texte.charAt(0).toLocaleUpperCase('fr') + texte.slice(1)
+
+    // Nom affiché d une valeur de paramètre : celui que donne son type (libelles_valeurs), sinon
+    // un nom tiré de la valeur
+    $etiquette_valeur = (format, valeur, libelles = {}) =>
+    {
+        const texte = String(valeur ?? '')
+        if (Object.hasOwn(libelles ?? {}, texte))
+            return libelles[texte]
+        if (format === 'langue')
+            return majuscule(noms_langues.of(texte) ?? texte)
+        if (format === 'region')
+            return noms_regions.of(texte) ?? texte
+        if (format === 'fuseau')
+            return texte.replaceAll('_', ' ')
+        return majuscule(texte)
+    }
+
+    // Régions d une langue : celles où elle a une variante régionale connue du navigateur (données
+    // CLDR : fr-BE, fr-CA… mais pas fr-JP), mémorisées par langue
+    const regions_langues = new Map()
+
+    $regions_langue = (langue) =>
+    {
+        if (!regions_langues.has(langue))
+            regions_langues.set(langue, REGIONS.filter(region =>
+            {
+                try
+                {
+                    const locale = new Intl.Locale(new Intl.DateTimeFormat(`${langue}-${region}`).resolvedOptions().locale)
+                    return locale.language === langue && locale.region === region
+                }
+                catch
+                {
+                    return false
+                }
+            }))
+        return regions_langues.get(langue)
+    }
+
+    const valeurs_format = (format) =>
+    {
+        if (format === 'langue')
+            return LANGUES
+        if (format === 'region')
+            return REGIONS
+        if (format === 'fuseau')
+            return [ 'UTC', ...Intl.supportedValuesOf('timeZone') ]
+        return String(format).includes('/') ? String(format).split('/') : []
+    }
+
+    // Les valeurs nommées (langues, régions, fuseaux) sont rangées par nom ; celles d un format
+    // énuméré gardent leur ordre
+    $options_format = (format, exclues = [], libelles = {}) =>
+    {
+        const options = valeurs_format(format)
+            .filter(valeur => !exclues.includes(valeur))
+            .map(valeur => ({ etiquette: $etiquette_valeur(format, valeur, libelles), nom: valeur }))
+        return String(format).includes('/')
+            ? options
+            : options.sort((a, b) => a.etiquette.localeCompare(b.etiquette, 'fr'))
+    }
+
+    // Teinte du site (--t-theme) : celle du profil sélectionné, sinon, tant qu aucun profil n est
+    // sélectionné, celle du localStorage, sinon la teinte par défaut (null avant le chargement des
+    // types : celle des styles). La page des paramètres en pose un aperçu, que $appliquer_teinte
+    // remplace par la teinte enregistrée
+    $teinte_site = () =>
+    {
+        const entrees = $profil ? $profil.parametres : $parametres_locaux
+        return $valeurs_parametre(entrees, 'teinte')[0] ?? $types_parametres?.teinte?.defaut ?? null
+    }
+
+    // Teinte d un profil (avatars) : celle de ses paramètres (projection parametres), sinon la
+    // teinte par défaut, sinon null (celle du site)
+    $teinte_profil = (profil) =>
+        $valeurs_parametre(profil?.parametres, 'teinte')[0] ?? $types_parametres?.teinte?.defaut ?? null
+
+    // Les couleurs sont calculées à la racine : la teinte y est donc posée
+    $poser_teinte = (teinte) => document.documentElement.style.setProperty('--t-theme', teinte)
+
+    $appliquer_teinte = () =>
+    {
+        const teinte = $teinte_site()
+        if (teinte === null)
+            document.documentElement.style.removeProperty('--t-theme')
+        else
+            $poser_teinte(teinte)
+    }
+
+    // Région la plus probable d une langue (fr → FR, en → US), si elle est l une des siennes
+    $region_probable = (langue) =>
+    {
+        const regions = $regions_langue(langue)
+        try
+        {
+            const region = new Intl.Locale(langue).maximize().region
+            return regions.includes(region) ? region : regions[0] ?? null
+        }
+        catch
+        {
+            return regions[0] ?? null
+        }
+    }
+
+    // Valeur proposée pour un paramètre sans entrée : celle du navigateur pour un fuseau, une
+    // langue ou la région de cette langue (fr-BE), sinon la région probable de la langue, sinon
+    // la valeur par défaut du type
+    const locale_navigateur = () =>
+    {
+        try
+        {
+            return new Intl.Locale(navigator.language)
+        }
+        catch
+        {
+            return null
+        }
+    }
+
+    $valeur_proposee = (type, portee = '') =>
+    {
+        const locale = locale_navigateur()
+
+        if (type.format === 'fuseau')
+        {
+            const fuseau = Intl.DateTimeFormat().resolvedOptions().timeZone
+            if (valeurs_format('fuseau').includes(fuseau))
+                return fuseau
+        }
+        else if (type.format === 'langue' && LANGUES.includes(locale?.language))
+            return locale.language
+        else if (type.format === 'region' && portee)
+            return locale?.language === portee && $regions_langue(portee).includes(locale.region)
+                ? locale.region
+                : $region_probable(portee)
+
+        return type.defaut
+    }
+
+    // Paramètres envoyés à l inscription (compte) ou à la création d un profil : ceux du
+    // localStorage, complétés des valeurs proposées pour les paramètres obligatoires qui
+    // manquent (l API complète encore ce qui manquerait, avec ses valeurs par défaut)
+    $parametres_a_envoyer = (type_proprietaire) =>
+    {
+        const entrees = $parametres_locaux
+            .filter(entree => $types_parametres?.[entree.nom]?.proprietaire === type_proprietaire)
+            .map(({ nom, portee, valeur }) => ({ nom, portee: portee ?? '', valeur }))
+
+        const types = Object.entries($types_parametres ?? {})
+            .filter(([, type]) => type.proprietaire === type_proprietaire && type.minimum > 0)
+            .sort(([, a], [, b]) => (a.portee ? 1 : 0) - (b.portee ? 1 : 0))
+
+        for (const [nom, type] of types)
+        {
+            const portees = type.portee ? $valeurs_parametre(entrees, type.portee) : [ '' ]
+            for (const portee of portees)
+            {
+                if ($valeurs_parametre(entrees, nom, portee).length)
+                    continue
+                const valeur = $valeur_proposee(type, portee)
+                if (valeur !== null)
+                    entrees.push({ nom, portee, valeur, position: 1 })
+            }
+        }
+        return entrees.map(({ nom, portee, valeur }) => ({ nom, portee, valeur }))
+    }
+
+    // Une fois repris par le compte ou le profil créé, les paramètres du localStorage de ce
+    // propriétaire sont oubliés
+    $oublier_parametres_locaux = (type_proprietaire) =>
+        $ecrire_parametres_locaux($parametres_locaux.filter(entree => $types_parametres?.[entree.nom]?.proprietaire !== type_proprietaire))
+
     // ─── Notifications ───────────────────────────────────────────────────────
 
     // Affiche un message dans le flux (modèle flux), sous la forme d un nom suivi d un participe
@@ -575,7 +798,7 @@
 
     // ─── Démarrage ───────────────────────────────────────────────────────────
 
-    // Compte et types d anicroches, chargés au démarrage : le routeur attend leur chargement,
+    // Compte et types (d anicroches et de paramètres), chargés au démarrage : le routeur attend leur chargement,
     // sous le même modèle d attente que la page demandée
     $demarrage = Promise.all([ $obtenir_compte(), $charger_types_anicroches() ])
 ]
@@ -587,3 +810,7 @@ corps
 flux
 
 fond
+
+# Reconstruit à chaque changement de teinte, pour l appliquer
+@key [$teinte_site()]
+    <div hidden @mount="$appliquer_teinte()">

@@ -39,8 +39,9 @@
     }
 ]
 
-# GET /types donne la configuration de tous les types, la même pour tous : le site la garde en
-# mémoire jusqu à son actualisation
+# GET /types donne la configuration de tous les types, la même pour tous : { anicroches,
+# parametres } (types de paramètres : voir parametres/types_parametres.sans). Le site la garde
+# en mémoire jusqu à son actualisation
 @routes [
     {
         path   : /types
@@ -152,11 +153,11 @@
 
     $obtenir_types = () =>
     {
-        const types = {}
+        const anicroches = {}
         for (const [nom, type] of types_completes)
-            types[nom] = decrire_type(type)
+            anicroches[nom] = decrire_type(type)
 
-        return $indicate(200, 'Types récupérés', types)
+        return $indicate(200, 'Types récupérés', { anicroches, parametres: $decrire_types_parametres() })
     }
 
     // ─── Exceptions ──────────────────────────────────────────────────────────

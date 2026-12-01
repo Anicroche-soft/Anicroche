@@ -1,0 +1,11 @@
+# Un champ par type de paramètre d'un propriétaire ($type_proprietaire : compte ou profil),
+# dans l'ordre de l'API (voir page-parametres)
+@args [$type_proprietaire]
+
+$proprietaire_champs = $proprietaire_parametres($type_proprietaire)
+$types_champs        = $types_section($proprietaire_champs)
+$entrees_champs      = $entrees_parametres($proprietaire_champs)
+
+@key [$proprietaire_champs.id]
+    @for-each [$type] of [$types_champs]
+        champ-parametre [$type, $proprietaire_champs, $entrees_champs]

@@ -1,0 +1,175 @@
+@style [
+    .liste-parametre {
+        flex: 1024;
+
+        --l-ecart: 0.5rem;
+    }
+
+    .liste-parametre > legend {
+        display: contents;
+        cursor: default;
+    }
+
+    .liste-parametre > .element {
+        --l-ecart: 0.5rem;
+    }
+
+    .liste-parametre .ligne-element {
+        flex-direction: row;
+        align-items: center;
+
+        --l-ecart: 0.5rem;
+    }
+
+    .liste-parametre .donnee {
+        flex: 1024;
+        min-width: 0;
+        height: 2rem;
+
+        border: 0.125rem solid var(--c-vif);
+        border-radius: 0.5rem;
+        padding: 0.375rem;
+
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+
+        --p-fonte: var(--p-champ);
+    }
+
+    .liste-parametre .ajout {
+        position: relative;
+
+        height: 2rem;
+
+        border: 0.125rem dashed var(--c-vif);
+        border-radius: 0.5rem;
+        padding: 0.375rem;
+
+        flex-direction: row;
+        align-items: center;
+
+        cursor: pointer;
+
+        --c-focus: var(--c-vif);
+        --p-fonte: var(--p-champ);
+    }
+
+    .liste-parametre .ajout:focus-within {
+        outline-color: var(--c-focus);
+    }
+
+    .liste-parametre .ajout > select {
+        appearance: none;
+        -webkit-appearance: none;
+        -moz-appearance: none;
+
+        outline: none;
+        width: 0rem;
+        flex-grow: 1;
+
+        cursor: pointer;
+    }
+
+    .liste-parametre .ajout .fleche {
+        position: absolute;
+        right: 0.25rem;
+        top: 0.25rem;
+        bottom: 0.25rem;
+
+        display: flex;
+
+        pointer-events: none;
+
+        --c-flux: var(--c-plus);
+    }
+]
+
+# Liste ordonnée des valeurs d'un paramètre (langues de lecture…) : chaque valeur se monte, se
+# descend ou se retire, et une liste d'options en ajoute une à la fin, tant que le maximum du
+# type n'est pas atteint. Pour un type qui en précise un autre (portee : les régions des langues),
+# les valeurs suivent l'ordre de celles qu'elles précisent, ne se déplacent qu'entre valeurs de la
+# même portée, et la liste d'ajout ne propose que celles des valeurs précisées, groupées par
+# valeur : chacune s'ajoute à la fin de celles de sa portée
+@args [$type, $proprietaire, $entrees]
+
+<fieldset
+    .champ
+    .liste-parametre
+>
+    <legend .etiquette>
+        "$type.libelle"
+
+    @if [$type.portee]
+        @for-each [$element] of [$elements_precision($entrees, $type)]
+            <div .element>
+                <div .ligne-element>
+                    <span .donnee title="$element.etiquette">
+                        "$element.etiquette"
+                    @if [$element.rang > 0]
+                        bouton-action [$deplacer_valeur($proprietaire, $type.nom, $element.portee, $element.position, $element.position - 1)]
+                            icone-fleche-haut
+                            alt
+                                "Monter"
+                    @if [$element.rang + 1 < $element.taille]
+                        bouton-action [$deplacer_valeur($proprietaire, $type.nom, $element.portee, $element.position, $element.position + 1)]
+                            icone-fleche-bas
+                            alt
+                                "Descendre"
+                    @if [$element.taille > $type.minimum]
+                        bouton-action [$retirer_valeur($proprietaire, $type.nom, $element.portee, $element.position)]
+                            icone-gomme
+                            alt
+                                "Retirer"
+
+        @if [_ $groupes_precision($entrees, $type) > 0]
+            <label .ajout for="ajout-$type.nom">
+                <select
+                    #ajout-$type.nom
+                    @change="$ajouter_valeur_choisie($proprietaire, $type.nom, true)"
+                >
+                    <option value="" disabled selected>
+                        "Ajouter"
+                    @for-each [$groupe] of [$groupes_precision($entrees, $type)]
+                        <optgroup label="$groupe.etiquette">
+                            @for-each [$option] of [$groupe.options]
+                                <option value="$option.nom">
+                                    "$option.etiquette"
+                <div .fleche>
+                    icone-fleche-depliable
+
+    @else
+        @for-each [$i, $valeur] of [$valeurs_parametre($entrees, $type.nom)]
+            <div .element>
+                <div .ligne-element>
+                    <span .donnee title="$etiquette_valeur($type.format, $valeur, $type.libelles_valeurs)">
+                        "$etiquette_valeur($type.format, $valeur, $type.libelles_valeurs)"
+                    @if [$i > 0]
+                        bouton-action [$deplacer_valeur($proprietaire, $type.nom, '', $i + 1, $i)]
+                            icone-fleche-haut
+                            alt
+                                "Monter"
+                    @if [$i + 1 < _ $valeurs_parametre($entrees, $type.nom)]
+                        bouton-action [$deplacer_valeur($proprietaire, $type.nom, '', $i + 1, $i + 2)]
+                            icone-fleche-bas
+                            alt
+                                "Descendre"
+                    @if [_ $valeurs_parametre($entrees, $type.nom) > $type.minimum]
+                        bouton-action [$retirer_valeur($proprietaire, $type.nom, '', $i + 1)]
+                            icone-gomme
+                            alt
+                                "Retirer"
+
+        @if [_ $valeurs_parametre($entrees, $type.nom) < $type.maximum]
+            <label .ajout for="ajout-$type.nom">
+                <select
+                    #ajout-$type.nom
+                    @change="$ajouter_valeur_choisie($proprietaire, $type.nom)"
+                >
+                    <option value="" disabled selected>
+                        "Ajouter"
+                    @for-each [$option] of [$options_format($type.format, $valeurs_parametre($entrees, $type.nom), $type.libelles_valeurs)]
+                        <option value="$option.nom">
+                            "$option.etiquette"
+                <div .fleche>
+                    icone-fleche-depliable
