@@ -190,6 +190,9 @@
                 <span>
                     "$libelle_anicroche"
 
+            <div .droite>
+                icone-horloge
+
         onglet
             section [anicroche]
                 titre

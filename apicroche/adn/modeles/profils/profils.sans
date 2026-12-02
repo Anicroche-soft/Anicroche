@@ -251,7 +251,7 @@
         const reservations = await $lire_reservations_profil(profil.id)
         const reprise      = reservations.some(reservation => reservation.identifiant === $values.identifiant)
         if (!reprise && reservations.length >= $LIMITE_RESERVATIONS)
-            return $indicate(403, `Trop de changements d'identifiant récents : le prochain sera possible le ${formater_date(reservations[0].date_fin)}`)
+            return $indicate(403, `Trop de changements d'identifiant récents : le prochain sera possible le ${formater_date(reservations[0].date_fin, await $fuseau_compte($context.compte.id))}`)
 
         // En dernier : une erreur sur l identifiant ne consomme pas d essai de mot de passe
         if (!await $verifier_mot_de_passe())
@@ -260,11 +260,12 @@
         $context.renommage_profil = { ancien: profil.identifiant, derives }
     }
 
-    const formater_date = (date) => new Date(date).toLocaleDateString('fr-FR', {
+    // Date dans le fuseau horaire du compte concerné (voir $fuseau_compte)
+    const formater_date = (date, fuseau = 'UTC') => new Date(date).toLocaleDateString('fr-FR', {
         day      : 'numeric',
         month    : 'long',
         year     : 'numeric',
-        timeZone : 'Europe/Paris'
+        timeZone : fuseau
     })
 
     // Renomme les profils dérivés, réserve à chaque profil renommé son ancien identifiant (et
@@ -317,7 +318,7 @@
                     : "L'identifiant d'un profil que vous gérez sur Anicroche a changé",
                 `<p>${profils.length > 1 ? "Les identifiants de profils que vous gérez ont été modifiés" : "L'identifiant d'un profil que vous gérez a été modifié"} :</p>`
               + `<ul>${changements}</ul>`
-              + `<p>${profils.length > 1 ? "Les anciens identifiants restent réservés à leur profil" : "L'ancien identifiant reste réservé à ce profil"} jusqu'au ${formater_date($date_fin_reservation())} : personne d'autre ne peut le prendre, et vous pouvez le reprendre d'ici là.</p>`
+              + `<p>${profils.length > 1 ? "Les anciens identifiants restent réservés à leur profil" : "L'ancien identifiant reste réservé à ce profil"} jusqu'au ${formater_date($date_fin_reservation(), await $fuseau_compte(id_compte))} : personne d'autre ne peut le prendre, et vous pouvez le reprendre d'ici là.</p>`
               + `<p>Si ni vous ni un autre gérant de ce profil n'êtes à l'origine de ce changement, changez votre mot de passe, fermez les sessions que vous ne reconnaissez pas, puis rétablissez l'identifiant depuis la page d'édition du profil.</p>`
             )
         }

@@ -3,9 +3,9 @@
 
     const nommer = (session) => session.nom_appareil ?? 'Appareil inconnu'
 
-    // Date courte (« 20 nov. 2026 »), dans le fuseau du visiteur, pour que la ligne tienne sur mobile
+    // Date courte (« 20 nov. 2026 »), dans le fuseau du site, pour que la ligne tienne sur mobile
     const dater = (date) => new Date(date)
-        .toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' })
+        .toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric', timeZone: $fuseau_site() })
 
     // L API renvoie les sessions de la plus récente à la plus ancienne
     const lire_sessions = () =>

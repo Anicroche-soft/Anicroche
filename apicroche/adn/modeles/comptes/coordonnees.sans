@@ -80,11 +80,12 @@
     // Adresses au plus par compte
     const LIMITE_COURRIELS = 5
 
-    const formater_date = (date) => new Date(date).toLocaleDateString('fr-FR', {
+    // Date dans le fuseau horaire du compte concerné (voir $fuseau_compte)
+    const formater_date = (date, fuseau = 'UTC') => new Date(date).toLocaleDateString('fr-FR', {
         day      : 'numeric',
         month    : 'long',
         year     : 'numeric',
-        timeZone : 'Europe/Paris'
+        timeZone : fuseau
     })
 
     const avertissement = `<p>Si vous n'êtes pas à l'origine de ce changement, changez votre mot de passe et vérifiez les adresses de votre compte.</p>`
@@ -131,7 +132,7 @@
 
         await $ecrire_courriels([ ...$context.adresses_compte, adresse ],
             "Une adresse a été ajoutée à votre compte Anicroche",
-            `<p>L'adresse <strong>${adresse}</strong> a été ajoutée à votre compte Anicroche le ${formater_date(new Date())}. Elle permet désormais de vous y connecter.</p>`
+            `<p>L'adresse <strong>${adresse}</strong> a été ajoutée à votre compte Anicroche le ${formater_date(new Date(), await $fuseau_compte($context.compte.id))}. Elle permet désormais de vous y connecter.</p>`
           + `<p>Si vous n'êtes pas à l'origine de cet ajout, retirez cette adresse depuis votre compte et changez votre mot de passe.</p>`
         )
     }
@@ -198,7 +199,7 @@
 
         await $ecrire_courriels($context.adresses_compte,
             "Une adresse a été retirée de votre compte Anicroche",
-            `<p>L'adresse <strong>${$values.coordonnee}</strong> a été retirée de votre compte Anicroche le ${formater_date(new Date())}. Elle ne permet plus de vous y connecter.</p>`
+            `<p>L'adresse <strong>${$values.coordonnee}</strong> a été retirée de votre compte Anicroche le ${formater_date(new Date(), await $fuseau_compte($context.compte.id))}. Elle ne permet plus de vous y connecter.</p>`
           + avertissement
         )
     }

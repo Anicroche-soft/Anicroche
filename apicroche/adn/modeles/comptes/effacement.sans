@@ -76,11 +76,12 @@
 
     const ajouter_jours = (date, jours) => new Date(new Date(date).getTime() + jours * JOUR)
 
-    const formater_date = (date) => new Date(date).toLocaleDateString('fr-FR', {
+    // Date dans le fuseau horaire du compte concerné (voir $fuseau_compte)
+    const formater_date = (date, fuseau = 'UTC') => new Date(date).toLocaleDateString('fr-FR', {
         day      : 'numeric',
         month    : 'long',
         year     : 'numeric',
-        timeZone : 'Europe/Paris'
+        timeZone : fuseau
     })
 
     // ─── Courriels ───────────────────────────────────────────────────────────
@@ -126,12 +127,12 @@
         return date > new Date() ? date : null
     }
 
-    $exiger_effacement_possible = () =>
+    $exiger_effacement_possible = async () =>
     {
         const date = $date_effacement_possible($context.compte)
 
         if (date)
-            return $indicate(403, `Suppression du compte impossible avant le ${formater_date(date)}`, { date_effacement_possible: date })
+            return $indicate(403, `Suppression du compte impossible avant le ${formater_date(date, await $fuseau_compte($context.compte.id))}`, { date_effacement_possible: date })
     }
 
     // ─── Profils ─────────────────────────────────────────────────────────────
@@ -323,9 +324,11 @@
 
         const lien = await creer_lien(id_compte, 'effacement', DELAI_EFFACEMENT + 1, demande.getTime())
 
+        const fuseau = await $fuseau_compte(id_compte)
+
         await $ecrire_courriels(await $lire_courriels(id_compte),
             "Demande de suppression de votre compte Anicroche",
-            `<p>La suppression de votre compte Anicroche a été demandée le ${formater_date(demande)}. Il sera effacé définitivement le <strong>${formater_date(date_effacement)}</strong>.</p>`
+            `<p>La suppression de votre compte Anicroche a été demandée le ${formater_date(demande, fuseau)}. Il sera effacé définitivement le <strong>${formater_date(date_effacement, fuseau)}</strong>.</p>`
           + `<p>D'ici là, votre compte est suspendu et toutes ses sessions ont été fermées. Vous pouvez encore changer d'avis en vous connectant, ou avec ce lien :</p>`
           + bouton(lien, "Restauration du compte")
           + `<p>Si vous n'êtes pas à l'origine de cette demande, restaurez votre compte puis changez votre mot de passe.</p>`
@@ -446,11 +449,12 @@
                 if (etape <= compte.nombre_avertissements)
                     continue
 
-                const lien  = await creer_lien(compte.id, 'effacement', jours + 1, new Date(compte.date_demande_effacement).getTime())
+                const lien   = await creer_lien(compte.id, 'effacement', jours + 1, new Date(compte.date_demande_effacement).getTime())
+                const fuseau = await $fuseau_compte(compte.id)
 
                 await $ecrire_courriels(await $lire_courriels(compte.id),
-                    `Votre compte Anicroche sera effacé le ${formater_date(date_effacement)}`,
-                    `<p>Comme demandé le ${formater_date(compte.date_demande_effacement)}, votre compte Anicroche sera effacé définitivement le <strong>${formater_date(date_effacement)}</strong>.</p>`
+                    `Votre compte Anicroche sera effacé le ${formater_date(date_effacement, fuseau)}`,
+                    `<p>Comme demandé le ${formater_date(compte.date_demande_effacement, fuseau)}, votre compte Anicroche sera effacé définitivement le <strong>${formater_date(date_effacement, fuseau)}</strong>.</p>`
                   + `<p>Si vous avez changé d'avis, ou si vous n'êtes pas à l'origine de cette demande :</p>`
                   + bouton(lien, "Restauration du compte")
                 )
@@ -516,11 +520,12 @@
                 if (etape <= compte.nombre_avertissements)
                     continue
 
-                const lien = await creer_lien(compte.id, 'inactivite', jours + PREAVIS_MINIMUM)
+                const lien   = await creer_lien(compte.id, 'inactivite', jours + PREAVIS_MINIMUM)
+                const fuseau = await $fuseau_compte(compte.id)
 
                 await $ecrire_courriels(await $lire_courriels(compte.id),
-                    `Votre compte Anicroche sera supprimé le ${formater_date(echeance)}`,
-                    `<p>Vous n'avez pas utilisé votre compte Anicroche depuis le ${formater_date(compte.date_derniere_activite)}. Sans activité de votre part, il sera supprimé le <strong>${formater_date(echeance)}</strong>.</p>`
+                    `Votre compte Anicroche sera supprimé le ${formater_date(echeance, fuseau)}`,
+                    `<p>Vous n'avez pas utilisé votre compte Anicroche depuis le ${formater_date(compte.date_derniere_activite, fuseau)}. Sans activité de votre part, il sera supprimé le <strong>${formater_date(echeance, fuseau)}</strong>.</p>`
                   + `<p>Vos données personnelles seront alors effacées, et les profils que vous gérez seul anonymisés : ce qu'ils ont publié restera visible, sans leur nom.</p>`
                   + `<p>Pour restaurer votre compte, il suffit de vous connecter, ou d'utiliser ce lien :</p>`
                   + bouton(lien, "Restauration du compte")

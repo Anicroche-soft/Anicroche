@@ -3,6 +3,10 @@
     $orientation = `paysage`
     $pointeur    = `precis`
     $theme       = `clair`
+
+    // Thème de l appareil (prefers-color-scheme) : le thème du site, posé par $poser_theme, est
+    // celui choisi dans les paramètres (voir $theme_site dans base), qui peut être celui-ci
+    $theme_appareil = `clair`
     $defilement  = `sommet`
 
     // Titre propre à la page, affecté par chaque page (voir $title plus bas)
@@ -66,12 +70,17 @@
         document.documentElement.classList.add($pointeur)
     }
 
-    const actualiser_theme = (media_query_theme) =>
+    $poser_theme = (theme) =>
     {
-        $theme = media_query_theme.matches ? `sombre` : `clair`
+        $theme = theme
 
         document.documentElement.classList.remove(`clair`, `sombre`)
-        document.documentElement.classList.add($theme)
+        document.documentElement.classList.add(theme)
+    }
+
+    const actualiser_theme = (media_query_theme) =>
+    {
+        $theme_appareil = media_query_theme.matches ? `sombre` : `clair`
     }
 
     // Appelée à chaque défilement d'un onglet : rien ne change tant que l état reste le même,
@@ -93,7 +102,9 @@
 
     actualiser_format()
     actualiser_pointeur(media_query_pointeur)
+    // En attendant les paramètres, le thème de l appareil
     actualiser_theme(media_query_theme)
+    $poser_theme($theme_appareil)
     $actualiser_defilement(`sommet`)
 
     window.addEventListener(`resize`, actualiser_format)

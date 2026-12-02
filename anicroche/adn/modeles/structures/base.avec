@@ -108,10 +108,11 @@
     const adresse_anicroche = (id) => `anicroche/${encodeURIComponent(id)}`
 
     // L API résout les sources d une version (la source la plus récente jusqu à elle, dans la
-    // langue d origine de l anicroche) et n en donne que si la version est visible
+    // première langue de lecture qu elle a, sinon dans la langue d origine de l anicroche) et
+    // n en donne que si la version est visible
     const lire_sources_version = async (id, type, numero) =>
     {
-        const reponse   = await $search(adresse_anicroche(id), { projection: 'id;sources', version: numero })
+        const reponse   = await $search(adresse_anicroche(id), { projection: 'id;sources', version: numero, ...$parametres_lecture() })
         const lignes    = reponse.code === 200 ? reponse.data?.sources ?? [] : []
         const multiples = new Set((type?.sources ?? []).filter(source => source.max === null || source.max > 1).map(source => source.role))
         const sources   = {}
@@ -216,9 +217,13 @@
             if (!derniere?.date_parution || est_parue(derniere))
                 continue
 
-            // Seule la source de titre est lue, dans la langue d origine (- : aucune préférence)
-            const role   = role_titre($type_anicroche(anicroche.type))
-            const titres = role ? await $search(`sources/${encodeURIComponent(id)}/${encodeURIComponent(role)}/${derniere.numero}/-/-`) : null
+            // Seule la source de titre est lue, dans les langues de lecture (- : aucune préférence,
+            // la langue d origine)
+            const role        = role_titre($type_anicroche(anicroche.type))
+            const preferences = $parametres_lecture()
+            const titres      = role
+                ? await $search(`sources/${[ id, role, derniere.numero, preferences.langue ?? '-', preferences.region ?? '-' ].map(partie => encodeURIComponent(partie)).join('/')}`)
+                : null
             const titre  = $titre_anicroche(anicroche, role && titres?.code === 200 ? { [role]: titres.data?.[0] } : {})
 
             versions.push({ id_anicroche: id, titre, numero: derniere.numero, date_parution: derniere.date_parution })
@@ -344,7 +349,7 @@
 
     // Date lisible (« 19 novembre 2026 », ou « 19 novembre 2026 à 14:05 » avec l heure) : une
     // date seule AAAA-MM-JJ est lue telle quelle, une date et heure de l API (en UTC) dans le
-    // fuseau du visiteur
+    // fuseau du site ($fuseau_site : celui choisi, sinon celui de l appareil)
     // abrege : mois abrégé (« 26 nov. 2026 »)
     $formater_date = (date, avec_heure = false, abrege = false) =>
     {
@@ -357,12 +362,12 @@
             day      : 'numeric',
             month    : abrege ? 'short' : 'long',
             year     : 'numeric',
-            timeZone : jour_seul ? 'UTC' : undefined
+            timeZone : jour_seul ? 'UTC' : $fuseau_site()
         })
 
         if (!avec_heure || jour_seul)
             return jour
-        return `${jour} à ${valeur.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`
+        return `${jour} à ${valeur.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', timeZone: $fuseau_site() })}`
     }
 
     $selectionner_profil = (id) =>
@@ -691,6 +696,51 @@
     $teinte_profil = (profil) =>
         $valeurs_parametre(profil?.parametres, 'teinte')[0] ?? $types_parametres?.teinte?.defaut ?? null
 
+    // Paramètres du site : ceux du compte connecté, sinon ceux du localStorage
+    const entrees_site = () => ($compte_actif ? $compte?.parametres : $parametres_locaux) ?? []
+
+    // Fuseau horaire des dates affichées : celui choisi, sinon celui de l appareil (undefined)
+    $fuseau_site = () => $valeurs_parametre(entrees_site(), 'fuseau_horaire')[0] ?? undefined
+
+    // Minute courante, relue chaque minute, pour le thème adaptatif
+    $minute_site = Date.now()
+    const suivre_minutes = () =>
+    {
+        setTimeout(() =>
+        {
+            $minute_site = Date.now()
+            suivre_minutes()
+        }, 60000)
+    }
+    suivre_minutes()
+
+    // Aperçu du thème : entrées d un brouillon (page des paramètres) dont le thème et le fuseau
+    // remplacent ceux enregistrés, jusqu à l enregistrement ou au départ de la page (null)
+    $apercu_theme = null
+    $apercevoir_theme = (entrees) =>
+    {
+        $apercu_theme = entrees
+    }
+
+    // Thème du site : clair, sombre, celui de l appareil, ou adaptatif (clair de 8 h à 20 h,
+    // dans le fuseau du site)
+    $theme_site = () =>
+    {
+        const entrees = $apercu_theme ?? entrees_site()
+        const choix   = $valeurs_parametre(entrees, 'theme')[0] ?? $types_parametres?.theme?.defaut ?? 'appareil'
+
+        if (choix === 'clair' || choix === 'sombre')
+            return choix
+
+        if (choix === 'adaptatif')
+        {
+            const heure = Number(new Intl.DateTimeFormat('en-GB', { hour: '2-digit', hourCycle: 'h23', timeZone: $valeurs_parametre(entrees, 'fuseau_horaire')[0] ?? undefined }).format($minute_site))
+            return heure >= 8 && heure < 20 ? 'clair' : 'sombre'
+        }
+
+        return $theme_appareil
+    }
+
     // Les couleurs sont calculées à la racine : la teinte y est donc posée
     $poser_teinte = (teinte) => document.documentElement.style.setProperty('--t-theme', teinte)
 
@@ -786,6 +836,51 @@
     $oublier_parametres_locaux = (type_proprietaire) =>
         $ecrire_parametres_locaux($parametres_locaux.filter(entree => $types_parametres?.[entree.nom]?.proprietaire !== type_proprietaire))
 
+    // Langues de lecture (langues_lecture, puis regions_lecture de chacune), par ordre de
+    // préférence : celles du compte connecté, sinon celles du localStorage, sinon celles du
+    // navigateur (navigator.languages : fr-CA, fr, en → fr puis en, régions CA). Les régions
+    // forment une seule liste, dans l ordre des langues : l API ne compare une région qu entre
+    // sources d une même langue. { langues: [ 'fr', 'en' ], regions: [ 'CA', 'FR' ] }
+    $preferences_lecture = () =>
+    {
+        const entrees  = $compte_actif ? $compte?.parametres ?? [] : $parametres_locaux
+        const choisies = $valeurs_parametre(entrees, 'langues_lecture')
+        if (choisies.length)
+            return {
+                langues : choisies,
+                regions : choisies.flatMap(langue => $valeurs_parametre(entrees, 'regions_lecture', langue))
+            }
+
+        const langues = []
+        const regions = []
+        for (const etiquette of globalThis.navigator?.languages ?? [])
+        {
+            try
+            {
+                const locale = new Intl.Locale(etiquette)
+                if (!langues.includes(locale.language))
+                    langues.push(locale.language)
+                if (locale.region && !regions.includes(locale.region))
+                    regions.push(locale.region)
+            }
+            catch
+            {
+            }
+        }
+        return { langues, regions }
+    }
+
+    // Paramètres d URL des sources demandées à l API (replis langue et region, voir sources.sans
+    // de l API) : sans préférence, la langue et la région d origine de l anicroche
+    $parametres_lecture = () =>
+    {
+        const { langues, regions } = $preferences_lecture()
+        return {
+            ...(langues.length ? { langue: langues.join(',') } : {}),
+            ...(regions.length ? { region: regions.join(',') } : {})
+        }
+    }
+
     // ─── Notifications ───────────────────────────────────────────────────────
 
     // Affiche un message dans le flux (modèle flux), sous la forme d un nom suivi d un participe
@@ -811,6 +906,9 @@ flux
 
 fond
 
-# Reconstruit à chaque changement de teinte, pour l appliquer
+# Reconstruits à chaque changement de teinte ou de thème, pour les appliquer
 @key [$teinte_site()]
     <div hidden @mount="$appliquer_teinte()">
+
+@key [$theme_site()]
+    <div hidden @mount="$poser_theme($theme_site())">

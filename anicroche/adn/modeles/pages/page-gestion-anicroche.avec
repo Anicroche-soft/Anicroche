@@ -229,6 +229,9 @@ page [$authentification : requise_sans_profil]
                     <span>
                         "Édition"
 
+        <div .droite>
+            icone-horloge
+
     onglet
         @if [$etat_gestion = interdite]
             section [gestion-interdite, centree]

@@ -29,11 +29,12 @@
 
     const ajouter_jours = (date, jours) => new Date(new Date(date).getTime() + jours * JOUR)
 
-    const formater_date = (date) => new Date(date).toLocaleDateString('fr-FR', {
+    // Date dans le fuseau horaire du compte concerné (voir $fuseau_compte)
+    const formater_date = (date, fuseau = 'UTC') => new Date(date).toLocaleDateString('fr-FR', {
         day      : 'numeric',
         month    : 'long',
         year     : 'numeric',
-        timeZone : 'Europe/Paris'
+        timeZone : fuseau
     })
 
     const nommer = (profil) => profil.identifiant ? `@${profil.identifiant}` : 'anonyme'
@@ -69,13 +70,20 @@
                 ? `<p>Le profil a perdu son identifiant et son pseudonyme : ce qu'il a publié reste visible, sans son nom.</p>`
                 : `<p>Le profil perdra son identifiant et son pseudonyme : ce qu'il a publié restera visible, sans son nom.</p>`
 
+    // La fermeture n est demandée que par le seul gérant d un profil : les dates sont dans son fuseau
+    const fuseau_gerant = async (id_profil) =>
+        $fuseau_compte((await $search_one('gerant_profil', `#id_profil = $id`, { $id: id_profil }))?.id_compte)
+
     $annoncer_demande_fermeture = async (profil, sort, date_fermeture) =>
+    {
+        const fuseau = await fuseau_gerant(profil.id)
         await $ecrire_courriels(await lire_adresses_gerants(profil.id),
             `Demande de ${decrire_sort(sort)} de votre profil ${nommer(profil)}`,
-            `<p>${nommer_sort(sort)} de votre profil ${nommer(profil)} a été demandée le ${formater_date(maintenant())}. Elle aura lieu le <strong>${formater_date(date_fermeture)}</strong>.</p>`
+            `<p>${nommer_sort(sort)} de votre profil ${nommer(profil)} a été demandée le ${formater_date(maintenant(), fuseau)}. Elle aura lieu le <strong>${formater_date(date_fermeture, fuseau)}</strong>.</p>`
           + expliquer_sort(sort)
           + `<p>D'ici là, vous pouvez restaurer le profil depuis <a href="${lien_profil()}">sa page</a>. Si vous n'êtes pas à l'origine de cette demande, restaurez-le puis changez votre mot de passe.</p>`
         )
+    }
 
     $annoncer_annulation_fermeture = async (profil, sort) =>
         await $ecrire_courriels(await lire_adresses_gerants(profil.id),
@@ -299,9 +307,10 @@
         if (etape <= profil.nombre_avertissements)
             return
 
+        const fuseau = await fuseau_gerant(profil.id)
         await $ecrire_courriels(await lire_adresses_gerants(profil.id),
-            `Votre profil ${nommer(profil)} sera ${profil.sort === 'suppression' ? 'supprimé' : 'anonymisé'} le ${formater_date(profil.date_fermeture)}`,
-            `<p>Comme demandé, votre profil ${nommer(profil)} sera ${profil.sort === 'suppression' ? 'supprimé' : 'anonymisé'} le <strong>${formater_date(profil.date_fermeture)}</strong>.</p>`
+            `Votre profil ${nommer(profil)} sera ${profil.sort === 'suppression' ? 'supprimé' : 'anonymisé'} le ${formater_date(profil.date_fermeture, fuseau)}`,
+            `<p>Comme demandé, votre profil ${nommer(profil)} sera ${profil.sort === 'suppression' ? 'supprimé' : 'anonymisé'} le <strong>${formater_date(profil.date_fermeture, fuseau)}</strong>.</p>`
           + expliquer_sort(profil.sort)
           + `<p>Si vous avez changé d'avis, ou si vous n'êtes pas à l'origine de cette demande, restaurez le profil depuis <a href="${lien_profil()}">sa page</a>.</p>`
         )

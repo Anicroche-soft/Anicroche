@@ -85,7 +85,7 @@ types_parametres : {
     }
     fonctionnalites_age : {
         libelle        : "Fonctionnalités liées à l'âge"
-        description    : "Autorise l'utilisatoin de votre âge pour certaines foncitonnalités du site"
+        description    : "Autorise l'utilisation de votre âge pour certaines fonctionnalités du site"
         proprietaire   : compte
         format         : booleen
         defaut         : 0
@@ -101,7 +101,7 @@ types_parametres : {
     }
     langues_lecture : {
         libelle        : "Langues de lecture"
-        description    : "Vos langues prérérées pour lire du contenu"
+        description    : "Vos langues préférées pour lire du contenu"
         proprietaire   : compte
         format         : langue
         defaut         : en

@@ -152,7 +152,7 @@
             #id = $id_compte
             `,
             { $id_compte: $context.compte.id },
-            { select: 'id ; date_inscription ; date_naissance ; date_demande_effacement ; date_changement_courriel_principal ; coordonnees.id,type,coordonnee,est_principale,date_ajout ; sessions.id,date_emission,date_validite,date_revocation,adresse_ip,agent_utilisateur,nom_appareil ; is_gerant_of_profils.id,identifiant,pseudonyme,role,date_creation,sort,date_fermeture,desactive,derives.identifiant ; parametres.nom,portee,position,valeur,date_modification ; is_gerant_of_profils.parametres.nom,portee,position,valeur,date_modification' }
+            { select: 'id ; date_inscription ; date_naissance ; date_demande_effacement ; date_changement_courriel_principal ; coordonnees.id,type,coordonnee,est_principale,date_ajout ; sessions.id,date_emission,date_validite,date_revocation,agent_utilisateur,nom_appareil ; is_gerant_of_profils.id,identifiant,pseudonyme,role,date_creation,sort,date_fermeture,desactive,derives.identifiant ; parametres.nom,portee,position,valeur,date_modification ; is_gerant_of_profils.parametres.nom,portee,position,valeur,date_modification' }
         )
 
         const maintenant = new Date()
@@ -367,7 +367,6 @@
 
         const session = await $create_one('session',
             {
-                adresse_ip        : $request.ip,
                 agent_utilisateur : $request.user_agent,
                 nom_appareil      : $nommer_appareil($request.user_agent),
                 id_compte         : coordonnee.id_compte

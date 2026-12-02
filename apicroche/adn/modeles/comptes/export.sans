@@ -13,11 +13,12 @@
 ]
 
 @script [
-    const formater_date = (date) => new Date(date).toLocaleDateString('fr-FR', {
+    // Date dans le fuseau horaire du compte concerné (voir $fuseau_compte)
+    const formater_date = (date, fuseau = 'UTC') => new Date(date).toLocaleDateString('fr-FR', {
         day      : 'numeric',
         month    : 'long',
         year     : 'numeric',
-        timeZone : 'Europe/Paris'
+        timeZone : fuseau
     })
 
     const lire_compte = (id_compte) =>
@@ -45,7 +46,6 @@
         )).map(session => ({
             appareil          : session.nom_appareil,
             agent_utilisateur : session.agent_utilisateur,
-            adresse_ip        : session.adresse_ip,
             date_emission     : session.date_emission,
             date_validite     : session.date_validite,
             date_revocation   : session.date_revocation
@@ -166,7 +166,7 @@
 
         await $ecrire_courriels(courriels,
             "Les données de votre compte Anicroche ont été exportées",
-            `<p>Une copie des données de votre compte Anicroche a été téléchargée le ${formater_date(donnees.date_export)}.</p>`
+            `<p>Une copie des données de votre compte Anicroche a été téléchargée le ${formater_date(donnees.date_export, await $fuseau_compte(id_compte))}.</p>`
           + `<p>Si vous n'êtes pas à l'origine de cet export, changez votre mot de passe et fermez les sessions que vous ne reconnaissez pas.</p>`
         )
 

@@ -167,7 +167,6 @@
 
             const nouvelle_session = await $create_one('session', {
                 id_compte         : lecture.compte.id,
-                adresse_ip        : $request.ip,
                 agent_utilisateur : $request.user_agent,
                 nom_appareil      : session.nom_appareil
             })

@@ -95,7 +95,7 @@
 
         $mot_de_passe_suppression = null
         $date_suppression         = new Date(reponse.data.date_effacement)
-            .toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })
+            .toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: $fuseau_site() })
         $basculer_vers_onglet_suivant()
     }
 

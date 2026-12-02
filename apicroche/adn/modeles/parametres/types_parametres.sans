@@ -463,6 +463,21 @@
         return $indicate(200, "Paramètres enregistrés")
     }
 
+    // Fuseau horaire d un compte, pour les dates de ses courriels et de ses messages : le sien,
+    // sinon celui par défaut
+    $fuseau_compte = async (id_compte) =>
+    {
+        const entree = id_compte ? await $search_one('parametre',
+            `
+            #id_proprietaire   = $id
+          & #type_proprietaire = compte
+          & #nom               = fuseau_horaire
+            `,
+            { $id: id_compte }
+        ) : null
+        return entree?.valeur ?? $type_parametre('fuseau_horaire')?.defaut ?? 'UTC'
+    }
+
     // Avant l effacement d un compte ou la fermeture d un profil (voir effacement.sans et
     // fermetures_profils.sans)
     $supprimer_parametres = (id_proprietaire, type_proprietaire) =>

@@ -1,5 +1,8 @@
 @style [
+    /* Toute la page, malgré la largeur des sections */
     .section-chargement {
+        align-self: stretch;
+        width: auto;
         margin: var(--l-marge);
         cursor: wait;
 

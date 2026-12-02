@@ -42,8 +42,8 @@ En tant qu'éditeur non professionnel, la loi pour la confiance dans l'économie
 |---|---|
 | Finalité | Sécuriser les sessions, permettre à l'utilisateur de voir ses sessions ouvertes (`GET /moi`) et d'en fermer (`DELETE /session/<id>`, effet immédiat), limiter les abus (limitation des requêtes) |
 | Base légale | Intérêt légitime (sécurité du service) — art. 6.1.f |
-| Données | Adresse IP ; agent utilisateur (navigateur) ; nom de l'appareil (déduit de l'agent utilisateur à la connexion, par exemple « Firefox sur Linux ») ; dates d'émission, de validité et de révocation de la session ; jeton de session (haché) |
-| Durée de conservation | Session : 30 jours au plus ; supprimée le lendemain de son expiration ou de sa révocation (`$nettoyer_sessions`). Compteurs de limitation : en mémoire uniquement, quelques minutes |
+| Données | Agent utilisateur (navigateur) ; nom de l'appareil (déduit de l'agent utilisateur à la connexion, par exemple « Firefox sur Linux ») ; dates d'émission, de validité et de révocation de la session ; jeton de session (haché) |
+| Durée de conservation | Session : 30 jours au plus ; supprimée le lendemain de son expiration ou de sa révocation (`$nettoyer_sessions`). Adresse IP : jamais enregistrée, seulement lue pour la limitation des requêtes, dont les compteurs restent en mémoire quelques minutes |
 
 ### 2.3. Profils
 
@@ -95,7 +95,7 @@ L'inscription est donc refusée en dessous de 15 ans, en attendant les comptes s
 - la date de naissance est demandée à l'inscription, juste après la clef de validation, avec une phrase qui explique pourquoi ;
 - en dessous de 15 ans, le site affiche une étape de refus, et l'API refuse aussi l'inscription (`403`), même si le site est contourné (`$calculer_age` et `$age_minimum` dans `comptes/age.sans`) ;
 - l'âge est déclaratif : rien n'empêche une personne de saisir une autre date. C'est le niveau de vérification habituel aujourd'hui pour ce type de service ;
-- le choix des fonctionnalités liées à l'âge (b) est le paramètre de compte `fonctionnalites_age` (§ 2.7) : `1` coché, `0` décoché, sans entrée tant qu'aucun choix n'a été fait (décoché) ; la date du choix est la `date_modification` de l'entrée. L'API l'enregistre, mais la case n'existe pas encore sur le site : personne n'y a donc consenti, et aucune de ces fonctionnalités ne doit utiliser la date de naissance tant qu'elle n'est pas en place.
+- le choix des fonctionnalités liées à l'âge (b) est le paramètre de compte `fonctionnalites_age` (§ 2.7) : `1` coché, `0` décoché, sans entrée tant qu'aucun choix n'a été fait (décoché) ; la date du choix est la `date_modification` de l'entrée. La case se trouve dans la page `/parametres` du site (décochée tant qu'aucun choix n'a été fait), et la politique de confidentialité en informe. Aucune fonctionnalité liée à l'âge n'existe encore : quand il y en aura, elles ne devront utiliser la date de naissance que pour les comptes dont la case est cochée (`1`).
 
 ### 2.5. Stockage sur l'appareil de l'utilisateur
 
@@ -129,6 +129,8 @@ Il n'y a ni outil de mesure d'audience, ni publicité, ni ressource tierce en pr
 Les paramètres marqués `hors_connexion` (thème, fuseau, fonctionnalités liées à l'âge, langues et régions de lecture, teinte) se choisissent aussi sans connexion, sur la page `/parametres` du site : ils sont alors gardés dans le `localStorage` de l'appareil (§ 2.5), puis envoyés à l'inscription (paramètres de compte) ou à la création d'un profil (teinte), et retirés du `localStorage`.
 
 Certains paramètres sont obligatoires (`nombre : 1-…` dans `types_parametres`) : le fuseau horaire et au moins une langue de lecture pour un compte, la langue d'écriture et, si elle en a, sa région pour un profil. À l'inscription et à la création d'un profil, le site les propose d'après le navigateur (fuseau de l'appareil, langue et région du navigateur, `navigator.language`), sans autre donnée ; à défaut, l'API prend la valeur par défaut (UTC, anglais, États-Unis). Ils peuvent ensuite être changés, mais pas retirés.
+
+Les langues et régions de lecture (celles du compte, sinon du `localStorage`, sinon les langues du navigateur, `navigator.languages`) accompagnent chaque demande de sources d'anicroche à l'API (paramètres d'URL `langue` et `region`), pour choisir la version de chaque texte : elles ne sont pas enregistrées par ces demandes.
 
 ---
 

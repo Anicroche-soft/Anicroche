@@ -39,7 +39,13 @@
             ...$brouillons_parametres,
             [proprietaire.type]: [ ...autres, ...valeurs.map((valeur, i) => ({ nom, portee, position: i + 1, valeur })) ]
         }
+        apercevoir_brouillon()
     }
+
+    // Le site prend le thème (et le fuseau du thème adaptatif) du brouillon de leur propriétaire,
+    // jusqu à l enregistrement ou au départ de la page
+    const apercevoir_brouillon = () =>
+        $apercevoir_theme($brouillons_parametres[$types_parametres?.theme?.proprietaire] ?? null)
 
     // ─── Types ───────────────────────────────────────────────────────────────
 
@@ -280,6 +286,7 @@
 
         $brouillons_parametres = Object.fromEntries(
             Object.entries($brouillons_parametres).filter(([type]) => !enregistres.includes(type)))
+        apercevoir_brouillon()
 
         // La teinte enregistrée remplace son aperçu, si elle est de cette section
         if (types.includes($types_parametres?.teinte?.proprietaire))
@@ -369,12 +376,13 @@
         window.addEventListener('beforeunload', avertir_depart)
     }
 
-    // En quittant la page, le site reprend sa teinte enregistrée
+    // En quittant la page, le site reprend sa teinte et son thème enregistrés
     $cesser_surveillance = () =>
     {
         retirer_garde?.()
         retirer_garde = null
         $appliquer_teinte()
+        $apercevoir_theme(null)
         window.removeEventListener('beforeunload', avertir_depart)
     }
 ]
@@ -392,7 +400,7 @@ page [$authentification : ouverte]
                 "Paramètres"
 
         <div .droite>
-            icone-engrenage
+            icone-horloge
 
     # Sans connexion, une seule section ; connecté, les paramètres du profil puis ceux du compte.
     # Chaque section enregistre ceux de ses propriétaires

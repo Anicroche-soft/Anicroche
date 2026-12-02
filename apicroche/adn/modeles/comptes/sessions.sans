@@ -40,13 +40,6 @@
     }
 
     {
-        name  : adresse_ip
-        type  : char
-        size  : 1-45
-        count : 0-1
-    }
-
-    {
         name  : agent_utilisateur
         type  : text
         count : 0-1

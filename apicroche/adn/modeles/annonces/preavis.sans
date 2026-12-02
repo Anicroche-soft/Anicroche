@@ -116,11 +116,12 @@
     $jours_envoi_annonces = async () =>
         Math.ceil((await lire_comptes_a_prevenir()).length / (annonces_par_heure() * 24))
 
-    const formater_date = (date) => new Date(date).toLocaleDateString('fr-FR', {
+    // Date dans le fuseau horaire du compte concerné (voir $fuseau_compte)
+    const formater_date = (date, fuseau = 'UTC') => new Date(date).toLocaleDateString('fr-FR', {
         day      : 'numeric',
         month    : 'long',
         year     : 'numeric',
-        timeZone : 'Europe/Paris'
+        timeZone : fuseau
     })
 
     // Les titres sont des sources écrites dans le site
@@ -130,11 +131,11 @@
         .replaceAll('>', '&gt;')
         .replaceAll('"', '&quot;')
 
-    const rediger_annonce = (versions) =>
+    const rediger_annonce = (versions, fuseau) =>
     {
         const lignes = versions.map(version =>
             `<li><a href="${process.env.app_url ?? ''}/${version.id_anicroche}/${version.numero}">${echapper_html(version.titre)}</a>, `
-          + `applicable à partir du ${formater_date(version.date_parution)}</li>`
+          + `applicable à partir du ${formater_date(version.date_parution, fuseau)}</li>`
         ).join('')
 
         return `<p>Nous mettons à jour les documents suivants :</p>`
@@ -193,7 +194,7 @@
                 await $send_email({
                     to      : principale.coordonnee,
                     subject : "Mise à jour des conditions d'Anicroche",
-                    content : rediger_annonce(versions)
+                    content : rediger_annonce(versions, await $fuseau_compte(compte.id))
                 })
             }
             catch (erreur)

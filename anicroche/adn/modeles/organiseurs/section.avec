@@ -1,6 +1,10 @@
 @style [
+    /* Une section ne dépasse pas 96rem de large, centrée dans la page */
     .section {
         flex: 0;
+        align-self: center;
+        width: min(96rem, 100%);
+
         gap: 0.5rem;
         scroll-margin-top: calc(var(--h-navigation) + 1rem);
     }
