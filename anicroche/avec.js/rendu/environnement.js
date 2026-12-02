@@ -40,6 +40,27 @@ class ObservateurInerte
     takeRecords() { return [] }
 }
 
+// Une page construite par le serveur ne garde aucune connexion ouverte : la WebSocket reste
+// en cours de connexion sans jamais émettre d'événement (Node 24 en a une vraie)
+class WebSocketInerte
+{
+    static CONNECTING = 0
+    static OPEN       = 1
+    static CLOSING    = 2
+    static CLOSED     = 3
+
+    constructor(url)
+    {
+        this.url        = String(url)
+        this.readyState = WebSocketInerte.CONNECTING
+    }
+
+    send() {}
+    close() {}
+    addEventListener() {}
+    removeEventListener() {}
+}
+
 // Requête HTTP réelle, renvoyant une Response comme fetch. Le fetch de Node (undici) n'est pas
 // utilisé : il crée des minuteries internes avec le setTimeout global, que le rendu attendrait
 const requete_http = (url, {method = `GET`, headers = {}, body} = {}) => new Promise((resoudre, rejeter) =>
@@ -184,6 +205,7 @@ export const installer_environnement = (adresse, ip = null) =>
     definir_global(`ResizeObserver`,       ObservateurInerte)
     definir_global(`MutationObserver`,     ObservateurInerte)
     definir_global(`IntersectionObserver`, ObservateurInerte)
+    definir_global(`WebSocket`,            WebSocketInerte)
 
     // ─── Minuteries suivies ──────────────────────────────────────────────────
 

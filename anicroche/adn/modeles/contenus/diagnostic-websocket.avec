@@ -1,0 +1,124 @@
+@script [
+    // Test provisoire des WebSockets derrière le mandataire (voir test_websocket.js de sans.js) :
+    // la connexion inactive mesure le délai au bout duquel le mandataire la coupe, la connexion
+    // relancée vérifie qu'un message régulier suffit à la garder ouverte
+    const INTERVALLE_RELANCE = 20
+
+    $tests_websocket = []
+    $accueil_websocket = "En attente de la réponse du serveur…"
+
+    const connexions = []
+    let minuteur     = null
+
+    const adresse_test = () =>
+    {
+        const base = String($api_url ?? '').replace('localhost', window.location.hostname)
+        const url  = new URL('test-websocket', base.endsWith('/') ? base : `${base}/`)
+        url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
+        return url
+    }
+
+    const secondes = (ms) =>
+    {
+        const total = Math.round(ms / 1000)
+        return total < 60 ? `${total} s` : `${Math.floor(total / 60)} min ${String(total % 60).padStart(2, '0')} s`
+    }
+
+    const afficher = () =>
+    {
+        $tests_websocket = connexions.map(connexion =>
+        {
+            const duree = (connexion.fin ?? Date.now()) - (connexion.ouverture ?? Date.now())
+            let etat
+            if (!connexion.ouverture && !connexion.fin)
+                etat = "connexion…"
+            else if (!connexion.ouverture)
+                etat = `échec de l'ouverture (code ${connexion.code})`
+            else if (!connexion.fin)
+                etat = `ouverte depuis ${secondes(duree)}`
+            else
+                etat = `fermée après ${secondes(duree)} (code ${connexion.code}${connexion.raison ? ` : ${connexion.raison}` : ''})`
+
+            const pongs = connexion.relance ? ` · ${connexion.pongs} pong(s) reçu(s)` : ''
+            return { nom: connexion.nom, texte: ` : ${etat}${pongs}` }
+        })
+    }
+
+    const ouvrir = (nom, relance) =>
+    {
+        const connexion = { nom, relance, minuteur: null, ouverture: null, fin: null, code: null, raison: '', pongs: 0, ws: null }
+        connexions.push(connexion)
+
+        const ws = new WebSocket(adresse_test())
+        connexion.ws = ws
+
+        ws.onopen = () =>
+        {
+            connexion.ouverture = Date.now()
+            if (relance)
+                connexion.minuteur = setInterval(() => ws.readyState === WebSocket.OPEN && ws.send('ping'), INTERVALLE_RELANCE * 1000)
+            afficher()
+        }
+
+        ws.onmessage = (evenement) =>
+        {
+            if (evenement.data === 'pong')
+            {
+                connexion.pongs++
+                return
+            }
+
+            const accueil = JSON.parse(evenement.data)
+            $accueil_websocket = [
+                accueil.mandataire ? "passée par un mandataire" : "sans mandataire",
+                accueil.protocole ? `protocole d'origine ${accueil.protocole}` : null,
+                accueil.compression ? "compression proposée" : null
+            ].filter(Boolean).join(' · ')
+        }
+
+        ws.onclose = (evenement) =>
+        {
+            connexion.fin    = Date.now()
+            connexion.code   = evenement.code
+            connexion.raison = evenement.reason
+            clearInterval(connexion.minuteur)
+            afficher()
+        }
+    }
+
+    $monter_diagnostic_websocket = () =>
+    {
+        if (typeof WebSocket === 'undefined')
+            return
+
+        ouvrir("Connexion inactive", false)
+        ouvrir(`Connexion relancée toutes les ${INTERVALLE_RELANCE} s`, true)
+        afficher()
+        minuteur = setInterval(afficher, 1000)
+    }
+
+    $demonter_diagnostic_websocket = () =>
+    {
+        clearInterval(minuteur)
+        for (const connexion of connexions)
+        {
+            clearInterval(connexion.minuteur)
+            connexion.ws?.close()
+        }
+    }
+]
+
+<div
+    .diagnostic-websocket
+    @mount="$monter_diagnostic_websocket()"
+    @unmount="$demonter_diagnostic_websocket()"
+>
+    <h2>
+        "Test des WebSockets"
+    <p>
+        "$accueil_websocket"
+    @for-each [$test] of [$tests_websocket]
+        <p>
+            <strong>
+                "$test.nom"
+            "$test.texte"
