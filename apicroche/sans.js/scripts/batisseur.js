@@ -8,17 +8,22 @@ const type_sql = (champ) =>
     const { type, max } = champ
     switch (type)
     {
-        case 'char':      return max !== null ? `char(${max})`      : 'char'
-        case 'varchar':   return max !== null ? `varchar(${max})`   : 'varchar(255)'
-        case 'text':      return 'text'
-        case 'int':       return 'int'
-        case 'tinyint':   return 'tinyint'
-        case 'date':      return 'date'
-        case 'datetime':  return 'datetime'
-        case 'boolean':   return 'tinyint(1)'
-        case 'binary':    return max !== null ? `binary(${max})`    : 'binary(32)'
-        case 'varbinary': return max !== null ? `varbinary(${max})` : 'varbinary(255)'
-        default:          return 'text'
+        case 'char':       return max !== null ? `char(${max})`      : 'char'
+        case 'varchar':    return max !== null ? `varchar(${max})`   : 'varchar(255)'
+        case 'int':        return 'int'
+        case 'tinyint':    return 'tinyint'
+        case 'date':       return 'date'
+        case 'datetime':   return 'datetime'
+        case 'boolean':    return 'tinyint(1)'
+        case 'binary':     return max !== null ? `binary(${max})`    : 'binary(32)'
+        case 'varbinary':  return max !== null ? `varbinary(${max})` : 'varbinary(255)'
+        case 'text':
+        case 'mediumtext':
+        case 'longtext':
+        case 'blob':
+        case 'mediumblob':
+        case 'longblob':   return type
+        default:           return 'text'
     }
 }
 

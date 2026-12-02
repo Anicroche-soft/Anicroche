@@ -57,9 +57,13 @@ Un hook peut interrompre la route en appelant `$indicate(…)` : la réponse est
 | `403` | Expression `can_*` fausse, ou aucun champ consultable |
 | `404` | Entrée introuvable (ou exclue par une restriction) |
 | `409` | Suppression d'une entrée encore référencée par une clef étrangère |
-| `422` | Valeur invalide : énumération, taille, `rule`, position d'un champ [`order`](modeles.md#champs-order), ou référence vers une entrée inexistante |
+| `422` | Valeur invalide : énumération, taille, `rule`, position d'un champ [`order`](modeles.md#champs-order), valeur binaire qui n'est pas du base64, ou référence vers une entrée inexistante |
 | `429` | Limite de requêtes dépassée (voir [`@limits`](#limites-par-ip--limits)) |
 | `500` | Erreur imprévue (le détail est affiché dans les journaux) |
+
+### Valeurs binaires
+
+Un champ [`binary`](modeles.md#champs-binary) est renvoyé en texte base64, aussi dans les relations projetées, et attendu en base64 dans le corps des requêtes `POST` et `PATCH` (`null` pour l'effacer). Une valeur qui n'est pas du base64 est refusée (`422`). Le base64 grossit les données d'un tiers : le corps reste limité par `body_limit`.
 
 ---
 

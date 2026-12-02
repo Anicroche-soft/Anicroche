@@ -248,20 +248,38 @@ const analyser_sans = (str) =>
 
 // ─── Transformation ───────────────────────────────────────────────────────────
 
+const UNITES_TAILLE = { b: 1, kb: 1024, mb: 1024 ** 2, gb: 1024 ** 3 }
+
+const lire_borne = (nombre, unite) => parseInt(nombre) * UNITES_TAILLE[(unite ?? 'b').toLowerCase()]
+
 const analyser_taille = (taille) =>
 {
     if (taille === null || taille === undefined)
         return { min: null, max: null }
-    const str    = String(taille)
-    const bornes = str.match(/^(\d+)-(\d+)$/)
+    const str    = String(taille).replace(/\s+/g, '')
+    const bornes = str.match(/^(\d+)(b|kb|mb|gb)?-(\d+)(b|kb|mb|gb)?$/i)
     if (bornes)
-        return { min: parseInt(bornes[1]), max: parseInt(bornes[2]) }
-    if (/^\d+$/.test(str))
+        return { min: lire_borne(bornes[1], bornes[2]), max: lire_borne(bornes[3], bornes[4]) }
+    const seule = str.match(/^(\d+)(b|kb|mb|gb)?$/i)
+    if (seule)
     {
-        const n = parseInt(str)
+        const n = lire_borne(seule[1], seule[2])
         return { min: n, max: n }
     }
     return { min: null, max: null }
+}
+
+// Plus petit type SQL qui contient max octets ; sans taille, le plus grand
+const TYPES_LONGS = [
+    [ 65535,    'blob',       'text'       ],
+    [ 16777215, 'mediumblob', 'mediumtext' ],
+    [ Infinity, 'longblob',   'longtext'   ]
+]
+
+const type_long = (octets, texte) =>
+{
+    const [ , blob, text ] = TYPES_LONGS.find(([ limite ]) => octets <= limite)
+    return texte ? text : blob
 }
 
 const analyser_count = (count) =>
@@ -306,8 +324,16 @@ const resoudre_type_sql = (type_sans, taille, est_deterministe) =>
         case 'char':
             return { type: fixe ? 'char' : 'varchar', min, max, treatment: null }
 
+        // Un caractère occupe jusqu'à 4 octets en utf8mb4 ; sans taille, TEXT (64 Kio)
         case 'text':
-            return { type: 'text', min: null, max: null, treatment: null }
+            return { type: max === null ? 'text' : type_long(max * 4, true), min: null, max: null, treatment: null }
+
+        case 'binary':
+            if (max === null)
+                return { type: 'longblob', min: null, max: null, treatment: null, binary: true }
+            if (max <= 255)
+                return { type: fixe ? 'binary' : 'varbinary', min, max, treatment: null, binary: true }
+            return { type: type_long(max, false), min: null, max: null, treatment: null, binary: true }
 
         case 'int':
             return { type: 'int', min: null, max: null, treatment: null }
@@ -418,6 +444,8 @@ const transformer_champ = (champ_brut, champs_dans_unique) =>
     }
     if (type_res.values)
         champ.values = type_res.values
+    if (type_res.binary)
+        champ.binary = true
     if (type_res.order)
     {
         champ.order    = true

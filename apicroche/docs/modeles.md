@@ -121,12 +121,13 @@ Déclare la liste des champs de la table. Chaque champ est un dictionnaire `{ }`
 | Type | Description | Type SQL |
 |---|---|---|
 | `char` | Texte, de longueur fixe ou variable selon `size` | `CHAR(n)` si la taille est fixe, sinon `VARCHAR(max)` (`VARCHAR(255)` sans `size`) |
-| `text` | Texte long | `TEXT` |
+| `text` | Texte long | `TEXT` sans `size`, sinon le plus petit type qui contient le maximum (voir [`size`](#size)) |
 | `int` | Nombre entier | `INT` |
 | `tinyint` | Petit nombre entier (-128 à 127) | `TINYINT` |
 | `date` | Date seule | `DATE` |
 | `datetime` | Date et heure, en UTC (voir [Valeurs lues](magasin.md#valeurs-lues)) | `DATETIME` |
 | `boolean` | Valeur vraie ou fausse | `TINYINT(1)` |
+| `binary` | Données binaires (voir ci-dessous) | `LONGBLOB` sans `size`, sinon selon la taille (voir [`size`](#size)) |
 | `order` | Position d'une entrée dans son groupe, de 1 au nombre d'entrées, sans trou (voir ci-dessous) | `INT` |
 | `hash` | Valeur hachée (non réversible) | voir ci-dessous |
 | `crypt` | Valeur chiffrée en AES-256-GCM (réversible) | `BINARY(n)` si la taille est fixe, sinon `VARBINARY(max)` (`VARBINARY(255)` sans `size`) |
@@ -152,6 +153,12 @@ Chaque calcul argon2 occupe 64 Mio de mémoire : sans.js n'en effectue que 4 à 
 #### Champs `crypt`
 
 La valeur est chiffrée avant l'écriture et déchiffrée automatiquement à la lecture. Toutes les comparaisons sont possibles dans une condition, mais elles sont vérifiées ligne par ligne après lecture (elles ne peuvent pas être traduites en SQL).
+
+#### Champs `binary`
+
+Un champ `binary` contient des octets bruts, par exemple l'état d'un document. Les scripts lisent un `Buffer` et peuvent écrire un `Buffer` ou un `Uint8Array` ; toute autre valeur est refusée (code `TYPE_VIOLATION`, réponse `422`). Les routes le transmettent en texte base64, dans les deux sens (voir [Routes](routes.md#valeurs-binaires)).
+
+Une condition sur un champ binaire n'a de sens que pour tester sa présence (`#etat = :o`, `#etat != :o`).
 
 #### Champs `order`
 
@@ -237,12 +244,28 @@ Indique la taille du champ :
 | `size : 1-64` | longueur variable (`VARCHAR(64)`) | de 1 à 64 caractères |
 | `size : 0-256` | longueur variable (`VARCHAR(256)`) | de 0 à 256 caractères (texte vide autorisé) |
 
+Un nombre peut porter une unité : `b` (par défaut), `kb`, `mb` ou `gb`, multiples de 1024 (`size : 0-8mb`). La taille de `text` et de `binary` choisit le type SQL, le plus petit qui contient le maximum :
+
+| Type | Maximum | Type SQL |
+|---|---|---|
+| `text` | aucun | `TEXT` (64 Kio) |
+| `text` | jusqu'à 16 383 caractères | `TEXT` |
+| `text` | jusqu'à 4 194 303 caractères | `MEDIUMTEXT` (16 Mio) |
+| `text` | au-delà | `LONGTEXT` (4 Gio) |
+| `binary` | aucun | `LONGBLOB` (4 Gio) |
+| `binary` | jusqu'à 255 octets | `BINARY(n)` si la taille est fixe, sinon `VARBINARY(max)` |
+| `binary` | jusqu'à 65 535 octets | `BLOB` |
+| `binary` | jusqu'à 16 777 215 octets | `MEDIUMBLOB` |
+| `binary` | au-delà | `LONGBLOB` |
+
+Un caractère occupant jusqu'à 4 octets en `utf8mb4`, la taille d'un `text` est comptée quatre fois. Sans taille, un `text` reste limité à 64 Kio par MySQL, sans que sans.js ne le vérifie : un texte qui peut être long doit déclarer sa taille. MySQL et MariaDB limitent aussi les valeurs longues (`max_allowed_packet`, et pour InnoDB, une valeur longue de plus de 10 % de `innodb_log_file_size`), et le corps d'une requête est limité par [`body_limit`](demarrage.md) : la taille déclarée doit en tenir compte.
+
 La longueur des valeurs est vérifiée à chaque écriture (création et mise à jour) ; une valeur hors limites est refusée (code `SIZE_VIOLATION`, réponse `422`) :
 
 - la **longueur minimale** est vérifiée sur la valeur brute, pour tous les champs (y compris `hash` et `crypt`) ;
 - la **longueur maximale** n'est vérifiée que pour les champs non traités, car pour `hash` et `crypt` elle porte sur la valeur stockée.
 
-La longueur est comptée en caractères (points de code Unicode).
+La longueur est comptée en caractères (points de code Unicode), et en octets pour `binary`.
 
 ### `count`
 

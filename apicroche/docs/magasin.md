@@ -34,7 +34,7 @@ Les fonctions `_one` attendent de préférence le **nom d'entrée** (`'profil'`)
 
 ### Valeurs lues
 
-Les entrées renvoyées contiennent les valeurs déchiffrées des champs `crypt`. Les champs `hash` contiennent la valeur hachée.
+Les entrées renvoyées contiennent les valeurs déchiffrées des champs `crypt`. Les champs `hash` contiennent la valeur hachée, les champs [`binary`](modeles.md#champs-binary) un `Buffer`.
 
 Les dates sont toutes en **UTC** : les champs `datetime` sont lus et écrits en UTC (objets `Date` de JavaScript), et `now` désigne l'heure UTC, dans les conditions, les mises à jour et les valeurs par défaut. Les fuseaux du serveur MySQL et de la machine n'ont donc aucun effet. Pour afficher une date en heure française, la formater avec `timeZone: 'Europe/Paris'`. MySQL ne garde pas les millisecondes : une date écrite puis relue est arrondie à la seconde.
 
@@ -66,6 +66,7 @@ Les fonctions lèvent une erreur avec un `code` :
 |---|---|
 | `ENUM_VIOLATION` | Valeur hors énumération |
 | `SIZE_VIOLATION` | Valeur trop courte ou trop longue |
+| `TYPE_VIOLATION` | Valeur d'un champ `binary` qui n'est ni un `Buffer` ni un `Uint8Array` |
 | `RULE_VIOLATION` | Règle `rule` non respectée |
 | `ER_NO_REFERENCED_ROW_2` | Clef étrangère vers une entrée inexistante (erreur MySQL) |
 | `ER_ROW_IS_REFERENCED_2` | Suppression d'une entrée encore référencée (erreur MySQL) |

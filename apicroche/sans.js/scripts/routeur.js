@@ -205,7 +205,7 @@ const creer_indicate = (rep, data_reponse, reponse_extra, executer_post_respond 
         }
 
         rep.writeHead(statut, { 'Content-Type': 'application/json; charset=utf-8' })
-        rep.end(JSON.stringify(reponse))
+        rep.end(serialiser(reponse))
     }
 
     if (typeof executer_post_respond === 'function')
@@ -229,7 +229,7 @@ const creer_indicate = (rep, data_reponse, reponse_extra, executer_post_respond 
                 }
 
                 rep.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' })
-                rep.end(JSON.stringify(reponse))
+                rep.end(serialiser(reponse))
             })
     }
     else
@@ -241,6 +241,21 @@ const creer_indicate = (rep, data_reponse, reponse_extra, executer_post_respond 
 }
 
 // ─── Lecture du corps JSON ────────────────────────────────────────────────────
+
+// Une valeur binaire voyage en base64 ; une valeur invalide est laissée telle quelle, et
+// refusée par le magasin (TYPE_VIOLATION)
+const lire_base64 = (valeur) =>
+    typeof valeur === 'string' && valeur.length % 4 === 0 && /^[A-Za-z0-9+/]*={0,2}$/.test(valeur)
+        ? Buffer.from(valeur, 'base64')
+        : valeur
+
+// Les Buffer et Uint8Array (champs binary) sont renvoyés en base64 : JSON.stringify en ferait
+// des objets { type, data } ou { 0, 1… }
+const serialiser = (reponse) => JSON.stringify(reponse, function (clef, valeur)
+{
+    const brute = this[clef]
+    return brute instanceof Uint8Array ? Buffer.from(brute.buffer, brute.byteOffset, brute.byteLength).toString('base64') : valeur
+})
 
 const CORPS_TROP_GRAND = Symbol('corps_trop_grand')
 const TAILLE_CORPS_DEFAUT = 1024 * 1024
@@ -827,7 +842,7 @@ const executer_post_respond = async (index, contexte, rep, $body, $request, $con
 
 // ─── Construction des routes ──────────────────────────────────────────────────
 
-const CODES_VALIDATION = new Set(['RULE_VIOLATION', 'ENUM_VIOLATION', 'SIZE_VIOLATION', 'ORDER_VIOLATION'])
+const CODES_VALIDATION = new Set(['RULE_VIOLATION', 'ENUM_VIOLATION', 'SIZE_VIOLATION', 'ORDER_VIOLATION', 'TYPE_VIOLATION'])
 
 export const construire_routes = (schemas, index = null, options = {}) =>
 {
@@ -1103,7 +1118,7 @@ export const construire_routes = (schemas, index = null, options = {}) =>
             {
                 const valeur = $body[champ.alt ?? champ.name]
                 if (valeur !== undefined)
-                    donnees[champ.name] = valeur
+                    donnees[champ.name] = champ.binary ? lire_base64(valeur) : valeur
             }
             return donnees
         }

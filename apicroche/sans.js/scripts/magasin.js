@@ -119,6 +119,9 @@ const valider_regle = (champ, contexte) =>
 const traiter_ecriture = async (champ, valeur) =>
 {
     if (valeur === null || valeur === undefined) return null
+    // mysql2 n'échappe que les Buffer (Yjs, par exemple, produit des Uint8Array)
+    if (champ?.binary && !Buffer.isBuffer(valeur))
+        return Buffer.from(valeur.buffer, valeur.byteOffset, valeur.byteLength)
     switch (champ?.treatment)
     {
         case 'deterministic_hashing': return hacher_hmac(valeur)
@@ -882,14 +885,21 @@ const verifier_valeur_champ = (champ, valeur, index = 0) =>
             { code: 'ENUM_VIOLATION', champ: champ.name, index }
         )
 
+    if (champ.binary && !(valeur instanceof Uint8Array))
+        throw Object.assign(
+            new Error(`Valeur binaire attendue pour le champ "${champ.name}" (Buffer ou Uint8Array, ou texte en base64 dans une requête)`),
+            { code: 'TYPE_VIOLATION', champ: champ.name, index }
+        )
+
     const taille = champ.size
-    if (!taille || (typeof valeur !== 'string' && typeof valeur !== 'number'))
+    if (!taille || (typeof valeur !== 'string' && typeof valeur !== 'number' && !champ.binary))
         return
 
-    const longueur = longueur_texte(valeur)
+    const longueur = champ.binary ? valeur.byteLength : longueur_texte(valeur)
+    const unite    = (n) => champ.binary ? `${n} octet${n > 1 ? 's' : ''}` : `${n} caractère${n > 1 ? 's' : ''}`
     if (taille.min !== null && longueur < taille.min)
         throw Object.assign(
-            new Error(`Valeur trop courte pour le champ "${champ.name}" (${taille.min} caractère${taille.min > 1 ? 's' : ''} au minimum)`),
+            new Error(`Valeur trop courte pour le champ "${champ.name}" (${unite(taille.min)} au minimum)`),
             { code: 'SIZE_VIOLATION', champ: champ.name, index }
         )
 
@@ -897,7 +907,7 @@ const verifier_valeur_champ = (champ, valeur, index = 0) =>
     // pas sur la valeur brute : elle n'est vérifiée que pour les champs non traités.
     if (!champ.treatment && taille.max !== null && longueur > taille.max)
         throw Object.assign(
-            new Error(`Valeur trop longue pour le champ "${champ.name}" (${taille.max} caractère${taille.max > 1 ? 's' : ''} au maximum)`),
+            new Error(`Valeur trop longue pour le champ "${champ.name}" (${unite(taille.max)} au maximum)`),
             { code: 'SIZE_VIOLATION', champ: champ.name, index }
         )
 }
