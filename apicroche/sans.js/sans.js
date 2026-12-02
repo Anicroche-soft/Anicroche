@@ -12,7 +12,6 @@ import { demarrer_taches_periodiques, executer_actions_prior_run } from "./scrip
 import { construire_limites } from "./scripts/limiteur.js"
 import { correspondre_chemin } from "./scripts/chemins.js"
 import { definir_app } from "./scripts/app.js"
-import { brancher_test_websocket } from "./scripts/test_websocket.js"
 
 console.log(`\
 ╔══════╗
@@ -293,8 +292,6 @@ const serveur = http.createServer(async (req, rep) =>
         repondre_json(rep, 404, "Route introuvable")
     }
 )
-
-brancher_test_websocket(serveur)
 
 serveur.listen(adn.port, () =>
     {
