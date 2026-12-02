@@ -157,7 +157,8 @@
         const duree_totale   = new Date(session.date_validite) - new Date(session.date_emission)
         const duree_restante = new Date(session.date_validite) - maintenant
 
-        if (duree_restante < duree_totale / 2)
+        // Une WebSocket ne reçoit pas le nouveau jeton d accès, et son cookie pourrait être ignoré
+        if (duree_restante < duree_totale / 2 && !$request.upgrade)
         {
             await $update_one('session',
                 `#id = $session.id`,
@@ -207,11 +208,11 @@
         )
     }
 
-    // Le profil sélectionné sur le site arrive dans l en-tête X-Profil : seul celui-ci compte
-    // pour les droits, et seulement si le compte en est gérant
+    // Le profil sélectionné sur le site arrive dans l en-tête X-Profil (dans l adresse pour une
+    // WebSocket, ?profil=) : seul celui-ci compte pour les droits, et seulement si le compte en est gérant
     $resoudre_profil = async () =>
     {
-        const id_profil = String($request.headers?.['x-profil'] ?? '').trim()
+        const id_profil = String($request.headers?.['x-profil'] ?? ($request.upgrade ? $request.query?.profil : '') ?? '').trim()
 
         if (!$context.compte || !id_profil)
             return

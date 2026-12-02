@@ -503,6 +503,7 @@ const transformer_modele = (annotations) =>
     const champs_bruts       = Array.isArray(annotations.fields) ? annotations.fields : []
     const rules_brutes       = annotations.rules ?? null
     const routes             = Array.isArray(annotations.routes) ? annotations.routes : []
+    const sockets            = Array.isArray(annotations.sockets) ? annotations.sockets : []
     const script             = typeof annotations.script === 'string' ? annotations.script : null
 
     const champs    = []
@@ -616,6 +617,7 @@ const transformer_modele = (annotations) =>
         rules,
         fields    : champs,
         routes,
+        sockets,
         script,
         _relations: relations
     }
@@ -1039,6 +1041,7 @@ const lire_generique = (annotations, fichier) =>
         script : typeof annotations.script === 'string' ? annotations.script : null,
         actions: liste('actions'),
         routes : liste('routes'),
+        sockets: liste('sockets'),
         limits : liste('limits')
     }
 }
@@ -1121,9 +1124,15 @@ const fusionner_generiques = (generiques) =>
         script : scripts.length ? scripts.map(g => `{\n${g.script}\n}`).join('\n') : null,
         actions: generiques.flatMap(g => g.actions),
         routes : generiques.flatMap(g => g.routes),
+        sockets: generiques.flatMap(g => g.sockets),
         limits : generiques.flatMap(g => g.limits)
     }
 }
+
+const lister_hooks_sockets = (sockets) =>
+    sockets.flatMap(socket => ['open', 'message', 'close']
+        .filter(clef => socket?.[clef])
+        .map(clef => ({ action: socket[clef], etiquette: `${clef} du socket ${socket.path}` })))
 
 const lister_hooks_modele = (table) =>
 {
@@ -1137,6 +1146,7 @@ const lister_hooks_modele = (table) =>
             hooks.push({ action: table.rules[clef], etiquette: `${clef} de @rules` })
     for (const route of table.routes)
         hooks.push({ action: route.action, etiquette: `action de la route ${route.path}` })
+    hooks.push(...lister_hooks_sockets(table.sockets))
     return hooks
 }
 
@@ -1149,6 +1159,7 @@ const lister_hooks_generique = (generique) =>
                 hooks.push({ action: action[clef], etiquette: `${clef} de @actions` })
     for (const route of generique.routes)
         hooks.push({ action: route?.action, etiquette: `action de la route ${route?.path}` })
+    hooks.push(...lister_hooks_sockets(generique.sockets))
     return hooks
 }
 

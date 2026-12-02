@@ -1,4 +1,5 @@
 import { creer_fonctions_magasin } from './magasin.js'
+import { fonctions_sockets } from './standardiste.js'
 import { creer_fonctions_mailer } from './mailer.js'
 import { evaluer } from './augure.js'
 import { lister_fonctions_script } from '../analyseur_sans.js'
@@ -88,6 +89,7 @@ const avancer = (date, { valeur, unite }) =>
 const creer_contexte_base = (schemas) => ({
     ...creer_fonctions_magasin(schemas),
     ...creer_fonctions_mailer(),
+    ...fonctions_sockets,
     $body: {},
     $request: {
         headers: {},

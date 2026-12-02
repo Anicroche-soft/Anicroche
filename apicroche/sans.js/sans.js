@@ -7,7 +7,8 @@ import fs   from "fs"
 import {generer_adn}      from "./analyseur_adn.js"
 import {charger_modeles}  from "./analyseur_sans.js"
 import {construire_base}  from "./scripts/batisseur.js"
-import {construire_routes, appliquer_cors} from "./scripts/routeur.js"
+import {construire_routes, appliquer_cors, analyser_taille_corps, convertir_duree_en_secondes} from "./scripts/routeur.js"
+import { brancher_sockets } from "./scripts/standardiste.js"
 import { demarrer_taches_periodiques, executer_actions_prior_run } from "./scripts/planificateur.js"
 import { construire_limites } from "./scripts/limiteur.js"
 import { correspondre_chemin } from "./scripts/chemins.js"
@@ -103,11 +104,11 @@ await executer_actions_prior_run(schemas)
 
 const taches_periodiques = demarrer_taches_periodiques(schemas)
 
-const routes   = construire_routes(schemas, schemas.index, {
+const { routes, sockets } = construire_routes(schemas, schemas.index, {
     body_limit   : adn.body_limit,
     cors_headers : adn.cors_headers
 })
-const limiter  = construire_limites(schemas.index?.limits, routes)
+const limiter  = construire_limites(schemas.index?.limits, [...routes, ...sockets])
 
 // Répond 429 et retourne vrai si la requête dépasse une limite
 const refuser_si_limite = (req, rep, route = null) =>
@@ -292,6 +293,14 @@ const serveur = http.createServer(async (req, rep) =>
         repondre_json(rep, 404, "Route introuvable")
     }
 )
+
+// HAProxy coupe une WebSocket après 60 s d'inactivité : le ping par défaut passe bien avant
+const options_sockets = adn.sockets ?? {}
+brancher_sockets(serveur, sockets, limiter, {
+    ping              : convertir_duree_en_secondes(options_sockets.ping, '25s') * 1000,
+    taille_message    : analyser_taille_corps(options_sockets.message_limit ?? '1mb'),
+    connexions_par_ip : Number(options_sockets.connections_per_ip ?? 20)
+})
 
 serveur.listen(adn.port, () =>
     {

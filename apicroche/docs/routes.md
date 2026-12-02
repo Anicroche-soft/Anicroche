@@ -286,6 +286,81 @@ Les routes déclarées sont prioritaires sur les routes automatiques de même m�
 
 ---
 
+## WebSockets — `@sockets`
+
+Un modèle (de table ou générique) peut accepter des WebSockets, sur le même port que l'API. Chacune est traitée par des fonctions de son `@script` :
+
+```
+@sockets [
+    {
+        path    : /document/<$id>
+        open    : "$ouvrir_document($socket, $context)"
+        message : "$recevoir_message($socket, $message)"
+        close   : "$quitter_document($socket)"
+        limit   : 10/1m
+    }
+]
+```
+
+| Propriété | Défaut | Description |
+|---|---|---|
+| `path` | — | Chemin, avec d'éventuelles [captures](#chemins-et-captures) `<$nom>` |
+| `open` | — | Fonction appelée à l'ouverture, qui peut la refuser |
+| `message` | — | Fonction appelée pour chaque message reçu |
+| `close` | — | Fonction appelée à la fermeture |
+| `mode` | `all` | `dev`, `prod` ou `all`, comme pour `@routes` |
+| `limit` | — | Nombre maximal d'ouvertures par IP, au format `10/1m` ; une limite de [`@limits`](#limites-par-ip--limits) vise une WebSocket avec `method : ws` ou par son seul chemin |
+
+Arguments reconnus : `$socket`, `$context`, `$request`, plus `$message` pour `message` (un `Buffer` pour un message binaire, un texte sinon) et `$code` pour `close` (le code de fermeture).
+
+### Ouverture
+
+L'ouverture suit le chemin d'une requête :
+
+1. un chemin inconnu reçoit `404`, une ouverture au-delà des limites ou de `connections_per_ip` (voir [Démarrage](demarrage.md#le-fichier-appadn)) `429` ;
+2. l'origine est vérifiée comme pour les requêtes `POST` (voir [CORS](demarrage.md#cors)) : une WebSocket échappe à CORS, et un site tiers pourrait sinon en ouvrir une avec les cookies du visiteur ;
+3. les actions `prior_respond` sont exécutées, avec `$request.upgrade` vrai : elles authentifient la connexion par ses cookies, que le navigateur envoie seul (il ne peut pas poser d'en-tête sur une WebSocket ; une valeur qui n'est pas secrète peut passer dans l'adresse, `$request.query`) ;
+4. la fonction `open` est appelée. Si elle (ou un `prior_respond`) répond avec `$indicate`, la connexion est refusée et la réponse envoyée telle quelle ; sinon, elle est acceptée.
+
+`$context` est celui de l'ouverture pendant toute la connexion. Les cookies posés à l'ouverture par `$set_cookie` sont envoyés avec la réponse `101`. `$indicate` ne sert plus après l'ouverture.
+
+### `$socket`
+
+| Propriété | Description |
+|---|---|
+| `id` | Identifiant unique de la connexion |
+| `params` | Valeurs des captures du chemin |
+| `context`, `request` | `$context` et `$request` de l'ouverture |
+| `send(données)` | Envoyer un message : binaire pour un `Buffer` ou un `Uint8Array`, texte pour un texte, JSON pour toute autre valeur. Appelée dans `open`, le message part dès l'ouverture établie |
+| `close(code, raison)` | Fermer la connexion (code `1000` par défaut) |
+| `join(salon)`, `leave(salon)` | Rejoindre ou quitter un salon (un nom quelconque, par exemple `document:42`) |
+| `rooms` | Salons de la connexion (`Set`) |
+
+Les messages d'une connexion sont traités l'un après l'autre, dans leur ordre d'arrivée. Pendant la fonction `close`, la connexion fait encore partie de ses salons ; elle les quitte ensuite.
+
+### Fonctions des WebSockets
+
+Disponibles dans tous les scripts, y compris les routes et les tâches périodiques :
+
+| Fonction | Description |
+|---|---|
+| `$sockets(salon)` | Connexions ouvertes d'un salon, ou toutes sans salon |
+| `$broadcast(salon, données, sauf)` | Envoyer un message à toutes les connexions d'un salon, sauf éventuellement `sauf` (la connexion qui l'a émis) ; renvoie le nombre de destinataires |
+| `$close_sockets(filtre, code, raison)` | Fermer les connexions pour lesquelles `filtre(socket)` est vrai (code `1008` par défaut), par exemple quand leurs droits disparaissent ; renvoie leur nombre |
+
+```javascript
+// Fermer les connexions d'une session révoquée
+$close_sockets(socket => socket.context.session?.id === id_session, 4001, 'Session fermée')
+```
+
+### Fonctionnement
+
+Le serveur envoie un ping à chaque connexion toutes les 25 s (`ping`) et ferme celle qui n'a pas répondu au précédent : un mandataire inverse coupe souvent une connexion inactive (au bout de 60 s pour HAProxy). Un message reçu plus grand que `message_limit` ferme la connexion (code `1009`).
+
+Les connexions et les salons sont tenus en mémoire : l'API doit tourner en un seul processus.
+
+---
+
 ## Chemins et captures
 
 Les chemins des routes (automatiques et déclarées) utilisent la même syntaxe que l'opérateur `~=` d'avec.js. Une capture `<$nom>` accepte un segment de l'adresse et le range dans `$request.params.nom` (scripts) et `$params.nom` (conditions) :

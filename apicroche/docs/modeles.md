@@ -41,6 +41,7 @@ Un modèle est une suite d'**annotations** commençant par `@`, suivies d'une va
 | [`@fields`](#fields) | Champs et relations |
 | [`@rules`](routes.md#règles-du-modèle--rules) | Règles d'accès et hooks des routes automatiques |
 | [`@routes`](routes.md#routes-déclarées--routes) | Routes sur mesure |
+| [`@sockets`](routes.md#websockets--sockets) | WebSockets |
 | [`@script`](scripts.md) | Fonctions JavaScript du modèle |
 | [`@actions`](scripts.md#fichiers-génériques-et-actions) | Actions globales (uniquement dans un fichier générique, sans `@name`) |
 | [`@limits`](routes.md#limites-par-ip--limits) | Limites de requêtes (uniquement dans un fichier générique, sans `@name`) |

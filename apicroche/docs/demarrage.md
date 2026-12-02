@@ -40,6 +40,7 @@ port   : 5030
 | `port` | nombre | `PORT` ou `5030` | Port d'écoute du serveur. S'il est absent, la variable d'environnement `PORT` est utilisée, puis `5030` |
 | `body_limit` | taille | `1mb` | Taille maximale du corps des requêtes, en octets ou avec l'unité `b`, `kb` ou `mb` (`512kb`). Au-delà : `413` |
 | `cors_headers` | liste | — | En-têtes de requête autorisés pour CORS en plus de `Content-Type` et `Authorization` (`[ X-Profil ]`). Une requête du navigateur portant un autre en-tête est bloquée |
+| `sockets` | objet | — | Réglages des [WebSockets](routes.md#websockets--sockets) : `ping` (durée, `25s` par défaut, entre deux pings du serveur), `message_limit` (taille, `1mb` par défaut, d'un message reçu ; au-delà, la connexion est fermée avec le code `1009`) et `connections_per_ip` (nombre, `20` par défaut, de connexions ouvertes à la fois par une IP) |
 
 L'application peut y ajouter ses propres clefs. Tout `app.adn` est disponible sous le nom `$app` dans les [scripts](scripts.md#variables-disponibles) et les [expressions augure](magasin.md#expressions-augure) (`rule`, `can_*`, `when`) :
 

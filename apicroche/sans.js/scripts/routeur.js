@@ -9,6 +9,7 @@ import { lister_fonctions_script } from '../analyseur_sans.js'
 import { compiler_chemin } from './chemins.js'
 import { lire_app } from './app.js'
 import { lire_tri, analyser_tri_url } from './tri.js'
+import { creer_prise, fonctions_sockets } from './standardiste.js'
 
 if (!globalThis.crypto)
     globalThis.crypto = webcrypto
@@ -75,9 +76,12 @@ export const appliquer_cors = (req, rep) =>
 // Un formulaire tiers peut envoyer une requête POST simple (sans requête préalable CORS) avec les cookies
 const METHODES_SURES = new Set(['GET', 'HEAD', 'OPTIONS'])
 
+const est_upgrade = (req) => String(req.headers.upgrade ?? '').toLowerCase() === 'websocket'
+
+// Une WebSocket échappe à CORS : un site tiers pourrait en ouvrir une avec les cookies du visiteur
 const refuser_requete_croisee = (req) =>
 {
-    if (METHODES_SURES.has(req.method))
+    if (METHODES_SURES.has(req.method) && !est_upgrade(req))
         return null
 
     const origine_refusee = req.headers.origin
@@ -262,7 +266,7 @@ const TAILLE_CORPS_DEFAUT = 1024 * 1024
 
 const UNITES_TAILLE = { b: 1, kb: 1024, mb: 1024 * 1024 }
 
-const analyser_taille_corps = (valeur) =>
+export const analyser_taille_corps = (valeur) =>
 {
     if (valeur === undefined || valeur === null || valeur === '')
         return TAILLE_CORPS_DEFAUT
@@ -342,7 +346,8 @@ const construire_request = (req) =>
         query      : Object.fromEntries(url.searchParams),
         headers    : req.headers,
         cookies    : parser_cookies(req.headers.cookie),
-        params     : req.params ?? {}
+        params     : req.params ?? {},
+        upgrade    : est_upgrade(req)
     }
 }
 
@@ -355,7 +360,7 @@ const UNITES_DUREE_SECONDES = {
     d: 86400
 }
 
-const convertir_duree_en_secondes = (duree, valeur_par_defaut) =>
+export const convertir_duree_en_secondes = (duree, valeur_par_defaut) =>
 {
     const brute = duree ?? valeur_par_defaut
 
@@ -853,6 +858,7 @@ export const construire_routes = (schemas, index = null, options = {}) =>
     const fonctions_mailer  = creer_fonctions_mailer()
     const index_routes      = index ?? schemas.index ?? null
     const routes            = []
+    const sockets           = []
     let premiere_route      = true
 
     const enregistrer_route = (methode, chemin, handler, description, limit = undefined) =>
@@ -890,7 +896,7 @@ export const construire_routes = (schemas, index = null, options = {}) =>
             return null
         }
 
-        const $body         = await lire_corps(req, taille_corps_max)
+        const $body         = est_upgrade(req) ? {} : await lire_corps(req, taille_corps_max)
         if ($body === CORPS_TROP_GRAND)
         {
             // Ne pas lire le reste d'un corps trop grand : la connexion est fermée après la réponse
@@ -945,6 +951,7 @@ export const construire_routes = (schemas, index = null, options = {}) =>
         contexte_script = {
             ...magasin,
             ...fonctions_mailer,
+            ...fonctions_sockets,
             $indicate,
             $add_to_data   : creer_add_to_data(data_reponse),
             $add_to_respond: creer_add_to_respond(reponse_extra),
@@ -1092,6 +1099,189 @@ export const construire_routes = (schemas, index = null, options = {}) =>
         ajouter_routes_modele(table)
     if (index_routes)
         ajouter_routes_modele(index_routes)
+
+    // ─── WebSockets déclarées dans @sockets ───────────────────────────────────
+
+    // L'ouverture suit le chemin d'une requête (origine, prior_respond, $indicate) : sa réponse
+    // est gardée ici, puis renvoyée telle quelle si la connexion est refusée
+    class ReponseOuverture
+    {
+        constructor()
+        {
+            this.statut      = 200
+            this.entetes     = {}
+            this.corps       = ''
+            this.headersSent = false
+            this.fini        = new Promise(resoudre => { this.terminer = resoudre })
+        }
+
+        setHeader(nom, valeur) { this.entetes[nom.toLowerCase()] = valeur }
+        getHeader(nom)         { return this.entetes[nom.toLowerCase()] }
+        removeHeader(nom)      { delete this.entetes[nom.toLowerCase()] }
+
+        writeHead(statut, entetes = {})
+        {
+            this.statut = statut
+            for (const [nom, valeur] of Object.entries(entetes))
+                this.setHeader(nom, valeur)
+            this.headersSent = true
+            return this
+        }
+
+        end(corps, rappel)
+        {
+            this.corps       = corps ?? ''
+            this.headersSent = true
+            this.terminer()
+            if (typeof rappel === 'function')
+                rappel()
+        }
+
+        refus()
+        {
+            let message = 'Connexion refusée'
+            try   { message = JSON.parse(this.corps).error ?? message }
+            catch {}
+            const retry = this.getHeader('retry-after')
+            return { statut: this.statut, message, entetes: retry ? { 'Retry-After': retry } : {} }
+        }
+    }
+
+    const DELAI_REPONSE_OUVERTURE = 10 * 1000
+
+    const attendre_reponse = (rep) => Promise.race([
+        rep.fini.then(() => rep.refus()),
+        new Promise(resoudre => setTimeout(() => resoudre({ statut: 500, message: 'Aucune réponse', entetes: {} }), DELAI_REPONSE_OUVERTURE).unref())
+    ])
+
+    const ajouter_sockets_modele = (table) =>
+    {
+        if (!table.sockets?.length || !table.script)
+            return
+
+        for (const declaration of table.sockets)
+        {
+            if (!route_est_active(declaration))
+                continue
+
+            const actions = {}
+            for (const clef of ['open', 'message', 'close'])
+            {
+                if (declaration[clef] === undefined)
+                    continue
+                actions[clef] = analyser_action(declaration[clef])
+                if (!actions[clef])
+                    console.log(`/!\\ socket ${declaration.path} : ${clef} invalide ignoré`)
+            }
+
+            const etiquette = `WS ${declaration.path}`
+
+            const appeler = async (fonctions, clef, valeurs) =>
+            {
+                const action = actions[clef]
+                if (!action)
+                    return
+                const fn = fonctions[action.nom]
+                if (typeof fn !== 'function')
+                {
+                    console.log(`/!\\ socket ${declaration.path} : fonction introuvable ${action.nom}`)
+                    return
+                }
+                await fn(...action.args.map(arg => valeurs[arg]))
+            }
+
+            const accueillir = async (req, params) =>
+            {
+                req.params = params
+                const rep  = new ReponseOuverture()
+
+                let requete = null
+                try
+                {
+                    requete = await ouvrir_requete(req, rep)
+                }
+                catch (err)
+                {
+                    if (!est_reponse_deja(err))
+                    {
+                        console.log(`/!\\ erreur ${etiquette} : ${err.message}`)
+                        return { refus: { statut: err.code === 'ARGON2_SATURE' ? 503 : 500, message: 'Erreur interne', entetes: {} } }
+                    }
+                }
+                if (!requete)
+                    return { refus: await attendre_reponse(rep) }
+
+                const { $request, $context, contexte_script, etat } = requete
+                const prise     = creer_prise(params, $request, $context)
+                const fonctions = compiler_script(table.script, contexte_script)
+                const valeurs   = { $socket: prise, $request, $context, $body: {} }
+
+                try
+                {
+                    await appeler(fonctions, 'open', valeurs)
+                }
+                catch (err)
+                {
+                    if (!est_reponse_deja(err))
+                    {
+                        prise.retirer()
+                        if (CODES_VALIDATION.has(err.code))
+                            return { refus: { statut: 422, message: err.message, entetes: {} } }
+                        console.log(`/!\\ erreur ${etiquette} (open) : ${err.message}`)
+                        return { refus: { statut: 500, message: 'Erreur interne', entetes: {} } }
+                    }
+                }
+                if (etat.reponse_demandee)
+                {
+                    prise.retirer()
+                    return { refus: await attendre_reponse(rep) }
+                }
+
+                const cookies = [].concat(rep.getHeader('set-cookie') ?? [])
+
+                return {
+                    prise,
+                    entetes  : cookies.map(cookie => `Set-Cookie: ${cookie}`),
+                    recevoir : async (message) =>
+                    {
+                        try   { await appeler(fonctions, 'message', { ...valeurs, $message: message }) }
+                        catch (err)
+                        {
+                            if (!est_reponse_deja(err))
+                                console.log(`/!\\ erreur ${etiquette} (message) : ${err.message}`)
+                        }
+                    },
+                    fermer   : async (code) =>
+                    {
+                        try   { await appeler(fonctions, 'close', { ...valeurs, $code: code }) }
+                        catch (err)
+                        {
+                            if (!est_reponse_deja(err))
+                                console.log(`/!\\ erreur ${etiquette} (close) : ${err.message}`)
+                        }
+                    }
+                }
+            }
+
+            let compile
+            try
+            {
+                compile = compiler_chemin(declaration.path)
+            }
+            catch (err)
+            {
+                console.log(`/!\\ socket ${declaration.path} ignoré : ${err.message}`)
+                continue
+            }
+            sockets.push({ methode: 'WS', chemin: declaration.path, compile, limit: declaration.limit, accueillir })
+            console.log(`  ${'WS'.padEnd(6)} ${declaration.path}  →  ${Object.values(actions).filter(Boolean).map(action => action.nom).join(', ')}`)
+        }
+    }
+
+    for (const table of schemas.tables)
+        ajouter_sockets_modele(table)
+    if (index_routes)
+        ajouter_sockets_modele(index_routes)
 
     // ─── Routes automatiques ──────────────────────────────────────────────────
 
@@ -1481,5 +1671,5 @@ export const construire_routes = (schemas, index = null, options = {}) =>
         })
     }
 
-    return routes
+    return { routes, sockets }
 }
