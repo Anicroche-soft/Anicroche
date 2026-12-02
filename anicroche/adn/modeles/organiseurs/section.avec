@@ -9,6 +9,11 @@
         scroll-margin-top: calc(var(--h-navigation) + 1rem);
     }
 
+    .section.pleine {
+        align-self: stretch;
+        width: auto;
+    }
+
     .section.centree {
         flex-grow: 1;
 
@@ -21,12 +26,13 @@
     }
 ]
 
-@args [$nom, $type : classique]
+@args [$nom, $type : classique, $largeur : limitee]
 
 <section
     #$nom
     .section-$nom
     .section
     [$type = centree] ? .centree
+    [$largeur = pleine] ? .pleine
 >
     @stud
