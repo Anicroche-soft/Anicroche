@@ -31,7 +31,7 @@
     $sources_version = async (anicroche, numero) =>
     {
         const lignes = await $search_all('sources', `#id_anicroche = $id`, { $id: anicroche.id },
-            { fallback: { version: numero }, order: [[ 'position', 'increasing' ]] })
+            { fallback: { version: numero }, order: [[ 'position', 'increasing' ]], select: $champs_sources })
 
         const multiples = new Set($sources_type(anicroche.type).filter(source => source.max > 1).map(source => source.role))
         const sources   = {}

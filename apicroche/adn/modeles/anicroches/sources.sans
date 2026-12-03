@@ -166,6 +166,32 @@
         )
         if (existante)
             return $indicate(409, "Cette source existe déjà : la modifier avec PATCH")
+
+        // Sans contenu, une nouvelle version d une source part de la précédente (la source
+        // héritée par le repli de version) : son document s ouvrira depuis cette copie
+        if ($values.contenu !== undefined)
+            return
+        const precedente = await $search_one('source',
+            `
+            #id_anicroche = $id_anicroche
+          & #role         = $role
+          & #position     = $position
+          & #version      < $version
+          & #langue       = $langue
+          & #region       = $region
+            `,
+            {
+                $id_anicroche : $values.id_anicroche,
+                $role         : $values.role,
+                $position     : Number($values.position),
+                $version      : Number($values.version),
+                $langue       : $values.langue,
+                $region       : $values.region
+            },
+            { order: [[ 'version', 'decreasing' ]], select: 'contenu' }
+        )
+        if (precedente)
+            $values.contenu = precedente.contenu
     }
 
     $schema_source = async (row) =>

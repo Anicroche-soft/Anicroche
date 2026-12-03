@@ -7,7 +7,9 @@ import { create_trame } from "trame"
 
 // Documents partagés (champs binary avec shared) : chaque document ouvert est tenu en mémoire,
 // synchronisé avec ses connexions par le protocole de y-websocket, et enregistré quelques
-// secondes après chaque modification, à la dernière déconnexion et à l'arrêt du serveur
+// secondes après chaque modification, à la dernière déconnexion et à l'arrêt du serveur. Un
+// document qui n'a eu que des connexions en lecture seule n'écrit jamais rien : ses corrections
+// (document neuf, migration, réparation) restent en mémoire
 
 const MESSAGE_SYNC      = 0
 const MESSAGE_AWARENESS = 1
@@ -63,7 +65,7 @@ const enregistrer = (document) => document.file = document.file.then(async () =>
 {
     clearTimeout(document.minuteur)
     document.minuteur = null
-    if (!document.sale || document.detruit)
+    if (!document.sale || document.detruit || !document.ecrit)
         return
 
     document.trame.repair(document.doc)
@@ -104,6 +106,7 @@ const creer_document = ({ clef, entree, table, valeurs_pk, schema, enregistrer: 
         taille             : 0,
         sale               : false,
         premier_changement : null,
+        ecrit              : false,
         minuteur           : null,
         file               : Promise.resolve(),
         detruit            : false
@@ -192,6 +195,8 @@ export const rejoindre_document = async (options, prise, ecriture) =>
             continue
 
         document.prises.set(prise, { ecriture, clients: new Set() })
+        if (ecriture)
+            document.ecrit = true
         prise.send(message(encodeur =>
         {
             encoding.writeVarUint(encodeur, MESSAGE_SYNC)

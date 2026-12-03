@@ -193,7 +193,7 @@
         const role    = $role_titre(anicroche.type)
         const valeur  = role ? sources?.[role] : null
         const source  = Array.isArray(valeur) ? valeur[0] : valeur
-        const contenu = String(source?.contenu ?? '').trim()
+        const contenu = $texte_source(source?.contenu).trim()
 
         return contenu || (role && $exception_anicroche(anicroche)?.sources[role]) || anicroche.id
     }
@@ -333,12 +333,12 @@
     {
         // Dans chaque langue, la source la plus récente jusqu à la version
         const lignes = await $search_all('sources', `#id_anicroche = $id`, { $id: anicroche.id },
-            { fallback: { version: numero, langue: '*', region: '*' } })
+            { fallback: { version: numero, langue: '*', region: '*' }, select: $champs_sources })
 
         for (const source of $sources_type(anicroche.type))
         {
             const positions = new Set(lignes
-                .filter(ligne => ligne.role === source.role && String(ligne.contenu ?? '').trim() !== '')
+                .filter(ligne => ligne.role === source.role && $texte_source(ligne.contenu).trim() !== '')
                 .map(ligne => ligne.position))
 
             if (positions.size < source.min)

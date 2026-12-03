@@ -81,7 +81,7 @@
             const sources = await $search_all('sources',
                 `#id_anicroche = $id`,
                 { $id: anicroche.id },
-                { order: [[ 'version', 'increasing' ]] }
+                { order: [[ 'version', 'increasing' ]], select: $champs_sources }
             )
 
             anicroches.push({
@@ -99,7 +99,7 @@
                     version  : source.version,
                     langue   : source.langue,
                     region   : source.region,
-                    contenu  : source.contenu
+                    contenu  : $lire_copie_source(source.contenu) ?? source.contenu
                 }))
             })
         }

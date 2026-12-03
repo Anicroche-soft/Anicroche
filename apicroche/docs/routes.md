@@ -373,7 +373,7 @@ Un document qui ne peut pas s'ouvrir tel qu'il est enregistré (copie qui n'est 
 
 Le paramètre `?version=` de l'adresse, s'il est donné, doit être la version du schéma (sinon `409` : la page, ouverte avant une mise à jour, est à recharger).
 
-Chaque document ouvert est tenu en mémoire. Il est enregistré (état, et copie JSON avec `copy`) 2 s après une modification, au plus 10 s après la première d'une série, à la fermeture de sa dernière connexion, et à l'arrêt du serveur (`SIGINT`, `SIGTERM`), après les corrections de l'arbre (`repair` de trame). Une modification qui ferait dépasser la taille maximale du champ ferme la connexion (code `4413`).
+Chaque document ouvert est tenu en mémoire. Il est enregistré (état, et copie JSON avec `copy`) 2 s après une modification, au plus 10 s après la première d'une série, à la fermeture de sa dernière connexion, et à l'arrêt du serveur (`SIGINT`, `SIGTERM`), après les corrections de l'arbre (`repair` de trame). Un document qui n'a eu que des connexions en lecture seule n'est jamais enregistré : ce qu'il corrige en s'ouvrant (document neuf, migration, réparation) reste en mémoire. Une modification qui ferait dépasser la taille maximale du champ ferme la connexion (code `4413`).
 
 `$close_shared(entrée, valeurs)` enregistre les documents d'une entrée dont la clef contient les valeurs données (`$close_shared('source', { id_anicroche, version })`), puis ferme leurs connexions (code `4409`) ; elle renvoie leur nombre. À appeler avant de figer une ligne, ou quand des droits disparaissent : une connexion garde les droits de son ouverture.
 

@@ -33,6 +33,7 @@
         can_update   : ':)'
         can_search   : ':)'
         prior_update : "$verifier_parution($values, $request)"
+        post_update  : "$figer_sources($values, $request)"
     }
 
     # PATCH /version/<$id_anicroche>/<$numero> { acces }, parue ou non :
@@ -255,6 +256,28 @@
             $values.date_parution = date
         }
 
+        // Les modifications en cours sont enregistrées avant de vérifier les sources
+        await $close_shared('source', { id_anicroche: anicroche.id, version: numero })
         await $verifier_sources_publiables(anicroche, numero)
+    }
+
+    // Une version parue ou programmée ne se modifie plus : ses sources gardent leur copie JSON,
+    // et leur état est vidé (un brouillon rouvert après une annulation repart de la copie). Les
+    // documents rouverts entre la vérification et l écriture de la date sont refermés d abord
+    $figer_sources = async ($values, $request) =>
+    {
+        if ($values.date_parution === null)
+            return
+
+        const cible = { id_anicroche: $request.params.id_anicroche, version: Number($request.params.numero) }
+        await $close_shared('source', cible)
+        await $update_all('sources',
+            `
+            #id_anicroche = $id
+          & #version      = $numero
+            `,
+            { etat: null },
+            { $id: cible.id_anicroche, $numero: cible.version }
+        )
     }
 ]

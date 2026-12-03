@@ -115,6 +115,47 @@
         }))
     })
 
+    // ─── Copie JSON des sources ──────────────────────────────────────────────
+
+    // Champs lus avec le contenu des sources, sans leur état (jusqu à 8 Mio chacun)
+    $champs_sources = 'id_anicroche ; role ; position ; version ; langue ; region ; contenu'
+
+    // Copie JSON d une source (voir trame), ou null pour un contenu encore en texte brut
+    $lire_copie_source = (contenu) =>
+    {
+        try
+        {
+            const copie = JSON.parse(contenu)
+            return copie?.root ? copie : null
+        }
+        catch
+        {
+            return null
+        }
+    }
+
+    // Texte d une source : celui de ses textes riches, un paragraphe par ligne (ou le texte brut)
+    $texte_source = (contenu) =>
+    {
+        const copie = $lire_copie_source(contenu)
+        if (!copie)
+            return String(contenu ?? '')
+
+        const est_texte_riche = (valeur) => Array.isArray(valeur) && valeur.every(bloc => typeof bloc?.type === 'string' && Array.isArray(bloc.content))
+        const lignes          = []
+        const parcourir       = (noeud) =>
+        {
+            for (const valeur of Object.values(noeud ?? {}))
+                if (est_texte_riche(valeur))
+                    for (const bloc of valeur)
+                        lignes.push(bloc.content.map(morceau => morceau.text ?? '').join(''))
+            for (const enfant of noeud?.children ?? [])
+                parcourir(enfant)
+        }
+        parcourir(copie.root)
+        return lignes.join('\n')
+    }
+
     // ─── Vérification au démarrage ───────────────────────────────────────────
 
     const verifier_options_texte = (options, avertir) =>
