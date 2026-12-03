@@ -1476,6 +1476,13 @@ const construire_balise = (bloc, donnees) =>
 
     for (const attribut of attributs)
     {
+        if (attribut === `@external`)
+        {
+            noeud._avec_externe = true
+            noeud.setAttribute(`data-avec-external`, ``)
+            continue
+        }
+
         const conditionnel = extraire_attribut_conditionnel(attribut)
         if (conditionnel)
         {
@@ -1561,8 +1568,11 @@ const construire_balise = (bloc, donnees) =>
         }
     }
 
-    const enfants = construire_enfants(bloc, donnees)
-    noeud.append(...enfants)
+    // Le contenu d une zone externe appartient à la bibliothèque qui la remplit
+    if (!noeud._avec_externe)
+        noeud.append(...construire_enfants(bloc, donnees))
+    else if (bloc.enfants?.length)
+        console.warn(`avec.js : le contenu d'un élément @external est ignoré (<${etiquette}>)`)
 
     queueMicrotask(() => {
         if (document.contains(noeud))
@@ -1668,8 +1678,9 @@ const monter_arbre = (noeud) =>
 {
     if (noeud.nodeType !== 1)
         return
-    for (const enfant of noeud.children)
-        monter_arbre(enfant)
+    if (!noeud._avec_externe)
+        for (const enfant of noeud.children)
+            monter_arbre(enfant)
     monter_noeud(noeud)
 }
 
@@ -2184,6 +2195,10 @@ const monter_noeud = (noeud) =>
 
         noeud._avec_monte = true
 
+        // Une bibliothèque externe ne fonctionne pas dans le DOM simulé du rendu côté serveur
+        if (noeud._avec_externe && globalThis.__avec_rendu_serveur)
+            return
+
         if (noeud._avec_actions?.mount)
         {
             executer_script(noeud._avec_actions.mount, null, noeud, noeud._avec_scope, noeud._avec_args)
@@ -2288,14 +2303,15 @@ const demonter_noeud = async (noeud) =>
 {
     if (noeud.nodeType === 1)
     {
-        if (noeud._avec_monte && noeud._avec_actions?.unmount)
+        if (noeud._avec_monte && noeud._avec_actions?.unmount && !(noeud._avec_externe && globalThis.__avec_rendu_serveur))
         {
             await executer_script_async(noeud._avec_actions.unmount, null, noeud, noeud._avec_scope, noeud._avec_args)
         }
 
         noeud._avec_monte = false
 
-        await Promise.all([...noeud.children].map(enfant => demonter_noeud(enfant)))
+        if (!noeud._avec_externe)
+            await Promise.all([...noeud.children].map(enfant => demonter_noeud(enfant)))
     }
 }
 
@@ -2314,7 +2330,7 @@ const nettoyer_noeud = (noeud) =>
     }
     noeud._avec_modeles = null
 
-    if (noeud.nodeType === 1)
+    if (noeud.nodeType === 1 && !noeud._avec_externe)
     {
         for (const enfant of noeud.childNodes)
         {

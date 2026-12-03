@@ -166,6 +166,9 @@ export const installer_environnement = (adresse, ip = null) =>
     definir_global(`scrollX`,          0)
     definir_global(`scrollY`,          0)
 
+    // Lu par le moteur : les zones @external n'y sont pas montées
+    definir_global(`__avec_rendu_serveur`, true)
+
     definir_global(`addEventListener`,    () => {})
     definir_global(`removeEventListener`, () => {})
     definir_global(`dispatchEvent`,       () => true)

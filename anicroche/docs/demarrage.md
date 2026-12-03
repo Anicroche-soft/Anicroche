@@ -137,7 +137,7 @@ Le serveur exécute le moteur du cadriciel dans un environnement de navigateur s
 - les modèles et `app.adn` sont lus directement sur le disque ;
 - les requêtes vers l'API sont réelles, faites sans session (visiteur non connecté) et abandonnées sans réponse au bout de 2,5 s. L'adresse IP du visiteur est transmise dans `X-Forwarded-For`, pour que l'API lui applique ses propres limites de requêtes ; elle n'en tient compte que si le serveur d'avec.js fait partie de ses mandataires de confiance (`trusted_proxies` de sans.js, qui accepte par défaut une connexion locale) ;
 - `localStorage` est vide, `matchMedia` ne correspond jamais à rien, la fenêtre mesure 390 × 844 (un téléphone tenu verticalement, comme pour l'indexation mobile des moteurs de recherche) et toutes les mesures des éléments (`clientWidth`, `getBoundingClientRect()`…) valent 0 ;
-- les événements ne sont jamais émis : seuls comptent les scripts des modèles et les actions `@mount` ;
+- les événements ne sont jamais émis : seuls comptent les scripts des modèles et les actions `@mount` (sauf celles des [zones externes](modeles.md#zones-externes--external), qui restent vides) ;
 - les WebSockets ne se connectent jamais : elles restent en cours de connexion (`readyState` à `0`), sans émettre d'événement ;
 - `requestAnimationFrame` et les minuteries de 1 s au plus sont exécutées et attendues ; les plus longues (horloges, comptes à rebours) ne le sont pas.
 

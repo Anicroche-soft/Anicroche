@@ -454,6 +454,21 @@ Dans le script du gestionnaire, les variables suivantes sont disponibles, et ell
 >
 ```
 
+### Zones externes — `@external`
+
+L'attribut `@external` confie le contenu d'un élément à une bibliothèque externe (un éditeur de texte, une carte, une scène 3D…), que le cadriciel laisse travailler seule :
+
+```
+<div .editeur @external @mount="$vars.vue = creer_editeur($node)" @unmount="$vars.vue.destroy()">
+```
+
+- le cadriciel construit l'élément (attributs, classes, événements) mais rien à l'intérieur : un contenu déclaré sous l'élément est ignoré, avec un avertissement dans la console ;
+- il ne parcourt jamais son contenu (montage, démontage, nettoyage) : la bibliothèque le crée dans `@mount` et le détruit dans `@unmount` ;
+- un clic sur un lien de la zone n'est pas une navigation du site ;
+- pendant le [rendu côté serveur](demarrage.md#rendu-côté-serveur), `@mount` et `@unmount` ne sont pas exécutés : la zone reste vide.
+
+L'élément reste celui du modèle : s'il est reconstruit (par une conditionnelle ou une boucle qui change), la bibliothèque repart d'une nouvelle zone. Pour la garder, la placer hors de ce qui change, ou dans un [`@static`](#static).
+
 ### Balises interdites
 
 Les balises suivantes sont gérées directement par le cadriciel et ne peuvent pas être utilisées dans les modèles :

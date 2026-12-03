@@ -152,7 +152,8 @@ export const initialiser_navigateur = () =>
         const cible = e.target
         const lien = cible.closest('a')
 
-        if (!lien)
+        // Les liens d une zone externe (un éditeur de texte…) appartiennent à sa bibliothèque
+        if (!lien || lien.closest('[data-avec-external]'))
             return
 
         e.target.blur()
