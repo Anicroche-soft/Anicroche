@@ -2,7 +2,6 @@ Tâches :
 - sources des anicroches en documents collaboratifs (Yjs), d'abord avec les seuls nœuds de texte :
     - anicroche : éditeur complet construit nœud après nœud (canevas, calques, sélection, propriétés) avec les prochains types de nœuds (le nœud de texte est en place : editeurs/, ProseMirror et y-prosemirror) ; ouverture refusée par l'API (403, 409 : page à recharger ou copie illisible) indiscernable d'une coupure pour le navigateur, qui affiche « Connexion… » sans fin : à signaler (par exemple, un message de refus envoyé par la WebSocket avant sa fermeture, ou un nombre d'échecs à l'ouverture)
     - anicroche, plus tard : ouvrir l'édition sans réseau (la copie locale des documents le permet, mais la page d'édition charge l'anicroche et son brouillon depuis l'API : les garder aussi sur l'appareil)
-    - déploiement : apicroche en une seule instance PM2 (documents tenus en mémoire), à inscrire dans ecosystem.config.cjs et CLAUDE.md
     - ensuite, nœud après nœud : mises en forme du texte, puis nœuds 2D (Groupe2D, Cadre, Forme, Image), références { doc?, id }, nœuds 3D et passerelles (unités à décider à ce moment-là), variantes traduites d'une version terminée
 - changer la puce "profil" du menu pour "compte" dans tous les cas
 - mettre en place un système de redirection à la connexion (si on est allé sur la page de connexion à partir d'une autre page du site)

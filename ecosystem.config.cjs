@@ -31,6 +31,10 @@ module.exports = {
             script       : "npm",
             args         : "start",
             env          : { PORT: 4005 },
+            // Une seule instance : les documents partagés, les connexions et les salons des
+            // WebSockets sont tenus en mémoire, et deux processus en tiendraient chacun une copie
+            instances    : 1,
+            exec_mode    : "fork",
             // À l'arrêt, l'API enregistre d'abord les documents partagés ouverts (1,6 s par défaut)
             kill_timeout : 10000
         }
