@@ -1,0 +1,110 @@
+@style [
+    .editeur-source {
+        --l-ecart: 0.5rem;
+    }
+
+    .editeur-source > .etat-editeur {
+        font-size: 0.875rem;
+        opacity: 0.75;
+    }
+]
+
+# Document partagé d une source du brouillon ($anicroche_gestion, voir page-gestion-anicroche),
+# modifié en direct et enregistré par l API : un éditeur par nœud de sa racine. Une source
+# héritée d une version précédente est d abord créée dans le brouillon, depuis sa copie
+@args [$source]
+
+@script [
+    $document_editeur = null
+    $noeuds_editeur   = []
+    $etat_editeur     = "Connexion…"
+
+    const ETATS = {
+        connecting   : "Connexion…",
+        disconnected : "Hors connexion : les modifications seront envoyées au retour de la connexion",
+        closed       : "Document fermé : rechargez la page pour le rouvrir",
+        too_large    : "Document trop volumineux : la dernière modification n'a pas été enregistrée"
+    }
+
+    // Une valeur vide s écrit - dans une adresse de l API
+    const segment = (valeur) => valeur === '' ? '-' : encodeURIComponent(valeur)
+
+    // Couleur de la teinte du profil, au format des curseurs de y-prosemirror (#rrggbb)
+    const couleur_teinte = (teinte) =>
+    {
+        const h = ((Number(teinte) || 0) % 360 + 360) % 360
+        const s = 0.65
+        const l = 0.45
+        const canal = (n) =>
+        {
+            const k = (n + h / 30) % 12
+            const valeur = l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1))
+            return Math.round(valeur * 255).toString(16).padStart(2, '0')
+        }
+        return `#${canal(0)}${canal(8)}${canal(4)}`
+    }
+
+    const source    = $source
+    const anicroche = $anicroche_gestion
+    const numero    = anicroche.brouillon.numero
+    const schema    = $types_formats[source.format]?.schema
+
+    // Propriété de texte riche de chaque type de nœud (le nœud de texte, pour l instant)
+    const proprietes = Object.fromEntries(Object.entries(schema?.nodes ?? {}).map(([ type, description ]) =>
+        [ type, Object.entries(description.properties ?? {}).find(([ , propriete ]) => propriete.type === 'rich_text') ]))
+
+    let identifiants = ''
+
+    if (schema)
+        $open_shared(`source/${encodeURIComponent(anicroche.id)}/${encodeURIComponent(source.role)}/${source.position}/${numero}/${segment(source.langue)}/${segment(source.region)}/etat`, {
+            schema,
+            params   : { profil: $profil?.id },
+            presence : { user: { name: $profil?.pseudonyme ?? $profil?.identifiant ?? '', color: couleur_teinte($teinte_site()) } },
+
+            // Source héritée : la créer dans le brouillon (l API y copie la précédente)
+            prepare  : async () =>
+            {
+                if (source.version === numero)
+                    return true
+                const reponse = await $create('source', {
+                    id_anicroche : anicroche.id,
+                    role         : source.role,
+                    position     : source.position,
+                    version      : numero,
+                    langue       : source.langue,
+                    region       : source.region
+                })
+                return !reponse.error || reponse.code === 409
+            },
+
+            // La liste des éditeurs ne change qu avec les nœuds, pas à chaque modification
+            on_change : (document) =>
+            {
+                $document_editeur ??= document
+                $etat_editeur = document.synced && document.status === 'connected' && !document.closed
+                    ? null
+                    : ETATS[document.closed ?? document.status] ?? null
+
+                if (!document.synced)
+                    return
+                const noeuds = document.resolve().root.children
+                    .filter(noeud => proprietes[noeud.type])
+                    .map(noeud => ({ id: noeud.id, nom: proprietes[noeud.type][0], propriete: proprietes[noeud.type][1] }))
+                const suivants = noeuds.map(noeud => noeud.id).join(',')
+                if (suivants !== identifiants)
+                {
+                    identifiants     = suivants
+                    $noeuds_editeur  = noeuds
+                }
+            }
+        })
+]
+
+<div .editeur-source .champ>
+    <span .etiquette>
+        "$source.etiquette"
+    @for-each [$noeud] of [$noeuds_editeur]
+        editeur-texte [$document_editeur, $noeud.id, $noeud.nom, $noeud.propriete]
+    @if [$etat_editeur]
+        <span .etat-editeur>
+            "$etat_editeur"

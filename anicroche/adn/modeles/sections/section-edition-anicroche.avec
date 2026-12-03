@@ -1,101 +1,11 @@
 @script [
     $erreur_edition = false
 
-    // Une valeur vide s écrit - dans une adresse de l API
-    const segment = (valeur) => valeur === '' ? '-' : encodeURIComponent(valeur)
-
-    const afficher_erreur = (reponse) =>
-    {
-        $erreur_edition = reponse.error ?? "Erreur serveur"
-    }
-
-    const afficher_succes = (message) =>
-    {
-        $erreur_edition = false
-        $notifier(message)
-    }
-
-    // Enregistre une source modifiée dans le brouillon : elle est corrigée si le brouillon a
-    // déjà la sienne, sinon elle est créée à la même position et dans la même langue que la
-    // source héritée. Une source inchangée reste héritée
-    const enregistrer_source = async (source, contenu) =>
-    {
-        const id     = $anicroche_gestion.id
-        const numero = $anicroche_gestion.brouillon.numero
-
-        if (contenu === (source.contenu ?? ''))
-            return {}
-
-        if (source.version === numero)
-            return await $update(
-                `source/${encodeURIComponent(id)}/${encodeURIComponent(source.role)}/${source.position}/${numero}/${segment(source.langue)}/${segment(source.region)}`,
-                { contenu }
-            )
-
-        return await $create('source', {
-            id_anicroche : id,
-            role         : source.role,
-            position     : source.position,
-            version      : numero,
-            langue       : source.langue,
-            region       : source.region,
-            contenu
-        })
-    }
-
-    // Enregistre toutes les sources affichées, et s arrête à la première erreur
-    const enregistrer = async (contenus) =>
-    {
-        for (const source of $sources_brouillon)
-        {
-            if (!(source.nom in contenus))
-                continue
-
-            const reponse = await enregistrer_source(source, contenus[source.nom])
-            if (reponse.error)
-                return reponse
-        }
-        return {}
-    }
-
-    // $node ne désigne l élément de l action que jusqu au premier await : les champs sont donc
-    // tous lus au début de l action
-    const lire_champs = () =>
-    {
-        const carte = $node.closest('.carte')
-
-        const contenus = {}
-        for (const source of $sources_brouillon)
-        {
-            const champ = carte?.querySelector(`[name="${source.nom}"]`)
-            if (champ)
-                contenus[source.nom] = champ.value
-        }
-
-        return { contenus }
-    }
-
-    $enregistrer_brouillon = async () =>
-    {
-        const reponse = await enregistrer(lire_champs().contenus)
-        if (reponse.error)
-            return afficher_erreur(reponse)
-
-        await $charger_gestion()
-        afficher_succes("Brouillon enregistré")
-    }
-
-    // Les sources affichées sont enregistrées, puis une source vide est ajoutée à la suite de
-    // son rôle, dans la langue d origine de l anicroche
+    // Une source vide est ajoutée à la suite de son rôle, dans la langue d origine de
+    // l anicroche ; les sources affichées s enregistrent d elles-mêmes (voir editeur-source)
     $ajouter_source = async (role) =>
     {
-        const champs = lire_champs()
-
-        let reponse = await enregistrer(champs.contenus)
-        if (reponse.error)
-            return afficher_erreur(reponse)
-
-        reponse = await $create('source', {
+        const reponse = await $create('source', {
             id_anicroche : $anicroche_gestion.id,
             role,
             version      : $anicroche_gestion.brouillon.numero,
@@ -105,9 +15,13 @@
         })
         await $charger_gestion()
         if (reponse.error)
-            return afficher_erreur(reponse)
+        {
+            $erreur_edition = reponse.error ?? "Erreur serveur"
+            return
+        }
 
-        afficher_succes("Source ajoutée")
+        $erreur_edition = false
+        $notifier("Source ajoutée")
     }
 ]
 
@@ -133,27 +47,21 @@
         titre
             "Brouillon"
         carte
-            formulaire [$enregistrer_brouillon]
-                @if [$erreur_edition]
-                    erreur-formulaire
-                        "$erreur_edition"
-                @for-each [$source] of [$sources_brouillon]
-                    @if [$source.format = 'titre']
-                        champ-texte [$source.etiquette, $source.nom, $valeur : $source.contenu, $requis : :(]
-                    @else
-                        champ-texte-long [$source.etiquette, $source.nom, $valeur : $source.contenu]
-                @if [_ $ajouts_edition > 0]
-                    ligne
-                        @for-each [$ajout] of [$ajouts_edition]
-                            bouton-action [$ajouter_source($ajout.role)]
-                                "$ajout.etiquette"
+            @if [$erreur_edition]
+                erreur-formulaire
+                    "$erreur_edition"
+            @for-each [$source] of [$sources_brouillon]
+                editeur-source [$source]
+            @if [_ $ajouts_edition > 0]
                 ligne
-                    bouton-ancre [$adresse_brouillon_anicroche]
-                        "Visualiser"
-                    bouton-ancre [$adresse_gestion_anicroche]
-                        "Gérer"
-                    bouton-soumission
-                        "Enregistrer"
+                    @for-each [$ajout] of [$ajouts_edition]
+                        bouton-action [$ajouter_source($ajout.role)]
+                            "$ajout.etiquette"
+            ligne
+                bouton-ancre [$adresse_brouillon_anicroche]
+                    "Visualiser"
+                bouton-ancre [$adresse_gestion_anicroche]
+                    "Gérer"
 
 @else
     section [edition, centree]

@@ -78,6 +78,7 @@ La fonction peut modifier l'objet reçu, ou renvoyer un objet dont les propriét
 | `schema` | Schéma de trame du document. **Obligatoire** ; sa version est envoyée à l'API, qui refuse un document d'une autre version |
 | `params` | Paramètres ajoutés à l'adresse (`{ profil: $profil.id }` : le navigateur ne peut pas poser d'en-tête sur une WebSocket) |
 | `presence` | Champs de présence de cet utilisateur, vus des autres (`{ nom, teinte }`) |
+| `prepare` | Fonction (asynchrone) attendue avant la connexion, par exemple pour créer la ligne du document ; si elle renvoie `false`, le document n'est pas ouvert (la promesse donne `null`) |
 | `on_change` | Fonction appelée avec le document après une modification (locale ou non), un changement de présence, de connexion ou d'annulation, au plus une fois par image : elle met à jour les variables du modèle |
 
 La fonction renvoie une promesse du document (Yjs est chargé à la première ouverture) :
@@ -110,5 +111,5 @@ La fonction renvoie une promesse du document (Yjs est chargé à la première ou
 ]
 ```
 
-Un document ouvert dans un `@script` est fermé automatiquement quand l'instance du modèle est démontée. Pendant le [rendu côté serveur](demarrage.md#rendu-côté-serveur), il ne se connecte jamais.
+Un document ouvert dans un `@script` est fermé automatiquement quand l'instance du modèle est démontée, à condition que `$open_shared` y soit appelée avant toute attente (`await`) : une préparation asynchrone passe donc par l'option `prepare`. Ouvert plus tard, le document se ferme par `close()`, dans un `@unmount`. Pendant le [rendu côté serveur](demarrage.md#rendu-côté-serveur), il ne se connecte jamais.
 

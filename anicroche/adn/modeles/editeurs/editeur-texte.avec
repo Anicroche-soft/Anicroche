@@ -1,0 +1,141 @@
+@style [
+    .editeur-texte {
+        border: 0.125rem solid var(--c-vif);
+        border-radius: 0.5rem;
+        padding: 0.375rem;
+
+        line-height: 1.5;
+
+        --p-fonte: var(--p-champ);
+    }
+
+    .editeur-texte.multiligne {
+        min-height: 16rem;
+    }
+
+    .editeur-texte:focus-within {
+        outline: 0.125rem solid var(--c-vif);
+        outline-offset: 0.125rem;
+    }
+
+    /* ProseMirror demande que les espaces et retours à la ligne soient gardés */
+    .editeur-texte .ProseMirror {
+        min-height: 100%;
+        outline: none;
+        white-space: pre-wrap;
+        word-wrap: break-word;
+    }
+
+    .editeur-texte .ProseMirror p + p {
+        margin-top: 0.75em;
+    }
+
+    /* Curseurs et sélections des autres (y-prosemirror) */
+    .editeur-texte .ProseMirror-yjs-cursor {
+        position: relative;
+        margin-left: -0.0625rem;
+        margin-right: -0.0625rem;
+        border-left: 0.0625rem solid;
+        border-right: 0.0625rem solid;
+        word-break: normal;
+        pointer-events: none;
+    }
+
+    .editeur-texte .ProseMirror-yjs-cursor > div {
+        position: absolute;
+        top: -1.25em;
+        left: -0.0625rem;
+        padding: 0 0.25rem;
+        border-radius: 0.25rem 0.25rem 0.25rem 0;
+
+        color: white;
+        font-size: 0.75rem;
+        line-height: 1.25em;
+        white-space: nowrap;
+        user-select: none;
+    }
+]
+
+# Texte riche d un nœud, édité par ProseMirror et lié au Y.XmlFragment de sa propriété par
+# y-prosemirror : $document vient de $open_shared, $propriete est celle du schéma de trame
+@args [$document, $id_noeud, $nom_propriete, $propriete]
+
+@script [
+    // Balise HTML de chaque type de bloc (une div pour un type sans balise connue)
+    const BALISES = { paragraphe: 'p' }
+
+    const charger = () => Promise.all([
+        import('prosemirror-model'),
+        import('prosemirror-state'),
+        import('prosemirror-view'),
+        import('prosemirror-keymap'),
+        import('prosemirror-commands'),
+        import('y-prosemirror')
+    ])
+
+    // Schéma ProseMirror tiré de la propriété : ses blocs, leur nombre (un titre n en a qu un)
+    const creer_schema = (Schema, propriete) =>
+    {
+        const nodes = {
+            doc  : { content: `(${propriete.blocks.join(' | ')})${propriete.max_blocks ? `{1,${propriete.max_blocks}}` : '+'}` },
+            text : { group: 'inline' }
+        }
+        for (const bloc of propriete.blocks)
+        {
+            const balise = BALISES[bloc] ?? 'div'
+            nodes[bloc] = { content: 'inline*', parseDOM: [ { tag: balise } ], toDOM: () => [ balise, 0 ] }
+        }
+        return new Schema({ nodes, marks: {} })
+    }
+
+    $multiligne_editeur = $propriete.max_blocks !== 1
+
+    $monter_editeur_texte = async () =>
+    {
+        // $node ne désigne l élément que jusqu au premier await
+        const zone      = $node
+        const vars      = $vars
+        const document  = $document
+        const propriete = $propriete
+        const fragment  = document.doc.getMap('nodes').get($id_noeud)?.get($nom_propriete)
+        if (!fragment)
+            return
+
+        const [ { Schema }, { EditorState }, { EditorView }, { keymap }, { baseKeymap }, yp ] = await charger()
+
+        // Les modifications de l éditeur s annulent avec celles du document
+        document.track_origin(yp.ySyncPluginKey)
+
+        const raccourcis = { 'Mod-z': yp.undo, 'Mod-y': yp.redo, 'Mod-Shift-z': yp.redo }
+        if (propriete.max_blocks === 1)
+            raccourcis.Enter = () => true
+
+        const etat = EditorState.create({
+            schema  : creer_schema(Schema, propriete),
+            plugins : [
+                yp.ySyncPlugin(fragment),
+                yp.yCursorPlugin(document.awareness),
+                yp.yUndoPlugin({ undoManager: document.undo_manager }),
+                keymap(raccourcis),
+                keymap(baseKeymap)
+            ]
+        })
+        if (!zone.isConnected)
+            return
+        vars.vue = new EditorView(zone, { state: etat })
+    }
+
+    $demonter_editeur_texte = () =>
+    {
+        $vars.vue?.destroy()
+        $vars.vue = null
+    }
+]
+
+<div
+    .editeur-texte
+    [$multiligne_editeur] ? .multiligne
+    @external
+    @mount="$monter_editeur_texte()"
+    @unmount="$demonter_editeur_texte()"
+>

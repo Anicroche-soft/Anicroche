@@ -37,6 +37,13 @@ export const creer_open_shared = (construire_url) => (ressource, options = {}) =
 
 const ouvrir = async (construire_url, ressource, options, ouverture) =>
 {
+    // Une préparation (créer la ligne du document…) passe avant la connexion ; l appel à
+    // $open_shared reste synchrone, ce qui rattache sa fermeture au bon modèle
+    if (options.prepare && await options.prepare() === false)
+        return null
+    if (ouverture.abandonne)
+        return null
+
     const { Y, WebsocketProvider, create_trame } = await charger_dependances()
 
     // y-websocket ajoute le nom de la « salle » à l'adresse : c'est le dernier segment
