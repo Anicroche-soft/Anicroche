@@ -7,6 +7,9 @@
         const noeud = $node
         const vars  = $vars
 
+        if (!$pages_parcours.includes($route?.name))
+            $oublier_retour()
+
         noeud.classList.add('entree')
         void noeud.offsetWidth
         requestAnimationFrame(() =>

@@ -4,7 +4,7 @@
     $selectionner_profil_puis_rediriger = (id) =>
     {
         $selectionner_profil(id)
-        $navigate_to('/profil')
+        $suivre_retour('/')
     }
 ]
 

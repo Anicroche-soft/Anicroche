@@ -63,9 +63,10 @@
 # $adresse : une adresse (/compte, https://…), lien précis, ou le nom d'une route à adresse fixe
 # ($routes, dans app.adn) : le lien mène alors à son adresse actuelle, celle de son dernier onglet
 # affiché pour une page dont les onglets ont chacun leur adresse (profil : /profil ou /compte)
-@args [$adresse, $alt : '']
+# $au_clic : fonction appelée au clic, avant la navigation (retenir l adresse quittée…)
+@args [$adresse, $alt : '', $au_clic : :o]
 
-<a .bouton .bouton-ancre [$adresses_pages }- $adresse] ? href="$adresses_pages[$adresse]" : href="$adresse">
+<a .bouton .bouton-ancre [$adresses_pages }- $adresse] ? href="$adresses_pages[$adresse]" : href="$adresse" @click="$au_clic?.()">
     @if [$alt != '']
         alt
             "$alt"

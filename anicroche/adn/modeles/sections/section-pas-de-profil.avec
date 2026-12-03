@@ -6,8 +6,8 @@ section [pas-de-profil, centree]
             "Vous n'avez pas sélectionné de profil"
     carte
         ligne
-            bouton-ancre [/profil/creation]
+            bouton-ancre [/profil/creation, $au_clic : $retenir_retour]
                 "Créer un profil"
             @if [_ $compte.is_gerant_of_profils > 0]
-                bouton-ancre [/profil/selection]
+                bouton-ancre [/profil/selection, $au_clic : $retenir_retour]
                     "Choisir un profil"

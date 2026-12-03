@@ -287,9 +287,17 @@
 
         if (options?.url?.pathname === '/connexion' && data?.code === 200)
         {
+            // Avec un profil déjà choisi, retour à la page quittée ; sinon, le choix ou la création
+            // du profil y ramènera (un compte dont l effacement est demandé va à son compte)
             if (await $obtenir_compte())
             {
-                $navigate_to($compte_actif ? '/' : '/compte')
+                if ($compte_actif)
+                    $suivre_retour('/')
+                else
+                {
+                    $oublier_retour()
+                    $navigate_to('/compte')
+                }
             }
             else
             {
@@ -327,6 +335,25 @@
                 $clear_shared()
         }
     })
+
+    // Adresse d où l on part vers la connexion ou le choix d un profil (boutons des pages, pas
+    // le menu), retrouvée à la fin du parcours. Gardée dans le sessionStorage : ni dans
+    // l adresse, ni sur la page, propre à l onglet ; oubliée dès qu une page hors du parcours
+    // s affiche (voir page.avec)
+    const CLEF_RETOUR = 'adresse_retour'
+
+    $pages_parcours = [ 'connexion', 'creation_profil', 'selection_profil' ]
+
+    $retenir_retour = () => sessionStorage.setItem(CLEF_RETOUR, location.pathname + location.search + location.hash)
+
+    $oublier_retour = () => sessionStorage.removeItem(CLEF_RETOUR)
+
+    $suivre_retour = (defaut) =>
+    {
+        const adresse = sessionStorage.getItem(CLEF_RETOUR)
+        $oublier_retour()
+        $navigate_to(adresse ?? defaut)
+    }
 
     $obtenir_compte = async () =>
     {

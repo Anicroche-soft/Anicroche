@@ -5,5 +5,5 @@ section [pas-encore-connecte, centree]
         ligne
             bouton-ancre [/]
                 "Accueil"
-            bouton-ancre [/connexion]
+            bouton-ancre [/connexion, $au_clic : $retenir_retour]
                 "Connexion"

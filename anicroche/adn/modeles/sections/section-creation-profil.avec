@@ -44,7 +44,7 @@
                 $compte = reponse_compte.data
                 $selectionner_profil($compte.is_gerant_of_profils.find(profil => profil.identifiant == identifiant).id)
             }
-            $navigate_to('/profil')
+            $suivre_retour('/profil')
         }
         else
         {
