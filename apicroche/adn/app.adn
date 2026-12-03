@@ -46,7 +46,7 @@ types_anicroches : {
     }
 }
 
-documents : {
+sources : {
     version : 1
     noeuds  : {
         texte : {

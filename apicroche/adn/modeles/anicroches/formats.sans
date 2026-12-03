@@ -1,4 +1,4 @@
-# Formats des sources, décrits dans la clef documents d app.adn. Chaque source est un document
+# Formats des sources, décrits dans la clef sources d app.adn. Chaque source est un document
 # à nœuds (voir trame/README.md), dont le format fixe le schéma :
 # - version : version du schéma des documents (1 par défaut), à augmenter avec une migration
 #             quand un changement rend les documents existants incompatibles ;
@@ -30,10 +30,10 @@
     const dictionnaire     = (valeur) => est_dictionnaire(valeur) ? valeur : {}
     const liste            = (valeur) => Array.isArray(valeur) ? valeur.map(String) : []
 
-    const documents = dictionnaire($app.documents)
-    const version   = Number.isInteger(documents.version) && documents.version > 0 ? documents.version : 1
-    const noeuds    = dictionnaire(documents.noeuds)
-    const formats   = dictionnaire(documents.formats)
+    const sources = dictionnaire($app.sources)
+    const version = Number.isInteger(sources.version) && sources.version > 0 ? sources.version : 1
+    const noeuds  = dictionnaire(sources.noeuds)
+    const formats = dictionnaire(sources.formats)
 
     // « 1-N » donne { min: 1, max: Infinity }, et null pour une valeur invalide (types.sans, qui a
     // la même fonction, est évalué après ce fichier)
@@ -102,7 +102,7 @@
 
     // Description donnée au site par GET /types : schéma de trame de chaque format, nombre de
     // nœuds à sa racine (min : nœuds créés avec un document neuf) et libellé de chaque nœud
-    $decrire_documents = () => ({
+    $decrire_sources = () => ({
         version,
         noeuds  : Object.fromEntries(Object.entries(noeuds)
             .map(([type, noeud]) => [ type, { libelle: typeof noeud?.libelle === 'string' ? noeud.libelle : type } ])),
@@ -131,11 +131,11 @@
     // Signale les valeurs invalides, ignorées ou remplacées par leur valeur par défaut
     $verifier_formats_sources = () =>
     {
-        const avertir = (message) => console.log(`/!\\ app.adn : documents : ${message}`)
+        const avertir = (message) => console.log(`/!\\ app.adn : sources : ${message}`)
 
-        if (!est_dictionnaire($app.documents))
-            return avertir(`la clef documents doit décrire les nœuds et les formats des sources`)
-        if (documents.version !== undefined && version !== documents.version)
+        if (!est_dictionnaire($app.sources))
+            return avertir(`la clef sources doit décrire les nœuds et les formats des sources`)
+        if (sources.version !== undefined && version !== sources.version)
             avertir(`version doit être un nombre entier positif`)
 
         for (const [type, noeud] of Object.entries(noeuds))

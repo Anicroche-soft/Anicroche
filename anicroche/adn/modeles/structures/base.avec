@@ -16,7 +16,7 @@
     // formats: { <format> : { min, max, schema } } } (schema : celui de trame)
     $types_anicroches = {}
     $types_parametres = {}
-    $documents_sources = null
+    $types_sources    = null
 
     // Pages qui ont la spécificité legalite, tous types confondus, pour le pied de page :
     // [{ identifiant, specificites, titre }]
@@ -38,7 +38,7 @@
             {
                 $types_anicroches = reponse.data.anicroches ?? {}
                 $types_parametres = reponse.data.parametres ?? {}
-                $documents_sources = reponse.data.documents ?? null
+                $types_sources    = reponse.data.sources ?? null
                 $pages_legales    = Object.values($types_anicroches).flatMap(type =>
                     (type.exceptions ?? []).filter(exception => exception.specificites.includes('legalite')))
             }
