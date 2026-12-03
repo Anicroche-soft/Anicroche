@@ -131,8 +131,8 @@
 
         // Une version parue avant la source de titre de son type prend le titre de son exception
         // (voir $titre_anicroche) ; l aperçu prend celui de son brouillon
-        $titre_page_anicroche  = listees.find(source => source.format === 'titre')?.contenu
-            ?? (apercu ? $titre_anicroche(reponse.data, apercu.sources) : reponse.data.titre)
+        $titre_page_anicroche  = $texte_copie(listees.find(source => source.format === 'titre')?.contenu).trim()
+            || (apercu ? $titre_anicroche(reponse.data, apercu.sources) : reponse.data.titre)
         $texte_anicroche       = listees.filter(source => source.format !== 'titre')
         $description_anicroche = resumer(listees)
         preparer_lien_version(reponse.data, apercu ? apercu.numero : reponse.data.version, chemin)
