@@ -10,8 +10,7 @@
             role,
             version      : $anicroche_gestion.brouillon.numero,
             langue       : $anicroche_gestion.langue,
-            region       : $anicroche_gestion.region,
-            contenu      : ''
+            region       : $anicroche_gestion.region
         })
         await $charger_gestion()
         if (reponse.error)
