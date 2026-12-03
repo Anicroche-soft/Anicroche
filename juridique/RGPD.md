@@ -106,6 +106,7 @@ L'inscription est donc refusée en dessous de 15 ans, en attendant les comptes s
 | `localStorage` `id_profil` | Profil sélectionné | Mémoriser le profil actif | Non requis (strictement nécessaire) |
 | `localStorage` `parametres` | Paramètres choisis sans connexion sur la page `/parametres` (thème, fuseau, langues et régions de lecture, choix des fonctionnalités liées à l'âge, teinte), tant que le compte ou un profil ne les porte pas (§ 2.7) | Appliquer les préférences du visiteur | Non requis (réglage demandé par l'utilisateur) |
 | Cache du service worker | Fichiers du site uniquement (aucune réponse de l'API) | Chargement rapide, mode hors ligne | Non requis |
+| IndexedDB `avec-shared:<adresse du document>` | Copie locale de chaque document ouvert dans l'éditeur (une source d'un brouillon, § 2.8), avec les modifications pas encore envoyées ; noms des bases dans le `localStorage` `avec-shared` | Ne pas perdre le travail fait pendant une coupure de réseau, même si la page est fermée | Non requis (strictement nécessaire à la fonction demandée). Effacée à la déconnexion et quand la session est perdue (expirée ou fermée depuis un autre appareil) : `$clear_shared` |
 
 Il n'y a ni outil de mesure d'audience, ni publicité, ni ressource tierce en production. Toute ressource externe (police, image, script) ajoutée plus tard doit être inscrite ici et évaluée.
 
@@ -131,6 +132,18 @@ Les paramètres marqués `hors_connexion` (thème, fuseau, fonctionnalités lié
 Certains paramètres sont obligatoires (`nombre : 1-…` dans `types_parametres`) : le fuseau horaire et au moins une langue de lecture pour un compte, la langue d'écriture et, si elle en a, sa région pour un profil. À l'inscription et à la création d'un profil, le site les propose d'après le navigateur (fuseau de l'appareil, langue et région du navigateur, `navigator.language`), sans autre donnée ; à défaut, l'API prend la valeur par défaut (UTC, anglais, États-Unis). Ils peuvent ensuite être changés, mais pas retirés.
 
 Les langues et régions de lecture (celles du compte, sinon du `localStorage`, sinon les langues du navigateur, `navigator.languages`) accompagnent chaque demande de sources d'anicroche à l'API (paramètres d'URL `langue` et `region`), pour choisir la version de chaque texte : elles ne sont pas enregistrées par ces demandes.
+
+### 2.8. Édition collaborative des contenus
+
+| | |
+|---|---|
+| Finalité | Permettre aux gérants d'une anicroche de modifier ensemble, en direct, les sources de son brouillon (éditeur de la page d'édition) |
+| Base légale | Exécution du contrat — art. 6.1.b |
+| Données | Contenu des sources du brouillon : état du document (champ `etat` des sources, format Yjs) et sa copie JSON (`contenu`). L'état ne note pas qui a écrit quoi : chaque ouverture du document y tire un numéro de client au hasard, sans lien avec le compte ni le profil. Le texte supprimé n'y est pas gardé (ramasse-miettes de Yjs). Présence des éditeurs (*awareness*) : pseudonyme et teinte du profil sélectionné, position du curseur et de la sélection. L'identifiant du profil sélectionné accompagne l'ouverture de la connexion (paramètre d'adresse `profil`), pour vérifier les droits, sans être enregistré |
+| Visibilité | Le contenu du brouillon : ses gérants, et les personnes qui voient le brouillon (version publique à l'essai, ou partagée), qui peuvent le suivre en direct sans le modifier. La présence : les autres personnes qui ont ouvert le même document au même moment, en écriture ou en lecture seule. Le compte n'est jamais montré |
+| Durée de conservation | Présence : le temps de la connexion, en mémoire seulement (jamais enregistrée). État : jusqu'à la parution ou la programmation de la version, où il est vidé (seule la copie JSON reste, comme contenu publié), puis avec l'anicroche. Copie locale sur l'appareil (§ 2.5) : jusqu'à la déconnexion ou la perte de la session ; elle peut garder un temps du texte supprimé, jusqu'à la fusion de ses modifications (au-delà de 500) ou son effacement |
+
+Les documents ouverts sont tenus en mémoire par l'API pendant l'édition, et enregistrés en base quelques secondes après chaque modification ; une connexion en lecture seule ne fait jamais rien enregistrer.
 
 ---
 
@@ -160,6 +173,9 @@ Avant d'ajouter un nouveau prestataire qui reçoit des données personnelles : v
 | Compte dont l'effacement est demandé | Suspendu dès la demande, effacé 30 jours après (rappels 14, 7, 3 et 1 jours avant) ; disparition des sauvegardes 7 jours plus tard au plus | `$traiter_fins_de_comptes` (`effacement.sans`), voir § 4.1 |
 | Versions publiées des pages légales | Sans limite : elles prouvent ce que chaque utilisateur a accepté | Voir § 11 |
 | Paramètres | Jusqu'à leur retrait, l'effacement du compte ou la fermeture du profil (anonymisation comprise) | `$supprimer_parametres` (`parametres/types_parametres.sans`), voir § 2.7 |
+| Présence pendant l'édition | Le temps de la connexion, jamais enregistrée | Mémoire de l'API (`sans.js/scripts/tisserand.js`), voir § 2.8 |
+| État des documents des sources | Jusqu'à la parution ou la programmation de leur version, où il est vidé (la copie JSON reste) | `$figer_sources` (`anicroches/versions.sans`), voir § 2.8 |
+| Copie locale des documents sur l'appareil | Jusqu'à la déconnexion ou la perte de la session | `$clear_shared` (`base.avec`), voir § 2.5 |
 | Annonces des nouvelles versions | Jusqu'à l'effacement du compte | Table `annonces`, effacée avec le compte (`effacement.sans`), voir § 11 |
 | Profil dont la fermeture est demandée | Anonymisé ou supprimé 30 jours après la demande (rappels 14, 7, 3 et 1 jours avant), restaurable d'ici là ; disparition des sauvegardes 7 jours plus tard au plus | `$traiter_fermetures_profils` (`profils/fermetures_profils.sans`), voir § 4.2 |
 | Identifiant réservé (ancien identifiant d'un profil renommé, ou d'un profil anonymisé ou supprimé) | 30 jours, suppression quotidienne après expiration | `$nettoyer_identifiants_reserves` (`profils/reservations.sans`), voir § 2.3 et § 4.1 |

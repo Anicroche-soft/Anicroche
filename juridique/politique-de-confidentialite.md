@@ -18,6 +18,7 @@ Pour toute question ou demande sur vos données : royaume@anicroche.com. Les cou
 | Faire vivre vos profils | Identifiant, pseudonyme, date de création, contenus publiés, désactivation | Exécution du contrat |
 | Adapter le site à vos préférences (page « Paramètres ») | Thème, fuseau horaire (pour l'heure des dates affichées et de nos courriels), langues et régions de lecture (pour vous montrer les contenus dans la langue que vous préférez), teinte, langue et région d'écriture de vos profils, et la date de chaque choix. À l'inscription et à la création d'un profil, le fuseau, la langue et la région sont proposés d'après votre navigateur | Exécution du contrat |
 | Fonctionnalités liées à l'âge (attentions le jour de votre anniversaire…), seulement si vous les acceptez | Date de naissance, et votre choix (case cochée ou non, avec sa date) | Consentement, que vous pouvez retirer à tout moment en décochant la case de la page « Paramètres » |
+| Modifier vos contenus à plusieurs, en direct | Contenu de vos brouillons ; pendant l'édition, le pseudonyme et la teinte du profil que vous utilisez, et la position de votre curseur, montrés aux autres personnes qui ont ouvert le même brouillon au même moment. Le nom de qui a écrit quoi n'est pas gardé, ni le texte que vous supprimez | Exécution du contrat |
 | Empêcher qu'on se fasse passer pour vos profils | Anciens identifiants de vos profils, réservés après un changement ou une suppression | Intérêt légitime : la protection de votre identité sur le service |
 | Gérer la fin de votre compte et de vos profils | Date de dernière activité, avertissements et rappels envoyés, date de la demande de suppression du compte, choix fait pour vos profils et date de leur fermeture | Exécution du contrat, et limitation de la durée de conservation |
 
@@ -42,6 +43,8 @@ Les courriels que vous écrivez à royaume@anicroche.com, y compris vos réponse
 | Codes de connexion et de confirmation | Valables 15 minutes, supprimés le lendemain au plus tard |
 | Profil dont vous demandez la fermeture | Anonymisé ou supprimé, selon votre choix, 30 jours après votre demande, avec des rappels par courriel ; vous pouvez le restaurer d'ici là |
 | Paramètres | Jusqu'à leur changement, la suppression du compte (paramètres du compte) ou la fermeture du profil (paramètres du profil) |
+| Votre présence pendant l'édition (profil, curseur) | Le temps de l'édition : elle n'est jamais enregistrée |
+| Copie de vos brouillons sur votre appareil | Jusqu'à votre déconnexion, ou la fin de votre session |
 | Ancien identifiant d'un profil | Réservé 30 jours après un changement d'identifiant ou la disparition du profil : seul ce profil peut le reprendre pendant ce temps (personne, s'il a disparu) |
 | Sauvegardes | Une sauvegarde est faite chaque jour et gardée 7 jours : une donnée supprimée peut y subsister 7 jours au plus |
 
@@ -56,6 +59,7 @@ Les courriels que vous écrivez à royaume@anicroche.com, y compris vos réponse
 | Stockage local `id_profil` | Retenir le profil que vous avez choisi |
 | Stockage local `parametres` | Garder les paramètres choisis sans être connecté (thème, fuseau horaire, langues de lecture, teinte…), jusqu'à leur reprise par votre compte à l'inscription ou par votre premier profil |
 | Cache de l'application | Conserver les fichiers du site, pour un chargement rapide et un fonctionnement hors ligne ; aucune donnée de votre compte n'y est gardée |
+| Base locale (IndexedDB) `avec-shared:…` | Garder une copie des brouillons que vous modifiez, pour ne pas perdre ce que vous écrivez pendant une coupure de réseau, même si vous fermez la page ; effacée à votre déconnexion ou à la fin de votre session |
 
 Ces éléments sont strictement nécessaires au fonctionnement du service : ils ne demandent pas votre consentement. Aucun cookie publicitaire ou de mesure d'audience n'est utilisé.
 
