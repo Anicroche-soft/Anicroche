@@ -369,6 +369,8 @@ L'ouverture suit le chemin des autres WebSockets (origine, `prior_respond`), pui
 2. sinon, **lecture seule** si la ligne est visible : `can_search` et `restrict_search` de `@rules` et du champ (ou, s'il n'en a pas, de sa copie). La connexion suit alors les modifications en direct, et celles qu'elle envoie sont ignorées ;
 3. sinon, refus (`403`).
 
+Un document qui ne peut pas s'ouvrir tel qu'il est enregistré (copie qui n'est pas du JSON, document plus récent que son schéma) est refusé (`409`).
+
 Le paramètre `?version=` de l'adresse, s'il est donné, doit être la version du schéma (sinon `409` : la page, ouverte avant une mise à jour, est à recharger).
 
 Chaque document ouvert est tenu en mémoire. Il est enregistré (état, et copie JSON avec `copy`) 2 s après une modification, au plus 10 s après la première d'une série, à la fermeture de sa dernière connexion, et à l'arrêt du serveur (`SIGINT`, `SIGTERM`), après les corrections de l'arbre (`repair` de trame). Une modification qui ferait dépasser la taille maximale du champ ferme la connexion (code `4413`).

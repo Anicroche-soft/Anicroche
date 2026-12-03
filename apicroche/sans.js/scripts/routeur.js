@@ -1326,7 +1326,8 @@ export const construire_routes = (schemas, index = null, options = {}) =>
 
         // ─── POST /<entrée> (champs can_create) ──────────────────────────────
 
-        const champs_can_create = table.fields.filter(f => f.can_create != null)
+        // Un champ shared ne s'écrit que par son document (sa WebSocket)
+        const champs_can_create = table.fields.filter(f => f.can_create != null && !f.shared)
         if (champs_can_create.length)
         {
             const handler = proteger(`POST /${nom_entree}`, async ({ $body, $request, $context, $params, $indicate, contexte_script }, req, rep) =>
@@ -1559,7 +1560,7 @@ export const construire_routes = (schemas, index = null, options = {}) =>
 
         // ─── PATCH /<entrée>/<$pk> (champs can_update) ─────────────────────────
 
-        const champs_can_update = table.fields.filter(f => f.can_update != null)
+        const champs_can_update = table.fields.filter(f => f.can_update != null && !f.shared)
         if (champs_can_update.length)
         {
             const handler = proteger(`PATCH ${chemin_pk}`, async ({ $body, $request, $context, $params, $indicate, contexte_script, magasin }, req, rep) =>
@@ -1757,6 +1758,8 @@ export const construire_routes = (schemas, index = null, options = {}) =>
                     prise?.retirer()
                     if (CODES_VALIDATION.has(err.code))
                         return refus(422, err.message)
+                    if (err.code === 'DOCUMENT_ILLISIBLE')
+                        return refus(409, err.message)
                     console.log(`/!\\ erreur ${etiquette} : ${err.message}`)
                     return refus(500, 'Erreur interne')
                 }

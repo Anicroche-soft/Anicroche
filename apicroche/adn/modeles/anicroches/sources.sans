@@ -71,14 +71,31 @@
     }
 
     # PATCH /source/... { contenu } corrige une source, tant que sa version est un brouillon
-    # sans date de parution
+    # sans date de parution ; c est aussi la copie JSON du document de la source (voir etat)
     {
         name         : contenu
         type         : text
+        size         : 0-8mb
         can_create   : ':)'
         can_search   : ':)'
         can_update   : ':)'
         prior_update : $verifier_modification_source($request)
+    }
+
+    # Document partagé de la source (WS /source/<…>/etat, voir trame), modifiable aux mêmes
+    # conditions que contenu, et suivi en lecture seule par ceux qui voient la source ; son
+    # schéma est celui du format de son rôle (voir formats.sans)
+    {
+        name         : etat
+        type         : binary
+        size         : 0-8mb
+        count        : 0-1
+        can_update   : ':)'
+        prior_update : $verifier_modification_source($request)
+        shared       : {
+            schema : "$schema_source($row)"
+            copy   : contenu
+        }
     }
 ]
 
@@ -149,6 +166,13 @@
         )
         if (existante)
             return $indicate(409, "Cette source existe déjà : la modifier avec PATCH")
+    }
+
+    $schema_source = async (row) =>
+    {
+        const anicroche = await $search_one('anicroche', `#id = $id`, { $id: row.id_anicroche })
+        const source    = $sources_type(anicroche?.type).find(source => source.role === row.role)
+        return source ? $schema_format(source.format) : null
     }
 
     $retourner_position = ($values) =>

@@ -31,6 +31,9 @@ const trame_de = (schema) =>
     return trames.get(clef)
 }
 
+// Document qui ne peut pas s'ouvrir tel qu'il est enregistré (refus 409)
+const illisible = (message) => Object.assign(new Error(message), { code: 'DOCUMENT_ILLISIBLE' })
+
 const message = (ecrire) =>
 {
     const encodeur = encoding.createEncoder()
@@ -147,7 +150,7 @@ const charger = async (document, lire) =>
         if (copie)
         {
             try   { json = JSON.parse(copie) }
-            catch { throw new Error('copie illisible : à convertir avant d\'ouvrir le document') }
+            catch { throw illisible('Copie du document illisible : à convertir avant de l\'ouvrir') }
         }
         if (json?.root)
             trame.from_json(doc, json)
@@ -156,7 +159,7 @@ const charger = async (document, lire) =>
     }
 
     if (!trame.migrate(doc))
-        throw new Error('document plus récent que le schéma')
+        throw illisible('Document plus récent que son schéma')
     trame.repair(doc)
     document.taille = Y.encodeStateAsUpdate(doc).length
 }

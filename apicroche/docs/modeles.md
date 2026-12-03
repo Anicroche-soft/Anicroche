@@ -186,7 +186,7 @@ Un champ `binary` avec `shared` contient un document [Yjs](https://docs.yjs.dev)
 | `schema` | Fonction du `@script` qui renvoie le schéma de trame du document. Arguments reconnus : `$row` (la ligne), `$request`, `$context`. Renvoyer `null` refuse l'ouverture (`404`) |
 | `copy` | Champ `text` du modèle qui reçoit la copie JSON du document (`to_json` de trame), écrite à chaque enregistrement ; facultatif |
 
-Le champ garde l'état complet du document. Sans état, le document est construit à l'ouverture depuis sa copie JSON (par exemple, celle d'une version figée dont l'état a été vidé), sinon il est neuf. Une copie qui n'est pas du JSON n'est jamais écrasée : le document refuse de s'ouvrir tant qu'elle n'a pas été convertie. La taille de l'état est limitée par `size`.
+Le champ ne s'écrit que par son document : il est ignoré dans le corps des routes `POST` et `PATCH`, et son `can_update` ne sert qu'à donner le droit de modifier le document. Le champ garde l'état complet du document. Sans état, le document est construit à l'ouverture depuis sa copie JSON (par exemple, celle d'une version figée dont l'état a été vidé), sinon il est neuf. Une copie qui n'est pas du JSON n'est jamais écrasée : le document refuse de s'ouvrir tant qu'elle n'a pas été convertie. La taille de l'état est limitée par `size`.
 
 #### Champs `order`
 
