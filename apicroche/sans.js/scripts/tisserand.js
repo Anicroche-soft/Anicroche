@@ -160,6 +160,8 @@ const charger = async (document, lire) =>
         else
             trame.init(doc)
     }
+    else
+        trame.init(doc)
 
     if (!trame.migrate(doc))
         throw illisible('Document plus récent que son schéma')

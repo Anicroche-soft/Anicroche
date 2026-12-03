@@ -306,11 +306,13 @@
             $jeton_acces = null
             localStorage.removeItem('id_profil')
             $oublier_onglets()
+            $clear_shared()
             $notifier("Déconnecté")
         }
 
         if (data && data.est_connecte !== undefined)
         {
+            const etait_connecte = $connecte
             $connecte = data.est_connecte ? true : false
             if (!$connecte)
             {
@@ -318,6 +320,11 @@
                 $profil       = null
                 $compte_actif = false
             }
+
+            // Session perdue (expirée, fermée depuis un autre appareil) : les brouillons gardés
+            // sur l appareil ne doivent pas rester
+            if (etait_connecte && !$connecte)
+                $clear_shared()
         }
     })
 

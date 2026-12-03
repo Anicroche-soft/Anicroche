@@ -85,3 +85,15 @@ test('schéma invalide', () =>
     assert.throws(() => create_trame(Y, { nodes: { root: {}, t: { properties: { id: 'text' } } } }), /réservé/)
     assert.throws(() => create_trame({}, { nodes: { root: {} } }), /Yjs/)
 })
+
+test('instance : posée à la création, renouvelée par from_json', () =>
+{
+    const doc = new Y.Doc()
+    trame.init(doc)
+    const premiere = trame.instance(doc)
+    trame.init(doc)
+    assert.equal(trame.instance(doc), premiere)
+    const copie = new Y.Doc()
+    trame.from_json(copie, trame.to_json(doc))
+    assert.ok(trame.instance(copie) && trame.instance(copie) !== premiere)
+})

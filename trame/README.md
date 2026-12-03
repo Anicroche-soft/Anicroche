@@ -66,7 +66,7 @@ Les nombres peuvent être écrits en texte, et une liste d'un seul élément san
 
 Un document Yjs contient deux cartes :
 
-- `meta` : `version`, la version du schéma du document ;
+- `meta` : `version`, la version du schéma du document, et `instance`, son identifiant, posé par le serveur à la création et renouvelé à chaque reconstruction depuis une copie JSON (`from_json`) : les éléments Yjs d'un document reconstruit ne sont plus ceux de l'ancien, et une copie gardée ailleurs (dans le navigateur) ne doit se fusionner qu'avec la même instance ;
 - `nodes` : les nœuds, **à plat**, par identifiant. Chaque nœud est un `Y.Map` : `type`, `parent` (identifiant), `order` (voir [Ordres](#ordres)), `hidden` et `locked` (présents seulement s'ils sont vrais), et ses propriétés.
 
 La racine a l'identifiant `root` (exporté sous le nom `ROOT`). Les autres identifiants ont 12 caractères tirés au hasard.
@@ -118,6 +118,7 @@ La lecture respecte la propriété, quel que soit le contenu reçu : un bloc d'u
 | `add(doc, { type, parent, index, properties })` | Ajoute un nœud (sous la racine et à la fin par défaut, `index` étant sa position parmi les enfants) et renvoie son identifiant |
 | `move(doc, id, parent, index)` | Déplace un nœud |
 | `remove(doc, id)` | Supprime un nœud et ses descendants |
+| `instance(doc)` | Identifiant d'instance du document (`null` s'il n'en a pas) |
 | `schema`, `version` | Le schéma lu et sa version |
 
 `order_between(avant, apres)` (exportée à part) renvoie un ordre strictement entre deux autres (`null` : début ou fin).
@@ -126,7 +127,7 @@ La lecture respecte la propriété, quel que soit le contenu reçu : un bloc d'u
 
 | Fonction | Description |
 |---|---|
-| `init(doc)` | Prépare un document neuf : version, racine et ses `min_children` premiers enfants |
+| `init(doc)` | Prépare un document neuf : version, instance, racine et ses `min_children` premiers enfants ; sur un document existant, ne complète que ce qui manque |
 | `from_json(doc, json)` | Remplit un document neuf depuis une copie JSON (conversion, nouveau brouillon d'une version figée) |
 | `repair(doc)` | Écrit les rattachements de l'arbre résolu (les nœuds ignorés restent tels quels) et renvoie le nombre de nœuds corrigés |
 | `migrate(doc)` | Passe le document à la version du schéma par ses `migrations`, et renvoie `false` sans rien changer s'il vient d'une version plus récente |

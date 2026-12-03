@@ -11,7 +11,9 @@
 
 # Document partagé d une source du brouillon ($anicroche_gestion, voir page-gestion-anicroche),
 # modifié en direct et enregistré par l API : un éditeur par nœud de sa racine. Une source
-# héritée d une version précédente est d abord créée dans le brouillon, depuis sa copie
+# héritée d une version précédente est d abord créée dans le brouillon, depuis sa copie. Une
+# copie est gardée sur l appareil (vidée à la déconnexion) : hors connexion, elle s affiche et
+# se modifie, et ses modifications partent au retour de la connexion
 @args [$source]
 
 @script [
@@ -23,7 +25,8 @@
         connecting   : "Connexion…",
         disconnected : "Hors connexion : les modifications seront envoyées au retour de la connexion",
         closed       : "Document fermé : rechargez la page pour le rouvrir",
-        too_large    : "Document trop volumineux : la dernière modification n'a pas été enregistrée"
+        too_large    : "Document trop volumineux : la dernière modification n'a pas été enregistrée",
+        replaced     : "Ce document a été remplacé pendant que vous étiez hors connexion : rechargez la page (les modifications faites hors connexion n'ont pas pu être reprises)"
     }
 
     // Une valeur vide s écrit - dans une adresse de l API
@@ -59,6 +62,7 @@
         $open_shared(`source/${encodeURIComponent(anicroche.id)}/${encodeURIComponent(source.role)}/${source.position}/${numero}/${segment(source.langue)}/${segment(source.region)}/etat`, {
             schema,
             params   : { profil: $profil?.id },
+            offline  : true,
             presence : { user: { name: $profil?.pseudonyme ?? $profil?.identifiant ?? '', color: couleur_teinte($teinte_site()) } },
 
             // Source héritée : la créer dans le brouillon (l API y copie la précédente)
@@ -81,11 +85,14 @@
             on_change : (document) =>
             {
                 $document_editeur ??= document
-                $etat_editeur = document.synced && document.status === 'connected' && !document.closed
-                    ? null
-                    : ETATS[document.closed ?? document.status] ?? null
+                // Une fois le document affiché, chaque tentative de reconnexion (connecting) est
+                // encore une absence de connexion
+                $etat_editeur = document.closed ? ETATS[document.closed]
+                    : document.synced && document.status === 'connected' ? null
+                    : document.ready ? ETATS.disconnected
+                    : ETATS.connecting
 
-                if (!document.synced)
+                if (!document.ready)
                     return
                 const noeuds = document.resolve().root.children
                     .filter(noeud => proprietes[noeud.type])

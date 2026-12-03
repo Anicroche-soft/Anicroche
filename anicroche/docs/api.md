@@ -78,6 +78,7 @@ La fonction peut modifier l'objet reçu, ou renvoyer un objet dont les propriét
 | `schema` | Schéma de trame du document. **Obligatoire** ; sa version est envoyée à l'API, qui refuse un document d'une autre version |
 | `params` | Paramètres ajoutés à l'adresse (`{ profil: $profil.id }` : le navigateur ne peut pas poser d'en-tête sur une WebSocket) |
 | `presence` | Champs de présence de cet utilisateur, vus des autres (`{ nom, teinte }`) |
+| `offline` | Vrai pour garder une copie du document sur l'appareil (IndexedDB, voir ci-dessous) |
 | `prepare` | Fonction (asynchrone) attendue avant la connexion, par exemple pour créer la ligne du document ; si elle renvoie `false`, le document n'est pas ouvert (la promesse donne `null`) |
 | `on_change` | Fonction appelée avec le document après une modification (locale ou non), un changement de présence, de connexion ou d'annulation, au plus une fois par image : elle met à jour les variables du modèle |
 
@@ -87,8 +88,9 @@ La fonction renvoie une promesse du document (Yjs est chargé à la première ou
 |---|---|
 | `doc`, `trame`, `provider`, `awareness`, `undo_manager` | Le `Y.Doc`, la trame du schéma, le fournisseur y-websocket, la présence et le `Y.UndoManager` |
 | `status` | `connecting`, `connected`, `disconnected` ou `closed` |
-| `synced` | Vrai une fois le document reçu de l'API |
-| `closed` | Raison d'une fermeture par l'API, après laquelle le document ne se reconnecte plus : `closed` (document fermé, par exemple à la parution de sa version) ou `too_large` (document trop volumineux) ; `null` sinon |
+| `synced` | Vrai tant que le document est synchronisé avec l'API |
+| `ready` | Vrai dès que le document peut s'afficher : reçu de l'API, ou repris de sa copie locale hors connexion |
+| `closed` | Raison d'une fermeture, après laquelle le document ne se reconnecte plus : `closed` (fermé par l'API, par exemple à la parution de sa version), `too_large` (trop volumineux) ou `replaced` (reconstruit par l'API pendant un travail hors connexion, voir ci-dessous) ; `null` sinon |
 | `resolve()`, `to_json()`, `add(noeud)`, `move(id, parent, index)`, `remove(id)` | Fonctions de trame, appliquées au document |
 | `undo()`, `redo()`, `can_undo()`, `can_redo()` | Annuler ou rétablir les modifications locales seulement (celles des autres restent) |
 | `track_origin(origine)` | Faire aussi annuler les modifications d'un autre outil, qui écrit avec sa propre origine de transaction (l'éditeur de texte, par exemple) |
@@ -112,4 +114,16 @@ La fonction renvoie une promesse du document (Yjs est chargé à la première ou
 ```
 
 Un document ouvert dans un `@script` est fermé automatiquement quand l'instance du modèle est démontée, à condition que `$open_shared` y soit appelée avant toute attente (`await`) : une préparation asynchrone passe donc par l'option `prepare`. Ouvert plus tard, le document se ferme par `close()`, dans un `@unmount`. Pendant le [rendu côté serveur](demarrage.md#rendu-côté-serveur), il ne se connecte jamais.
+
+### Copie locale — `offline`
+
+Avec `offline`, le document est aussi gardé sur l'appareil ([y-indexeddb](https://github.com/yjs/y-indexeddb), une base IndexedDB par document) : le travail fait hors connexion survit à la fermeture de la page, et le document s'ouvre même sans réseau.
+
+Une copie ne se fusionne qu'avec le même document : l'API donne à chaque document une instance (voir [trame](../../trame/README.md)), renouvelée quand elle le reconstruit depuis sa copie JSON, dont les éléments ne sont plus ceux de l'ancien. À l'ouverture, la copie locale est lue à part, et l'instance de l'API demandée par une connexion distincte :
+
+- même instance : la copie se fusionne au document, et ce qui n'avait pas été envoyé part à l'API ;
+- autre instance : la copie est effacée, et le document vient de l'API ;
+- pas de réponse en 1,5 s (hors connexion) : la copie s'affiche (`ready`), et ses modifications restent sur l'appareil. Au retour de la connexion, la même instance reçoit ces modifications ; une autre ferme le document (`closed : 'replaced'`) plutôt que de doubler son contenu.
+
+`$clear_shared()` efface toutes les copies locales de l'appareil : à appeler à la déconnexion, pour qu'un appareil partagé ne garde pas les brouillons de quelqu'un d'autre.
 

@@ -109,10 +109,14 @@ export const create_trame = (Y, schema_brut) =>
 
     // Document neuf : version, racine, et ses min_children premiers enfants, du premier type
     // accepté (à faire par le serveur seul, à la création)
+    // Sans danger sur un document existant : elle ne fait que compléter ce qui manque (l instance
+    // d un document créé avant elle)
     const init = (doc) => doc.transact(() =>
     {
         if (meta(doc).get('version') === undefined)
             meta(doc).set('version', schema.version)
+        if (meta(doc).get('instance') === undefined)
+            meta(doc).set('instance', nouvel_id())
         if (noeuds(doc).has(RACINE))
             return
         const racine = new Y.Map()
@@ -149,9 +153,12 @@ export const create_trame = (Y, schema_brut) =>
     }
 
     // Remplit un document neuf depuis une copie JSON (conversion, nouveau brouillon d'une version figée)
+    // Le document reconstruit a une nouvelle instance : ses éléments Yjs ne sont plus ceux de
+    // l ancien, et une copie locale de l ancien ne doit pas s y fusionner
     const from_json = (doc, json) => doc.transact(() =>
     {
         meta(doc).set('version', schema.version)
+        meta(doc).set('instance', nouvel_id())
         const derniers = new Map()
         const ajouter  = (noeud_json, parent) =>
         {
@@ -216,5 +223,7 @@ export const create_trame = (Y, schema_brut) =>
         return true
     }
 
-    return { schema, version: schema.version, init, resolve, to_json, from_json, add, move, remove, repair, migrate }
+    const instance = (doc) => meta(doc).get('instance') ?? null
+
+    return { schema, version: schema.version, instance, init, resolve, to_json, from_json, add, move, remove, repair, migrate }
 }

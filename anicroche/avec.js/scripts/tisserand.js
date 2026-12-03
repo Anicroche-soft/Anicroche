@@ -1,6 +1,7 @@
 // Documents partagés de l'API (champs shared de sans.js) : ouverture par y-websocket, trame
 // liée au document, annulation des seules modifications locales, présence des autres
-// (awareness). Les dépendances ne sont chargées qu'à la première ouverture
+// (awareness), et copie locale (y-indexeddb) pour le travail hors connexion. Les dépendances
+// ne sont chargées qu'à la première ouverture
 
 import { enregistrer_nettoyage } from './sculpteur.js'
 
@@ -10,6 +11,14 @@ const FERMETURES_DEFINITIVES = {
     4413 : 'too_large'
 }
 
+// Copies locales : une base IndexedDB par document, nommée d'après sa ressource, et notée dans
+// le localStorage pour les navigateurs qui ne savent pas lister leurs bases
+const PREFIXE_LOCAL  = 'avec-shared:'
+const REGISTRE_LOCAL = 'avec-shared'
+
+// Attente de l'instance du serveur avant d'afficher la copie locale (hors connexion)
+const DELAI_SONDE = 1500
+
 let dependances = null
 
 const charger_dependances = () => dependances ??= Promise.all([
@@ -17,6 +26,45 @@ const charger_dependances = () => dependances ??= Promise.all([
     import('y-websocket'),
     import('trame')
 ]).then(([ Y, { WebsocketProvider }, { create_trame } ]) => ({ Y, WebsocketProvider, create_trame }))
+
+const lire_registre = () =>
+{
+    try
+    {
+        return new Set(JSON.parse(localStorage.getItem(REGISTRE_LOCAL) ?? '[]'))
+    }
+    catch
+    {
+        return new Set()
+    }
+}
+
+const noter_copie = (nom) =>
+{
+    const noms = lire_registre()
+    noms.add(nom)
+    localStorage.setItem(REGISTRE_LOCAL, JSON.stringify([ ...noms ]))
+}
+
+const supprimer_base = (nom) => new Promise((resoudre) =>
+{
+    const demande = indexedDB.deleteDatabase(nom)
+    demande.onsuccess = demande.onerror = demande.onblocked = () => resoudre()
+})
+
+// $clear_shared : efface toutes les copies locales (à la déconnexion, par exemple)
+export const clear_shared = async () =>
+{
+    if (typeof indexedDB === 'undefined')
+        return
+    const noms = lire_registre()
+    if (indexedDB.databases)
+        for (const base of await indexedDB.databases())
+            if (base.name?.startsWith(PREFIXE_LOCAL))
+                noms.add(base.name)
+    await Promise.all([ ...noms ].map(supprimer_base))
+    localStorage.removeItem(REGISTRE_LOCAL)
+}
 
 // construire_url : adresse de l'API d'une ressource (celle des requêtes, voir heraut.js)
 export const creer_open_shared = (construire_url) => (ressource, options = {}) =>
@@ -33,6 +81,20 @@ export const creer_open_shared = (construire_url) => (ressource, options = {}) =
     })
 
     return ouvrir(construire_url, ressource, options, ouverture)
+}
+
+// Copie locale d'un document, lue à part : { instance, etat } ou null
+const lire_copie_locale = async (Y, trame, nom) =>
+{
+    const { IndexeddbPersistence } = await import('y-indexeddb')
+    const doc     = new Y.Doc()
+    const lecture = new IndexeddbPersistence(nom, doc)
+    await lecture.whenSynced
+    const instance = trame.instance(doc)
+    const etat     = instance ? Y.encodeStateAsUpdate(doc) : null
+    await lecture.destroy()
+    doc.destroy()
+    return instance ? { instance, etat } : null
 }
 
 const ouvrir = async (construire_url, ressource, options, ouverture) =>
@@ -53,14 +115,23 @@ const ouvrir = async (construire_url, ressource, options, ouverture) =>
     const salle    = segments.pop()
     const base     = `${adresse.origin}${segments.join('/')}`
 
-    const trame = create_trame(Y, options.schema)
-    const doc   = new Y.Doc()
+    const trame  = create_trame(Y, options.schema)
     const params = Object.fromEntries(Object.entries({ version: trame.version, ...options.params })
         .filter(([ , valeur ]) => valeur !== undefined && valeur !== null)
         .map(([ clef, valeur ]) => [ clef, String(valeur) ]))
-    const fournisseur = new WebsocketProvider(base, salle, doc, { params })
 
-    const annulation = new Y.UndoManager([ doc.getMap('nodes') ], { captureTimeout: 500 })
+    const hors_ligne = options.offline === true && typeof indexedDB !== 'undefined'
+    const nom_local  = `${PREFIXE_LOCAL}${adresse.pathname}`
+    const copie      = hors_ligne ? await lire_copie_locale(Y, trame, nom_local) : null
+    if (ouverture.abandonne)
+        return null
+
+    // Avec une copie locale, la connexion attend que l'instance du serveur soit connue
+    const doc         = new Y.Doc()
+    const fournisseur = new WebsocketProvider(base, salle, doc, { params, connect: !copie })
+    const annulation  = new Y.UndoManager([ doc.getMap('nodes') ], { captureTimeout: 500 })
+    let persistance   = null
+    let sonde         = null
 
     const document = {
         doc,
@@ -70,6 +141,7 @@ const ouvrir = async (construire_url, ressource, options, ouverture) =>
         undo_manager : annulation,
         status       : 'connecting',
         synced       : false,
+        ready        : false,
         closed       : null,
 
         resolve : ()          => trame.resolve(doc),
@@ -100,6 +172,8 @@ const ouvrir = async (construire_url, ressource, options, ouverture) =>
             if (document.status === 'closed')
                 return
             document.status = 'closed'
+            sonde?.destroy()
+            persistance?.destroy()
             annulation.destroy()
             fournisseur.destroy()
             doc.destroy()
@@ -136,6 +210,7 @@ const ouvrir = async (construire_url, ressource, options, ouverture) =>
     fournisseur.on('sync', (synchronise) =>
     {
         document.synced = synchronise
+        document.ready ||= synchronise
         signaler()
     })
     fournisseur.on('connection-close', (evenement) =>
@@ -151,6 +226,86 @@ const ouvrir = async (construire_url, ressource, options, ouverture) =>
 
     if (options.presence)
         document.set_presence(options.presence)
+
+    // ─── Copie locale ────────────────────────────────────────────────────────
+
+    // La copie locale suit le document dès qu'il est sûr de venir de la même instance
+    const garder_localement = async (effacer = false) =>
+    {
+        if (effacer)
+            await supprimer_base(nom_local)
+        if (document.status === 'closed')
+            return
+        const { IndexeddbPersistence } = await import('y-indexeddb')
+        persistance = new IndexeddbPersistence(nom_local, doc)
+        noter_copie(nom_local)
+    }
+
+    // Instance du serveur, lue par une connexion à part qui ne montre aucune présence ; la
+    // promesse attend le retour de la connexion s'il le faut
+    const sonder = () => new Promise((resoudre) =>
+    {
+        const doc_sonde = new Y.Doc()
+        sonde = new WebsocketProvider(base, salle, doc_sonde, { params })
+        sonde.awareness.setLocalState(null)
+        sonde.on('sync', (synchronise) =>
+        {
+            if (!synchronise)
+                return
+            const instance = trame.instance(doc_sonde)
+            sonde.destroy()
+            sonde = null
+            doc_sonde.destroy()
+            resoudre(instance)
+        })
+    })
+
+    if (hors_ligne && !copie)
+        fournisseur.once('sync', () => garder_localement(true))
+
+    if (copie)
+    {
+        const instance_serveur = sonder()
+        const reponse = await Promise.race([
+            instance_serveur,
+            new Promise(resoudre => setTimeout(() => resoudre(undefined), DELAI_SONDE))
+        ])
+
+        // Le serveur a répondu : la copie ne se fusionne qu'avec la même instance (sinon, le
+        // document a été reconstruit et ses éléments ne sont plus les mêmes)
+        if (reponse !== undefined)
+        {
+            if (reponse === copie.instance)
+                Y.applyUpdate(doc, copie.etat, 'copie-locale')
+            await garder_localement(reponse !== copie.instance)
+            fournisseur.connect()
+        }
+
+        // Hors connexion : la copie s'affiche, et ce qui y est fait reste sur l'appareil ; au
+        // retour de la connexion, une autre instance ferme le document plutôt que de doubler
+        // son contenu
+        else
+        {
+            Y.applyUpdate(doc, copie.etat, 'copie-locale')
+            await garder_localement()
+            document.ready  = true
+            document.status = 'disconnected'
+            signaler()
+            instance_serveur.then(async (instance) =>
+            {
+                if (document.status === 'closed')
+                    return
+                if (instance === copie.instance)
+                    return fournisseur.connect()
+                persistance?.destroy()
+                persistance = null
+                await supprimer_base(nom_local)
+                document.closed = 'replaced'
+                document.status = 'disconnected'
+                signaler()
+            })
+        }
+    }
 
     // Fermé avec le modèle qui l'a ouvert, même pendant le chargement
     ouverture.document = document
