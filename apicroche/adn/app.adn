@@ -46,6 +46,39 @@ types_anicroches : {
     }
 }
 
+documents : {
+    version : 1
+    noeuds  : {
+        texte : {
+            libelle    : Texte
+            proprietes : {
+                contenu : {
+                    type    : texte_riche
+                    blocs   : [ paragraphe ]
+                    marques : []
+                }
+            }
+        }
+    }
+    formats : {
+        titre : {
+            noeuds      : [ texte ]
+            nombre      : 1-1
+            contraintes : {
+                texte : {
+                    contenu : {
+                        nombre_blocs : 1-1
+                    }
+                }
+            }
+        }
+        texte : {
+            noeuds : [ texte ]
+            nombre : 1-N
+        }
+    }
+}
+
 types_parametres : {
     teinte : {
         libelle        : Teinte

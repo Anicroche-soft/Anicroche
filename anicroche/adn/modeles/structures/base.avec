@@ -12,9 +12,11 @@
     // Types d anicroches et de paramètres de l API (GET /types), gardés jusqu à l actualisation
     // de la page : { <nom> : { libelle, identifiant, auteurs, administration, exceptions,
     // sources } } et { <nom> : { proprietaire, format, maximum, defaut, portee, hors_connexion,
-    // public } }
+    // public } }, et documents des sources : { version, noeuds: { <type> : { libelle } },
+    // formats: { <format> : { min, max, schema } } } (schema : celui de trame)
     $types_anicroches = {}
     $types_parametres = {}
+    $documents_sources = null
 
     // Pages qui ont la spécificité legalite, tous types confondus, pour le pied de page :
     // [{ identifiant, specificites, titre }]
@@ -36,6 +38,7 @@
             {
                 $types_anicroches = reponse.data.anicroches ?? {}
                 $types_parametres = reponse.data.parametres ?? {}
+                $documents_sources = reponse.data.documents ?? null
                 $pages_legales    = Object.values($types_anicroches).flatMap(type =>
                     (type.exceptions ?? []).filter(exception => exception.specificites.includes('legalite')))
             }

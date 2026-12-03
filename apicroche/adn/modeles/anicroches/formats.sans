@@ -1,0 +1,197 @@
+# Formats des sources, décrits dans la clef documents d app.adn. Chaque source est un document
+# à nœuds (voir trame/README.md), dont le format fixe le schéma :
+# - version : version du schéma des documents (1 par défaut), à augmenter avec une migration
+#             quand un changement rend les documents existants incompatibles ;
+# - noeuds  : types de nœuds, chacun avec son libellé (par défaut, le type), les types de ses
+#             enfants (enfants, par défaut aucun) et ses propriétés (proprietes), chacune d un
+#             type parmi texte_riche, texte, nombre et booleen ; une propriété texte_riche
+#             liste ses types de blocs (blocs, le premier par défaut), le nombre de blocs
+#             (nombre_blocs, par défaut 1-N) et ses marques permises (marques, par défaut
+#             aucune) ;
+# - formats : formats de source, chacun avec les types de nœuds acceptés à sa racine (noeuds),
+#             leur nombre (nombre, par défaut 1-N) et des contraintes propres au format, qui
+#             remplacent les options de propriétés des nœuds
+#             (contraintes : { <nœud> : { <propriété> : { blocs, nombre_blocs, marques } } }).
+# Le format titre donne le titre de chaque version (voir types.sans).
+
+@actions [
+    {
+        prior_run : $verifier_formats_sources()
+    }
+]
+
+@script [
+    const TYPES_PROPRIETES = { texte_riche: 'rich_text', texte: 'text', nombre: 'number', booleen: 'boolean' }
+    const OPTIONS_TEXTE    = [ 'blocs', 'nombre_blocs', 'marques' ]
+    const NOMS_RESERVES    = [ 'id', 'type', 'parent', 'order', 'hidden', 'locked', 'children' ]
+    const RACINE           = 'root'
+
+    const est_dictionnaire = (valeur) => !!valeur && typeof valeur === 'object' && !Array.isArray(valeur)
+    const dictionnaire     = (valeur) => est_dictionnaire(valeur) ? valeur : {}
+    const liste            = (valeur) => Array.isArray(valeur) ? valeur.map(String) : []
+
+    const documents = dictionnaire($app.documents)
+    const version   = Number.isInteger(documents.version) && documents.version > 0 ? documents.version : 1
+    const noeuds    = dictionnaire(documents.noeuds)
+    const formats   = dictionnaire(documents.formats)
+
+    // « 1-N » donne { min: 1, max: Infinity }, et null pour une valeur invalide (types.sans, qui a
+    // la même fonction, est évalué après ce fichier)
+    const nombre_valide = (texte) =>
+    {
+        const morceaux = /^(\d+)-(\d+|N)$/.exec(String(texte))
+        if (!morceaux)
+            return null
+        const min = Number(morceaux[1])
+        const max = morceaux[2] === 'N' ? Infinity : Number(morceaux[2])
+        return min <= max ? { min, max } : null
+    }
+
+    const lire_nombre = (texte, defaut) => nombre_valide(texte ?? defaut) ?? nombre_valide(defaut)
+
+    // Propriété au format de trame, avec les contraintes du format
+    const traduire_propriete = (propriete, contrainte) =>
+    {
+        propriete = dictionnaire(propriete)
+        const type = TYPES_PROPRIETES[propriete.type] ?? 'text'
+        if (type !== 'rich_text')
+            return { type, default: propriete.defaut ?? null }
+
+        const options = { ...propriete, ...dictionnaire(contrainte) }
+        const nombre  = lire_nombre(options.nombre_blocs, '1-N')
+        return {
+            type       : 'rich_text',
+            blocks     : liste(options.blocs).length ? liste(options.blocs) : [ 'paragraphe' ],
+            max_blocks : Number.isFinite(nombre.max) ? nombre.max : null,
+            marks      : liste(options.marques)
+        }
+    }
+
+    // Schéma de trame d un format (le même pour l API et le site)
+    const schema_format = (nom) =>
+    {
+        const format      = dictionnaire(formats[nom])
+        const nombre      = lire_nombre(format.nombre, '1-N')
+        const contraintes = dictionnaire(format.contraintes)
+
+        const nodes = {
+            [RACINE] : { children: liste(format.noeuds).filter(type => type in noeuds) }
+        }
+        if (Number.isFinite(nombre.max))
+            nodes[RACINE].max_children = nombre.max
+
+        for (const [type, noeud] of Object.entries(noeuds))
+        {
+            const proprietes = {}
+            for (const [nom_propriete, propriete] of Object.entries(dictionnaire(noeud?.proprietes)))
+                proprietes[nom_propriete] = traduire_propriete(propriete, dictionnaire(contraintes[type])[nom_propriete])
+            nodes[type] = {
+                children   : liste(noeud?.enfants).filter(enfant => enfant in noeuds),
+                properties : proprietes
+            }
+        }
+
+        return { version, nodes }
+    }
+
+    const schemas = new Map(Object.keys(formats).map(nom => [ nom, schema_format(nom) ]))
+
+    $noms_formats = () => [ ...schemas.keys() ]
+
+    $schema_format = (nom) => schemas.get(nom) ?? null
+
+    // Description donnée au site par GET /types : schéma de trame de chaque format, nombre de
+    // nœuds à sa racine (min : nœuds créés avec un document neuf) et libellé de chaque nœud
+    $decrire_documents = () => ({
+        version,
+        noeuds  : Object.fromEntries(Object.entries(noeuds)
+            .map(([type, noeud]) => [ type, { libelle: typeof noeud?.libelle === 'string' ? noeud.libelle : type } ])),
+        formats : Object.fromEntries([ ...schemas ].map(([nom, schema]) =>
+        {
+            const nombre = lire_nombre(formats[nom]?.nombre, '1-N')
+            return [ nom, { min: nombre.min, max: Number.isFinite(nombre.max) ? nombre.max : null, schema } ]
+        }))
+    })
+
+    // ─── Vérification au démarrage ───────────────────────────────────────────
+
+    const verifier_options_texte = (options, avertir) =>
+    {
+        for (const clef of Object.keys(options))
+            if (!OPTIONS_TEXTE.includes(clef) && clef !== 'type')
+                avertir(`option inconnue ${clef} (${OPTIONS_TEXTE.join(', ')})`)
+        if (options.blocs !== undefined && (!Array.isArray(options.blocs) || !options.blocs.length))
+            avertir(`blocs doit être une liste d'au moins un type de bloc`)
+        if (options.marques !== undefined && !Array.isArray(options.marques))
+            avertir(`marques doit être une liste`)
+        if (options.nombre_blocs !== undefined && !nombre_valide(options.nombre_blocs))
+            avertir(`nombre_blocs invalide (${options.nombre_blocs})`)
+    }
+
+    // Signale les valeurs invalides, ignorées ou remplacées par leur valeur par défaut
+    $verifier_formats_sources = () =>
+    {
+        const avertir = (message) => console.log(`/!\\ app.adn : documents : ${message}`)
+
+        if (!est_dictionnaire($app.documents))
+            return avertir(`la clef documents doit décrire les nœuds et les formats des sources`)
+        if (documents.version !== undefined && version !== documents.version)
+            avertir(`version doit être un nombre entier positif`)
+
+        for (const [type, noeud] of Object.entries(noeuds))
+        {
+            const avertir_noeud = (message) => avertir(`nœud ${type} : ${message}`)
+            if (type === RACINE)
+                avertir_noeud(`nom réservé à la racine`)
+            if (!est_dictionnaire(noeud))
+            {
+                avertir_noeud(`la description doit être un dictionnaire`)
+                continue
+            }
+            for (const enfant of liste(noeud.enfants))
+                if (!(enfant in noeuds))
+                    avertir_noeud(`enfant inconnu ${enfant}`)
+            for (const [nom, propriete] of Object.entries(dictionnaire(noeud.proprietes)))
+            {
+                const avertir_propriete = (message) => avertir_noeud(`propriété ${nom} : ${message}`)
+                if (NOMS_RESERVES.includes(nom))
+                    avertir_propriete(`nom réservé (${NOMS_RESERVES.join(', ')})`)
+                if (!TYPES_PROPRIETES[propriete?.type])
+                    avertir_propriete(`type invalide (${propriete?.type}) : ${Object.keys(TYPES_PROPRIETES).join(', ')}`)
+                else if (propriete.type === 'texte_riche')
+                    verifier_options_texte(propriete, avertir_propriete)
+            }
+        }
+
+        if (!Object.keys(formats).length)
+            avertir(`aucun format de source (formats)`)
+
+        for (const [nom, format] of Object.entries(formats))
+        {
+            const avertir_format = (message) => avertir(`format ${nom} : ${message}`)
+            if (!est_dictionnaire(format))
+            {
+                avertir_format(`la description doit être un dictionnaire`)
+                continue
+            }
+            if (!liste(format.noeuds).length)
+                avertir_format(`noeuds doit lister les types de nœuds acceptés à la racine`)
+            for (const type of liste(format.noeuds))
+                if (!(type in noeuds))
+                    avertir_format(`nœud inconnu ${type}`)
+            if (format.nombre !== undefined && !nombre_valide(format.nombre))
+                avertir_format(`nombre invalide (${format.nombre})`)
+
+            for (const [type, proprietes] of Object.entries(dictionnaire(format.contraintes)))
+                for (const [nom_propriete, options] of Object.entries(dictionnaire(proprietes)))
+                {
+                    const avertir_contrainte = (message) => avertir_format(`contrainte ${type}.${nom_propriete} : ${message}`)
+                    const propriete = dictionnaire(dictionnaire(noeuds[type]).proprietes)[nom_propriete]
+                    if (propriete?.type !== 'texte_riche')
+                        avertir_contrainte(`propriété texte_riche inconnue`)
+                    else
+                        verifier_options_texte(dictionnaire(options), avertir_contrainte)
+                }
+        }
+    }
+]
