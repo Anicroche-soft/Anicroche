@@ -13,6 +13,9 @@
     $adresse_edition_anicroche   = ''
     $adresse_brouillon_anicroche = ''
 
+    // Page de l anicroche, repli de la flèche de retour (arrivée directe sur la gestion)
+    $adresse_page_gestion = '/'
+
     // Accès de l anicroche entière
     $choix_acces_gestion = [
         { nom: 'prive',   etiquette: "Privé" },
@@ -119,6 +122,7 @@
         const racine  = `/${segment}`
 
         // Les boutons des onglets ont leur adresse quel que soit l état de la page
+        $adresse_page_gestion      = racine
         $adresse_gestion_anicroche = `${racine}/gestion`
         $adresse_edition_anicroche = `${racine}/edition`
 
@@ -218,7 +222,7 @@ $puce = creer
 page [$authentification : requise_sans_profil]
     navigation
         <div .gauche>
-            fleche-retour
+            fleche-retour [$adresse_page_gestion]
 
         <div .centre>
             barre-onglets

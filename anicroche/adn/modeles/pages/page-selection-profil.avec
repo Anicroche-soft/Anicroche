@@ -4,7 +4,7 @@ $puce  = profil
 page [$authentification : requise_sans_profil]
     navigation
         <div .gauche>
-            fleche-retour [/profil]
+            fleche-retour
 
         <div .centre>
             <span>
