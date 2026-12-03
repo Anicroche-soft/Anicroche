@@ -132,6 +132,40 @@
         return sources
     }
 
+    // Copie JSON du document d une source (voir trame), ou null (source vide ou illisible)
+    $lire_copie = (contenu) =>
+    {
+        try
+        {
+            const copie = JSON.parse(contenu)
+            return copie?.root ? copie : null
+        }
+        catch
+        {
+            return null
+        }
+    }
+
+    // Textes riches d un nœud : ses propriétés qui sont des listes de blocs (format de ProseMirror)
+    $textes_riches = (noeud) => Object.values(noeud ?? {})
+        .filter(valeur => Array.isArray(valeur) && valeur.every(bloc => typeof bloc?.type === 'string' && Array.isArray(bloc.content)))
+
+    // Texte d une copie : celui de ses textes riches, un bloc par ligne
+    $texte_copie = (contenu) =>
+    {
+        const lignes    = []
+        const parcourir = (noeud) =>
+        {
+            for (const blocs of $textes_riches(noeud))
+                for (const bloc of blocs)
+                    lignes.push(bloc.content.map(morceau => morceau.text ?? '').join(''))
+            for (const enfant of noeud?.children ?? [])
+                parcourir(enfant)
+        }
+        parcourir($lire_copie(contenu)?.root)
+        return lignes.join('\n')
+    }
+
     // Titre d une version : sa source de titre, sinon celui de l exception à sa création (pour
     // une version parue avant la source de titre de son type), sinon l identifiant
     $titre_anicroche = (anicroche, sources) =>
@@ -139,7 +173,7 @@
         const role    = role_titre($type_anicroche(anicroche.type))
         const valeur  = role ? sources?.[role] : null
         const source  = Array.isArray(valeur) ? valeur[0] : valeur
-        const contenu = String(source?.contenu ?? '').trim()
+        const contenu = $texte_copie(source?.contenu).trim()
 
         return contenu || exception_anicroche(anicroche)?.titre || anicroche.id
     }

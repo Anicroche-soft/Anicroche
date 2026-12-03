@@ -84,8 +84,8 @@
     // Début du premier contenu qui n est pas un titre, repris par les moteurs de recherche
     const resumer = (sources) =>
     {
-        const contenu = sources.find(source => source.format !== 'titre')?.contenu ?? ''
-        const texte   = String(contenu).replace(/\s+/g, ' ').trim()
+        const contenu = sources.find(source => source.format !== 'titre')?.contenu
+        const texte   = $texte_copie(contenu).replace(/\s+/g, ' ').trim()
         if (texte.length <= 160)
             return texte || null
         return `${texte.slice(0, 160).replace(/\s+\S*$/, '')}…`
@@ -124,7 +124,7 @@
         const apercu  = reponse.data.version === null ? reponse.data.brouillon ?? null : null
         const sources = apercu ? apercu.sources : reponse.data.sources
         const listees = $lister_sources_anicroche(type, sources)
-            .filter(source => String(source.contenu ?? '').trim() !== '')
+            .filter(source => $texte_copie(source.contenu).trim() !== '')
 
         $anicroche         = reponse.data
         $libelle_anicroche = type.libelle

@@ -1,7 +1,6 @@
 Tâches :
 - sources des anicroches en documents collaboratifs (Yjs), d'abord avec les seuls nœuds de texte :
     - anicroche : éditeur complet construit nœud après nœud (canevas, calques, sélection, propriétés) avec les prochains types de nœuds (le nœud de texte est en place : editeurs/, ProseMirror et y-prosemirror) ; ouverture refusée par l'API (403, 409 : page à recharger ou copie illisible) indiscernable d'une coupure pour le navigateur, qui affiche « Connexion… » sans fin : à signaler (par exemple, un message de refus envoyé par la WebSocket avant sa fermeture, ou un nombre d'échecs à l'ouverture)
-    - anicroche : rendu des documents publiés depuis la copie JSON (remplace texte-mis-en-forme.avec), y compris côté serveur pour le texte, dans page-anicroche.avec, la liste des versions et les titres
     - anicroche : y-indexeddb pour l'ouverture rapide et le travail hors connexion, vidé à la déconnexion (comme $adresses_pages)
     - export des données : exporter la copie JSON des sources (export.sans)
     - RGPD : awareness (profil affiché pendant l'édition), brouillons gardés sur l'appareil, contenu supprimé conservé dans l'état Yjs jusqu'à son compactage (à forcer à la fermeture d'un profil) ; mettre à jour juridique/RGPD.md puis la politique de confidentialité

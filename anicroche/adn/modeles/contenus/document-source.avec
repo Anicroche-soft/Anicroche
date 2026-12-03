@@ -1,0 +1,18 @@
+@style [
+    .document-source {
+        gap: 0.75em;
+    }
+]
+
+# Nœuds d une copie JSON de document (voir trame), dans l ordre : chaque texte riche d un nœud
+# s affiche ; les autres types de nœuds viendront avec leur rendu
+@args [$contenu]
+
+@script [
+    $noeuds_document = $lire_copie($contenu)?.root?.children ?? []
+]
+
+<div .document-source>
+    @for-each [$noeud] of [$noeuds_document]
+        @for-each [$blocs] of [$textes_riches($noeud)]
+            texte-riche [$blocs]

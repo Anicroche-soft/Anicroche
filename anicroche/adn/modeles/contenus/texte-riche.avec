@@ -1,0 +1,15 @@
+@style [
+    .texte-riche {
+        gap: 0.75em;
+    }
+]
+
+# Texte riche d une copie JSON (format de ProseMirror, voir trame) : un élément par bloc, selon
+# son type. Les marques (gras, italique…) s afficheront ici avec leur arrivée
+@args [$blocs]
+
+<div .texte-riche>
+    @for-each [$bloc] of [$blocs]
+        <p>
+            @for-each [$morceau] of [$bloc.content]
+                "$morceau.text"
