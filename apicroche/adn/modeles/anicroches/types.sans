@@ -284,7 +284,7 @@
     }
 
     // Sources obligatoires créées dans le dernier brouillon, jusqu au nombre minimum : vides,
-    // ou avec le contenu donné par l exception de l anicroche
+    // ou avec le contenu donné par l exception de l anicroche (en copie JSON, voir formats.sans)
     $creer_sources_obligatoires = async (anicroche) =>
     {
         const brouillon = await $search_one('version',
@@ -311,7 +311,7 @@
                     version      : brouillon.numero,
                     langue,
                     region,
-                    contenu      : typeof contenus[source.role] === 'string' ? contenus[source.role] : ''
+                    contenu      : typeof contenus[source.role] === 'string' ? $copie_texte(contenus[source.role], source.format) : ''
                 })
         }
     }

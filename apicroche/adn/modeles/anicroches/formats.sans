@@ -134,6 +134,32 @@
         }
     }
 
+    const CARACTERES_ID = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'
+
+    // Copie JSON d un texte (contenu donné dans app.adn), un paragraphe par ligne non vide, dans
+    // le premier nœud de texte riche que le format accepte ; un texte vide donne une copie vide
+    // (le document sera neuf)
+    $copie_texte = (texte, format) =>
+    {
+        const lignes = String(texte ?? '').split(/\r?\n/).map(ligne => ligne.trim()).filter(Boolean)
+        const type   = liste(dictionnaire(formats[format]).noeuds).find(type => type in noeuds)
+        const [ nom, propriete ] = Object.entries(dictionnaire(dictionnaire(noeuds[type]).proprietes))
+            .find(([ , propriete ]) => propriete?.type === 'texte_riche') ?? []
+        if (!lignes.length || !nom)
+            return ''
+
+        const bloc = liste(propriete.blocs)[0] ?? 'paragraphe'
+        const id   = Array.from(crypto.getRandomValues(new Uint8Array(12)), octet => CARACTERES_ID[octet % CARACTERES_ID.length]).join('')
+        return JSON.stringify({
+            version : VERSION,
+            root    : {
+                id       : RACINE,
+                type     : RACINE,
+                children : [ { id, type, [nom]: lignes.map(ligne => ({ type: bloc, content: [ { type: 'text', text: ligne } ] })) } ]
+            }
+        })
+    }
+
     // Texte d une source : celui de ses textes riches, un paragraphe par ligne (ou le texte brut)
     $texte_source = (contenu) =>
     {
