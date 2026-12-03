@@ -10,6 +10,7 @@ import { compiler_chemin } from './chemins.js'
 import { lire_app } from './app.js'
 import { lire_tri, analyser_tri_url } from './tri.js'
 import { creer_prise, fonctions_sockets } from './standardiste.js'
+import { rejoindre_document, recevoir_message, quitter_document, fonctions_partages } from './tisserand.js'
 
 if (!globalThis.crypto)
     globalThis.crypto = webcrypto
@@ -952,6 +953,7 @@ export const construire_routes = (schemas, index = null, options = {}) =>
             ...magasin,
             ...fonctions_mailer,
             ...fonctions_sockets,
+            ...fonctions_partages,
             $indicate,
             $add_to_data   : creer_add_to_data(data_reponse),
             $add_to_respond: creer_add_to_respond(reponse_extra),
@@ -1613,6 +1615,173 @@ export const construire_routes = (schemas, index = null, options = {}) =>
             })
 
             enregistrer_route('PATCH', chemin_pk, handler, `can_update [${champs_can_update.map(f => f.name).join(', ')}]`)
+        }
+
+        // ─── WS /<entrée>/<$pk>/<champ> (champs shared) ─────────────────────────
+
+        for (const champ of a_une_pk ? table.fields.filter(f => f.shared) : [])
+        {
+            const chemin        = `${chemin_pk}/${champ.name}`
+            const etiquette     = `WS ${chemin}`
+            const copie         = champ.shared.copy
+            const action_schema = analyser_action(champ.shared.schema)
+            const champ_lu      = champ.can_search ? champ : table.fields.find(f => f.name === copie)
+
+            const refus = (statut, message) => ({ refus: { statut, message, entetes: {} } })
+
+            // Écrire : les règles d'un PATCH du champ (can_update, restrict_update, hooks
+            // prior_update du modèle et du champ) ; renvoie la ligne, ou null
+            const peut_ecrire = async ({ $request, $context, $params, magasin }, fonctions) =>
+            {
+                if (!champ.can_update || !evaluer(champ.can_update, contexte_corps({}, $request, $context, $params)))
+                    return null
+                const ligne = await magasin.$search_one(nom_entree, restreindre(condition_pk, table.rules?.restrict_update), { $params, $context, $request })
+                if (!ligne)
+                    return null
+
+                const valeurs = { $body: {}, $request, $context, $values: {} }
+                for (const action_brut of [ table.rules?.prior_update, champ.prior_update ].filter(Boolean))
+                {
+                    const action = analyser_action(action_brut)
+                    const fn     = action && fonctions[action.nom]
+                    if (typeof fn !== 'function')
+                        throw new Error(`fonction introuvable : ${action_brut}`)
+                    try
+                    {
+                        await fn(...action.args.map(arg => valeurs[arg]))
+                    }
+                    catch (err)
+                    {
+                        if (est_reponse_deja(err))
+                            return null
+                        throw err
+                    }
+                }
+                return ligne
+            }
+
+            // Lire : les règles d'un GET de la ligne (can_search et restrict_search du modèle, et
+            // du champ ou, à défaut, de sa copie) ; renvoie la ligne, ou null
+            const peut_lire = async ({ $request, $context, $params, magasin }) =>
+            {
+                const contexte_regles = { $request, $context, $params }
+                if (table.rules?.can_search != null && !evaluer(table.rules.can_search, contexte_regles))
+                    return null
+                if (!champ_lu?.can_search?.trim() || !evaluer(champ_lu.can_search, contexte_regles))
+                    return null
+
+                const fallback = {}
+                for (const nom of table.primary)
+                {
+                    const champ_clef = table.fields.find(f => f.name === nom)
+                    if (champ_clef?.fallback)
+                        fallback[nom] = lire_valeur_repli(champ_clef, $params[nom])
+                }
+                const condition = [ table.rules?.restrict_search, champ_lu.restrict_search ].filter(Boolean).reduce(restreindre, condition_pk)
+                return await magasin.$search_one(nom_entree, condition, { $params, $context, $request, $fallback: fallback }, { enforce_rules: true })
+            }
+
+            const accueillir = async (req, params) =>
+            {
+                req.params = params
+                const rep  = new ReponseOuverture()
+
+                let requete = null
+                try
+                {
+                    requete = await ouvrir_requete(req, rep)
+                }
+                catch (err)
+                {
+                    if (!est_reponse_deja(err))
+                    {
+                        console.log(`/!\\ erreur ${etiquette} : ${err.message}`)
+                        return refus(err.code === 'ARGON2_SATURE' ? 503 : 500, 'Erreur interne')
+                    }
+                }
+                if (!requete)
+                    return { refus: await attendre_reponse(rep) }
+
+                const { $request, $context, $params, contexte_script } = requete
+
+                let prise    = null
+                let document = null
+                try
+                {
+                    // Un refus ($indicate) d'un hook retire seulement le droit d'écrire : les
+                    // fonctions sont compilées pour qu'il n'envoie aucune réponse
+                    const contexte_droits = { ...contexte_script, $indicate: () => { throw new ReponseDeja() } }
+                    if (index_routes?.script)
+                        Object.assign(contexte_droits, compiler_script(index_routes.script, contexte_droits))
+                    const fonctions = table.script ? compiler_script(table.script, contexte_droits) : {}
+
+                    const ligne_ecriture = await peut_ecrire(requete, fonctions)
+                    const ligne          = ligne_ecriture ?? await peut_lire(requete)
+                    if (!ligne)
+                        return refus(403, 'Accès refusé')
+
+                    const fn_schema = action_schema && fonctions[action_schema.nom]
+                    if (typeof fn_schema !== 'function')
+                        throw new Error(`shared.schema : fonction introuvable ${champ.shared.schema}`)
+                    const schema = await fn_schema(...action_schema.args.map(arg => ({ $row: ligne, $request, $context })[arg]))
+                    if (!schema)
+                        return refus(404, 'Document introuvable')
+
+                    // Le site lit le schéma dans l'API : un écart vient d'une page ouverte avant
+                    // une mise à jour, à recharger
+                    const version_client = $request.query?.version
+                    if (version_client !== undefined && Number(version_client) !== Number(schema.version ?? 1))
+                        return refus(409, 'Version du document différente : recharger la page')
+
+                    const parametres_pk = Object.fromEntries(table.primary.map(clef => [ clef, $params[clef] ]))
+                    prise    = creer_prise(params, $request, $context)
+                    document = await rejoindre_document({
+                        clef        : `${table.name}/${JSON.stringify(table.primary.map(clef => String($params[clef])))}/${champ.name}`,
+                        entree      : nom_entree,
+                        table       : table.name,
+                        valeurs_pk  : parametres_pk,
+                        schema,
+                        taille_max  : champ.size?.max ?? null,
+                        lire        : async () =>
+                        {
+                            const select = [ champ.name, copie ].filter(Boolean).join(';')
+                            const lue    = await fonctions_magasin.$search_one(nom_entree, condition_pk, { $params: parametres_pk }, { select })
+                            return { etat: lue?.[champ.name] ?? null, copie: copie ? lue?.[copie] ?? null : null }
+                        },
+                        enregistrer : (etat, texte) => fonctions_magasin.$update_one(nom_entree, condition_pk,
+                            { [champ.name]: etat, ...(copie ? { [copie]: texte } : {}) }, { $params: parametres_pk })
+                    }, prise, !!ligne_ecriture)
+                }
+                catch (err)
+                {
+                    prise?.retirer()
+                    if (CODES_VALIDATION.has(err.code))
+                        return refus(422, err.message)
+                    console.log(`/!\\ erreur ${etiquette} : ${err.message}`)
+                    return refus(500, 'Erreur interne')
+                }
+
+                const cookies = [].concat(rep.getHeader('set-cookie') ?? [])
+                return {
+                    prise,
+                    entetes  : cookies.map(cookie => `Set-Cookie: ${cookie}`),
+                    recevoir : (message) => recevoir_message(document, prise, message),
+                    fermer   : () => quitter_document(document, prise)
+                }
+            }
+
+            let compile
+            try
+            {
+                compile = compiler_chemin(chemin)
+            }
+            catch (err)
+            {
+                console.log(`/!\\ ${etiquette} ignoré : ${err.message}`)
+                continue
+            }
+            sockets.push({ methode: 'WS', chemin, compile, accueillir })
+            console.log(`  ${'WS'.padEnd(6)} ${chemin}  →  shared${champ.shared.copy ? ` (copie : ${champ.shared.copy})` : ''}`)
         }
 
         // ─── DELETE /<entrée>/<$pk> (@rules can_delete) ────────────────────────

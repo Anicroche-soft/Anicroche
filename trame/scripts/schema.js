@@ -1,7 +1,7 @@
 // Lecture et vérification du schéma d'un document :
 // {
 //     version    : 1,
-//     nodes      : { <type> : { children: [types], max_children: n, properties: { <nom> : propriété } } },
+//     nodes      : { <type> : { children: [types], min_children: n, max_children: n, properties: { <nom> : propriété } } },
 //     migrations : { <version> : (doc, Y) => … }
 // }
 // Une propriété est rich_text ({ type: rich_text, blocks: [types], max_blocks: n, marks: [types] }),
@@ -16,13 +16,13 @@ const CLEFS_RESERVEES  = [ 'id', 'type', 'parent', 'order', 'hidden', 'locked', 
 const liste = (valeur) =>
     valeur === undefined || valeur === null ? [] : (Array.isArray(valeur) ? valeur : [ valeur ]).map(String)
 
-const nombre = (valeur, contexte) =>
+const nombre = (valeur, contexte, minimum = 1) =>
 {
     if (valeur === undefined || valeur === null)
         return null
     const n = Number(valeur)
-    if (!Number.isInteger(n) || n < 1)
-        throw new Error(`${contexte} : nombre entier positif attendu, ${JSON.stringify(valeur)} trouvé`)
+    if (!Number.isInteger(n) || n < minimum)
+        throw new Error(`${contexte} : nombre entier ${minimum ? 'positif' : 'positif ou nul'} attendu, ${JSON.stringify(valeur)} trouvé`)
     return n
 }
 
@@ -67,9 +67,14 @@ export const lire_schema = (brut) =>
 
         nodes[type] = {
             children     : liste(description?.children),
+            min_children : nombre(description?.min_children, `${contexte}.min_children`, 0) ?? 0,
             max_children : nombre(description?.max_children, `${contexte}.max_children`),
             properties   : proprietes
         }
+        if (nodes[type].min_children && !nodes[type].children.length)
+            throw new Error(`${contexte}.min_children : le nœud n'accepte aucun enfant`)
+        if (nodes[type].max_children !== null && nodes[type].min_children > nodes[type].max_children)
+            throw new Error(`${contexte}.min_children : plus grand que max_children`)
     }
 
     if (!nodes[RACINE])

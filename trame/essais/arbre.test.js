@@ -106,3 +106,14 @@ test('repair écrit les rattachements, une seule fois', () =>
     assert.equal(trame.repair(doc1), 0)
     assert.deepEqual(forme(doc1), avant)
 })
+
+test('min_children : nœuds créés avec un document neuf', () =>
+{
+    const t = create_trame(Y, { nodes: { root: { children: [ 'texte' ], min_children: 1 }, texte: SCHEMA.nodes.texte } })
+    const doc = new Y.Doc()
+    t.init(doc)
+    t.init(doc)
+    assert.equal(t.resolve(doc).root.children.length, 1)
+    assert.equal(t.resolve(doc).root.children[0].type, 'texte')
+    assert.throws(() => create_trame(Y, { nodes: { root: { children: [ 'texte' ], min_children: 2, max_children: 1 }, texte: {} } }), /max_children/)
+})

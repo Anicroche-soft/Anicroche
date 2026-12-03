@@ -359,6 +359,22 @@ Le serveur envoie un ping à chaque connexion toutes les 25 s (`ping`) et ferme 
 
 Les connexions et les salons sont tenus en mémoire : l'API doit tourner en un seul processus.
 
+### Documents partagés
+
+Chaque champ [`shared`](modeles.md#documents-partagés--shared) ouvre une WebSocket à l'adresse de la [modification](#patch-entréeclef--modification) de sa ligne suivie du nom du champ : `WS /<entrée>/<$clef>/<champ>`. Le navigateur s'y connecte avec le fournisseur [y-websocket](https://github.com/yjs/y-websocket), dont le serveur reprend le protocole (synchronisation et présence des autres, *awareness*).
+
+L'ouverture suit le chemin des autres WebSockets (origine, `prior_respond`), puis :
+
+1. **écriture** si un `PATCH` du champ serait permis : son `can_update`, le `restrict_update` de `@rules`, et les hooks `prior_update` du modèle et du champ (appelés avec un `$values` vide ; un `$indicate` n'y répond pas, il retire seulement le droit d'écrire) ;
+2. sinon, **lecture seule** si la ligne est visible : `can_search` et `restrict_search` de `@rules` et du champ (ou, s'il n'en a pas, de sa copie). La connexion suit alors les modifications en direct, et celles qu'elle envoie sont ignorées ;
+3. sinon, refus (`403`).
+
+Le paramètre `?version=` de l'adresse, s'il est donné, doit être la version du schéma (sinon `409` : la page, ouverte avant une mise à jour, est à recharger).
+
+Chaque document ouvert est tenu en mémoire. Il est enregistré (état, et copie JSON avec `copy`) 2 s après une modification, au plus 10 s après la première d'une série, à la fermeture de sa dernière connexion, et à l'arrêt du serveur (`SIGINT`, `SIGTERM`), après les corrections de l'arbre (`repair` de trame). Une modification qui ferait dépasser la taille maximale du champ ferme la connexion (code `4413`).
+
+`$close_shared(entrée, valeurs)` enregistre les documents d'une entrée dont la clef contient les valeurs données (`$close_shared('source', { id_anicroche, version })`), puis ferme leurs connexions (code `4409`) ; elle renvoie leur nombre. À appeler avant de figer une ligne, ou quand des droits disparaissent : une connexion garde les droits de son ouverture.
+
 ---
 
 ## Chemins et captures

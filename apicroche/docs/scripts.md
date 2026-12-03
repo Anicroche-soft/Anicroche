@@ -64,6 +64,7 @@ Le bloc `@script` d'un modèle contient du JavaScript. Les fonctions déclarées
 | [`$limit`](#limit) | Limiter le nombre de passages par IP |
 | [`$send_email`](#send_email) | Envoyer un courriel |
 | [`$q`](#q) | Insérer une valeur littérale dans une condition |
+| [`$close_shared`](routes.md#documents-partagés) | Enregistrer des documents partagés, puis fermer leurs connexions (aussi dans les tâches périodiques) |
 | [`$sockets`, `$broadcast`, `$close_sockets`](routes.md#fonctions-des-websockets) | Lister les WebSockets ouvertes, envoyer un message à un salon, fermer des connexions (aussi dans les tâches périodiques) |
 | `$search_one`, `$search_all`, `$create_one`, `$create_all`, `$update_one`, `$update_all`, `$delete_one`, `$delete_all` | [Magasin](magasin.md) |
 

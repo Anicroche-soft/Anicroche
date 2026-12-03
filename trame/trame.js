@@ -76,20 +76,6 @@ export const create_trame = (Y, schema_brut) =>
         }
     }
 
-    // Document neuf : version et racine (à faire par le serveur seul, à la création)
-    const init = (doc) => doc.transact(() =>
-    {
-        if (meta(doc).get('version') === undefined)
-            meta(doc).set('version', schema.version)
-        if (!noeuds(doc).has(RACINE))
-        {
-            const racine = new Y.Map()
-            noeuds(doc).set(RACINE, racine)
-            racine.set('type', RACINE)
-            remplir_proprietes(racine, RACINE)
-        }
-    }, 'trame')
-
     // Ordre d'une nouvelle place parmi les enfants d'un parent (index : position, à la fin par défaut)
     const ordre_a = (doc, parent, index = null, sauf = null) =>
     {
@@ -120,6 +106,23 @@ export const create_trame = (Y, schema_brut) =>
         })
         return id
     }
+
+    // Document neuf : version, racine, et ses min_children premiers enfants, du premier type
+    // accepté (à faire par le serveur seul, à la création)
+    const init = (doc) => doc.transact(() =>
+    {
+        if (meta(doc).get('version') === undefined)
+            meta(doc).set('version', schema.version)
+        if (noeuds(doc).has(RACINE))
+            return
+        const racine = new Y.Map()
+        noeuds(doc).set(RACINE, racine)
+        racine.set('type', RACINE)
+        remplir_proprietes(racine, RACINE)
+        const { children, min_children } = schema.nodes[RACINE]
+        for (let i = 0; i < min_children; i++)
+            add(doc, { type: children[0] })
+    }, 'trame')
 
     const move = (doc, id, parent, index = null) =>
     {

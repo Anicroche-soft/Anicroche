@@ -201,6 +201,7 @@ export const brancher_sockets = (serveur, entrees, limiter, options) =>
         if (socket.destroyed)
         {
             liberer()
+            await accueil.fermer(1006)
             accueil.prise.retirer()
             return
         }

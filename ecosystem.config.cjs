@@ -26,11 +26,13 @@ module.exports = {
             env    : { PORT: 4004, app_version: lire_version() }
         },
         {
-            name   : "apicroche",
-            cwd    : path.join(__dirname, "apicroche"),
-            script : "npm",
-            args   : "start",
-            env    : { PORT: 4005 }
+            name         : "apicroche",
+            cwd          : path.join(__dirname, "apicroche"),
+            script       : "npm",
+            args         : "start",
+            env          : { PORT: 4005 },
+            // À l'arrêt, l'API enregistre d'abord les documents partagés ouverts (1,6 s par défaut)
+            kill_timeout : 10000
         }
     ]
 }

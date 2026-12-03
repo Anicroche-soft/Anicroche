@@ -13,7 +13,9 @@ services:
             - app_version=${app_version:-}
 
     apicroche:
-        build: ./apicroche
+        build:
+            context    : .
+            dockerfile : apicroche/Dockerfile
         container_name: apicroche
         ports:
             - "5030:5030"

@@ -11,3 +11,4 @@ services:
         volumes:
             - ./apicroche/sans.js:/app/sans.js
             - ./apicroche/adn:/app/adn
+            - ./trame:/trame

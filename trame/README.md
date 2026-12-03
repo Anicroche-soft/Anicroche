@@ -47,6 +47,7 @@ Un type de nœud décrit :
 | Clef | Défaut | Description |
 |---|---|---|
 | `children` | aucun | Types de nœuds acceptés comme enfants |
+| `min_children` | `0` | Nombre d'enfants créés par `init` dans un document neuf, du premier type de `children` (pour la racine seulement) |
 | `max_children` | illimité | Nombre maximal d'enfants |
 | `properties` | aucune | Propriétés du nœud, par nom |
 
@@ -125,7 +126,7 @@ La lecture respecte la propriété, quel que soit le contenu reçu : un bloc d'u
 
 | Fonction | Description |
 |---|---|
-| `init(doc)` | Prépare un document neuf : version et racine |
+| `init(doc)` | Prépare un document neuf : version, racine et ses `min_children` premiers enfants |
 | `from_json(doc, json)` | Remplit un document neuf depuis une copie JSON (conversion, nouveau brouillon d'une version figée) |
 | `repair(doc)` | Écrit les rattachements de l'arbre résolu (les nœuds ignorés restent tels quels) et renvoie le nombre de nœuds corrigés |
 | `migrate(doc)` | Passe le document à la version du schéma par ses `migrations`, et renvoie `false` sans rien changer s'il vient d'une version plus récente |

@@ -9,9 +9,13 @@
     },
     "dependencies": {
         "jose": "^6.0.11",
+        "lib0": "^0.2.120",
         "mysql2": "^3.11.5",
         "nodemailer": "^6.10.1",
         "nodemon": "^3.1.9",
-        "ws": "^8.23.1"
+        "trame": "file:../trame",
+        "ws": "^8.23.1",
+        "y-protocols": "^1.0.7",
+        "yjs": "^13.6.33"
     }
 }

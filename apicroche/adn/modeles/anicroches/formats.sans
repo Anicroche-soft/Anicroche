@@ -77,6 +77,8 @@
         const nodes = {
             [RACINE] : { children: liste(format.noeuds).filter(type => type in noeuds) }
         }
+        if (nombre.min)
+            nodes[RACINE].min_children = nombre.min
         if (Number.isFinite(nombre.max))
             nodes[RACINE].max_children = nombre.max
 
@@ -102,7 +104,7 @@
 
     // Descriptions données au site par GET /types : libellé de chaque type de nœud, et schéma de
     // trame de chaque format avec le nombre de nœuds à sa racine (min : nœuds créés avec un
-    // document neuf)
+    // document neuf, min_children du schéma)
     $decrire_sources = () => ({
         noeuds  : Object.fromEntries(Object.entries(noeuds)
             .map(([type, noeud]) => [ type, { libelle: typeof noeud?.libelle === 'string' ? noeud.libelle : type } ])),

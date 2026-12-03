@@ -116,6 +116,7 @@ Déclare la liste des champs de la table. Chaque champ est un dictionnaire `{ }`
 | `can_update`, `prior_update`, `post_update` | Route automatique `PATCH` (voir [Routes](routes.md#patch-entréeclef--modification)) |
 | `can_search`, `restrict_search`, `prior_search`, `post_search` | Routes automatiques `GET` (voir [Routes](routes.md#get-table-et-get-entréeclef--recherche)) |
 | `rev_can_search`, `rev_restrict_search` | Accès à une relation dans le sens inverse (voir [Routes](routes.md#accès-aux-relations)) |
+| `shared` | [Document partagé](#documents-partagés--shared) d'un champ `binary`, édité à plusieurs en direct |
 
 ### `type`
 
@@ -160,6 +161,32 @@ La valeur est chiffrée avant l'écriture et déchiffrée automatiquement à la 
 Un champ `binary` contient des octets bruts, par exemple l'état d'un document. Les scripts lisent un `Buffer` et peuvent écrire un `Buffer` ou un `Uint8Array` ; toute autre valeur est refusée (code `TYPE_VIOLATION`, réponse `422`). Les routes le transmettent en texte base64, dans les deux sens (voir [Routes](routes.md#valeurs-binaires)).
 
 Une condition sur un champ binaire n'a de sens que pour tester sa présence (`#etat = :o`, `#etat != :o`).
+
+#### Documents partagés — `shared`
+
+Un champ `binary` avec `shared` contient un document [Yjs](https://docs.yjs.dev) à nœuds, décrit par [trame](../../trame/README.md), que plusieurs personnes modifient en même temps par une [WebSocket](routes.md#documents-partagés) ouverte automatiquement :
+
+```
+{
+    name         : etat
+    type         : binary
+    size         : 0-8mb
+    count        : 0-1
+    can_update   : ':)'
+    prior_update : $verifier_modification($request)
+    shared       : {
+        schema : "$schema_document($row)"
+        copy   : contenu
+    }
+}
+```
+
+| Propriété | Description |
+|---|---|
+| `schema` | Fonction du `@script` qui renvoie le schéma de trame du document. Arguments reconnus : `$row` (la ligne), `$request`, `$context`. Renvoyer `null` refuse l'ouverture (`404`) |
+| `copy` | Champ `text` du modèle qui reçoit la copie JSON du document (`to_json` de trame), écrite à chaque enregistrement ; facultatif |
+
+Le champ garde l'état complet du document. Sans état, le document est construit à l'ouverture depuis sa copie JSON (par exemple, celle d'une version figée dont l'état a été vidé), sinon il est neuf. Une copie qui n'est pas du JSON n'est jamais écrasée : le document refuse de s'ouvrir tant qu'elle n'a pas été convertie. La taille de l'état est limitée par `size`.
 
 #### Champs `order`
 

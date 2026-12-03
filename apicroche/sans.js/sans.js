@@ -9,6 +9,7 @@ import {charger_modeles}  from "./analyseur_sans.js"
 import {construire_base}  from "./scripts/batisseur.js"
 import {construire_routes, appliquer_cors, analyser_taille_corps, convertir_duree_en_secondes} from "./scripts/routeur.js"
 import { brancher_sockets } from "./scripts/standardiste.js"
+import { enregistrer_documents } from "./scripts/tisserand.js"
 import { demarrer_taches_periodiques, executer_actions_prior_run } from "./scripts/planificateur.js"
 import { construire_limites } from "./scripts/limiteur.js"
 import { correspondre_chemin } from "./scripts/chemins.js"
@@ -301,6 +302,15 @@ brancher_sockets(serveur, sockets, limiter, {
     taille_message    : analyser_taille_corps(options_sockets.message_limit ?? '1mb'),
     connexions_par_ip : Number(options_sockets.connections_per_ip ?? 20)
 })
+
+// Un arrêt (redémarrage par PM2 ou nodemon) enregistre d'abord les documents partagés ouverts
+const arreter = async () =>
+{
+    await enregistrer_documents().catch(err => console.log(`/!\\ documents non enregistrés à l'arrêt : ${err.message}`))
+    process.exit(0)
+}
+for (const signal of [ 'SIGINT', 'SIGTERM', 'SIGUSR2' ])
+    process.once(signal, arreter)
 
 serveur.listen(adn.port, () =>
     {

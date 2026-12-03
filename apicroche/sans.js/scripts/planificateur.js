@@ -1,5 +1,6 @@
 import { creer_fonctions_magasin } from './magasin.js'
 import { fonctions_sockets } from './standardiste.js'
+import { fonctions_partages } from './tisserand.js'
 import { creer_fonctions_mailer } from './mailer.js'
 import { evaluer } from './augure.js'
 import { lister_fonctions_script } from '../analyseur_sans.js'
@@ -90,6 +91,7 @@ const creer_contexte_base = (schemas) => ({
     ...creer_fonctions_magasin(schemas),
     ...creer_fonctions_mailer(),
     ...fonctions_sockets,
+    ...fonctions_partages,
     $body: {},
     $request: {
         headers: {},

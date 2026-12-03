@@ -446,6 +446,8 @@ const transformer_champ = (champ_brut, champs_dans_unique) =>
         champ.values = type_res.values
     if (type_res.binary)
         champ.binary = true
+    if (champ_brut.shared !== undefined)
+        champ.shared = champ_brut.shared
     if (type_res.order)
     {
         champ.order    = true
@@ -607,6 +609,24 @@ const transformer_modele = (annotations) =>
             throw new Error(`@fields : le champ \`${champ.name}\` avec fallback doit faire partie de @primary`)
         if (champ.fallback !== 'list' && champ.fallback_default.length)
             throw new Error(`@fields : fallback_default de \`${champ.name}\` n'est accepté qu'avec fallback : list`)
+    }
+
+    // Document partagé : un champ binary, dont le schéma vient d'une fonction du @script, et
+    // dont la copie JSON va dans un champ text
+    for (const champ of champs.filter(champ => champ.shared !== undefined))
+    {
+        const shared = champ.shared
+        if (!champ.binary)
+            throw new Error(`@fields : shared de \`${champ.name}\` demande un champ binary`)
+        if (!shared || typeof shared !== 'object' || typeof shared.schema !== 'string')
+            throw new Error(`@fields : shared de \`${champ.name}\` : { schema : "$fonction($row)", copy : champ } attendu`)
+        if (shared.copy !== undefined)
+        {
+            const copie = champs.find(autre => autre.name === shared.copy)
+            if (!copie || !['text', 'mediumtext', 'longtext'].includes(copie.type))
+                throw new Error(`@fields : shared de \`${champ.name}\` : copy doit désigner un champ text du modèle`)
+        }
+        champ.shared = { schema: shared.schema, copy: shared.copy ?? null }
     }
 
     const modele = {
@@ -1138,9 +1158,13 @@ const lister_hooks_modele = (table) =>
 {
     const hooks = []
     for (const champ of table.fields)
+    {
         for (const clef of ['prior_create', 'post_create', 'prior_update', 'post_update', 'prior_search', 'post_search'])
             if (champ[clef])
                 hooks.push({ action: champ[clef], etiquette: `${clef} du champ \`${champ.name}\`` })
+        if (champ.shared)
+            hooks.push({ action: champ.shared.schema, etiquette: `shared.schema du champ \`${champ.name}\`` })
+    }
     for (const clef of ['prior_search', 'post_search', 'prior_create', 'post_create', 'prior_update', 'post_update', 'prior_delete', 'post_delete'])
         if (table.rules?.[clef])
             hooks.push({ action: table.rules[clef], etiquette: `${clef} de @rules` })
