@@ -45,8 +45,8 @@
     }
 ]
 
-# Chaque puce mène à une page par le nom de sa route (app.adn) : la puce Profil ramène au dernier
-# onglet affiché (profil ou compte). Explorer et Créer n'ont pas encore de page
+# Chaque puce mène à une page par le nom de sa route (app.adn) : la puce Compte (nommée profil)
+# ramène au dernier onglet affiché (profil ou compte). Explorer et Créer n'ont pas encore de page
 <nav #menu>
     boite-ancre [accueil, Accueil, $actif : [$puce = accueil] ? :)]
         icone-maison
@@ -75,12 +75,12 @@
             <span>
                 "Compte"
     @else-if [$connecte]
-        boite-ancre [profil, Profil, $actif : [$puce = profil] ? :)]
+        boite-ancre [profil, Compte, $actif : [$puce = profil] ? :)]
             icone-masque
             <span>
-                "Profil"
+                "Compte"
     @else
-        boite-ancre [connexion, Profil, $actif : [$puce = profil] ? :)]
+        boite-ancre [connexion, Connexion, $actif : [$puce = profil] ? :)]
             icone-masque
             <span>
                 "Connexion"
