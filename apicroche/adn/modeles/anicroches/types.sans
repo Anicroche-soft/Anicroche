@@ -40,8 +40,8 @@
 ]
 
 # GET /types donne la configuration de tous les types, la même pour tous : { anicroches,
-# parametres, sources } (types de paramètres : voir parametres/types_parametres.sans ;
-# sources : voir formats.sans). Le site la garde en mémoire jusqu à son actualisation
+# parametres, noeuds, formats } (types de paramètres : voir parametres/types_parametres.sans ;
+# types de nœuds et formats des sources : voir formats.sans). Le site la garde en mémoire jusqu à son actualisation
 @routes [
     {
         path   : /types
@@ -61,7 +61,7 @@
     const IDENTIFIANT_PAR_DEFAUT = 15
     const NOMBRE_PAR_DEFAUT      = '1-1'
 
-    // Formats de source, décrits dans sources d app.adn (voir formats.sans) : ils décident du
+    // Formats de source, décrits dans types_formats d app.adn (voir formats.sans) : ils décident du
     // schéma du document, de son édition et de son affichage dans le site
     const FORMATS = $noms_formats()
 
@@ -158,7 +158,7 @@
         for (const [nom, type] of types_completes)
             anicroches[nom] = decrire_type(type)
 
-        return $indicate(200, 'Types récupérés', { anicroches, parametres: $decrire_types_parametres(), sources: $decrire_sources() })
+        return $indicate(200, 'Types récupérés', { anicroches, parametres: $decrire_types_parametres(), ...$decrire_sources() })
     }
 
     // ─── Exceptions ──────────────────────────────────────────────────────────

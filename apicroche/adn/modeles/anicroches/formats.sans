@@ -1,17 +1,15 @@
-# Formats des sources, décrits dans la clef sources d app.adn. Chaque source est un document
-# à nœuds (voir trame/README.md), dont le format fixe le schéma :
-# - version : version du schéma des documents (1 par défaut), à augmenter avec une migration
-#             quand un changement rend les documents existants incompatibles ;
-# - noeuds  : types de nœuds, chacun avec son libellé (par défaut, le type), les types de ses
-#             enfants (enfants, par défaut aucun) et ses propriétés (proprietes), chacune d un
-#             type parmi texte_riche, texte, nombre et booleen ; une propriété texte_riche
-#             liste ses types de blocs (blocs, le premier par défaut), le nombre de blocs
-#             (nombre_blocs, par défaut 1-N) et ses marques permises (marques, par défaut
-#             aucune) ;
-# - formats : formats de source, chacun avec les types de nœuds acceptés à sa racine (noeuds),
-#             leur nombre (nombre, par défaut 1-N) et des contraintes propres au format, qui
-#             remplacent les options de propriétés des nœuds
-#             (contraintes : { <nœud> : { <propriété> : { blocs, nombre_blocs, marques } } }).
+# Formats des sources, décrits dans app.adn. Chaque source est un document à nœuds (voir
+# trame/README.md), dont le format fixe le schéma :
+# - types_noeuds  : types de nœuds, chacun avec son libellé (par défaut, le type), les types de
+#                   ses enfants (enfants, par défaut aucun) et ses propriétés (proprietes),
+#                   chacune d un type parmi texte_riche, texte, nombre et booleen ; une
+#                   propriété texte_riche liste ses types de blocs (blocs, le premier par
+#                   défaut), le nombre de blocs (nombre_blocs, par défaut 1-N) et ses marques
+#                   permises (marques, par défaut aucune) ;
+# - types_formats : formats de source, chacun avec les types de nœuds acceptés à sa racine
+#                   (noeuds), leur nombre (nombre, par défaut 1-N) et des contraintes propres
+#                   au format, qui remplacent les options de propriétés des nœuds
+#                   (contraintes : { <nœud> : { <propriété> : { blocs, nombre_blocs, marques } } }).
 # Le format titre donne le titre de chaque version (voir types.sans).
 
 @actions [
@@ -30,10 +28,12 @@
     const dictionnaire     = (valeur) => est_dictionnaire(valeur) ? valeur : {}
     const liste            = (valeur) => Array.isArray(valeur) ? valeur.map(String) : []
 
-    const sources = dictionnaire($app.sources)
-    const version = Number.isInteger(sources.version) && sources.version > 0 ? sources.version : 1
-    const noeuds  = dictionnaire(sources.noeuds)
-    const formats = dictionnaire(sources.formats)
+    // Version du schéma des documents, à augmenter avec une migration (dans trame, migrations du
+    // schéma) quand un changement rend les documents existants incompatibles
+    const VERSION = 1
+
+    const noeuds  = dictionnaire($app.types_noeuds)
+    const formats = dictionnaire($app.types_formats)
 
     // « 1-N » donne { min: 1, max: Infinity }, et null pour une valeur invalide (types.sans, qui a
     // la même fonction, est évalué après ce fichier)
@@ -91,7 +91,7 @@
             }
         }
 
-        return { version, nodes }
+        return { version: VERSION, nodes }
     }
 
     const schemas = new Map(Object.keys(formats).map(nom => [ nom, schema_format(nom) ]))
@@ -100,10 +100,10 @@
 
     $schema_format = (nom) => schemas.get(nom) ?? null
 
-    // Description donnée au site par GET /types : schéma de trame de chaque format, nombre de
-    // nœuds à sa racine (min : nœuds créés avec un document neuf) et libellé de chaque nœud
+    // Descriptions données au site par GET /types : libellé de chaque type de nœud, et schéma de
+    // trame de chaque format avec le nombre de nœuds à sa racine (min : nœuds créés avec un
+    // document neuf)
     $decrire_sources = () => ({
-        version,
         noeuds  : Object.fromEntries(Object.entries(noeuds)
             .map(([type, noeud]) => [ type, { libelle: typeof noeud?.libelle === 'string' ? noeud.libelle : type } ])),
         formats : Object.fromEntries([ ...schemas ].map(([nom, schema]) =>
@@ -131,12 +131,10 @@
     // Signale les valeurs invalides, ignorées ou remplacées par leur valeur par défaut
     $verifier_formats_sources = () =>
     {
-        const avertir = (message) => console.log(`/!\\ app.adn : sources : ${message}`)
+        const avertir = (message) => console.log(`/!\\ app.adn : ${message}`)
 
-        if (!est_dictionnaire($app.sources))
-            return avertir(`la clef sources doit décrire les nœuds et les formats des sources`)
-        if (sources.version !== undefined && version !== sources.version)
-            avertir(`version doit être un nombre entier positif`)
+        if (!est_dictionnaire($app.types_noeuds))
+            avertir(`types_noeuds doit décrire les types de nœuds des sources`)
 
         for (const [type, noeud] of Object.entries(noeuds))
         {
@@ -164,7 +162,7 @@
         }
 
         if (!Object.keys(formats).length)
-            avertir(`aucun format de source (formats)`)
+            avertir(`types_formats doit décrire au moins un format de source`)
 
         for (const [nom, format] of Object.entries(formats))
         {

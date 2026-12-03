@@ -46,36 +46,34 @@ types_anicroches : {
     }
 }
 
-sources : {
-    version : 1
-    noeuds  : {
-        texte : {
-            libelle    : Texte
-            proprietes : {
+types_noeuds : {
+    texte : {
+        libelle    : Texte
+        proprietes : {
+            contenu : {
+                type    : texte_riche
+                blocs   : [ paragraphe ]
+                marques : []
+            }
+        }
+    }
+}
+
+types_formats : {
+    titre : {
+        noeuds      : [ texte ]
+        nombre      : 1-1
+        contraintes : {
+            texte : {
                 contenu : {
-                    type    : texte_riche
-                    blocs   : [ paragraphe ]
-                    marques : []
+                    nombre_blocs : 1-1
                 }
             }
         }
     }
-    formats : {
-        titre : {
-            noeuds      : [ texte ]
-            nombre      : 1-1
-            contraintes : {
-                texte : {
-                    contenu : {
-                        nombre_blocs : 1-1
-                    }
-                }
-            }
-        }
-        texte : {
-            noeuds : [ texte ]
-            nombre : 1-N
-        }
+    texte : {
+        noeuds : [ texte ]
+        nombre : 1-N
     }
 }
 
