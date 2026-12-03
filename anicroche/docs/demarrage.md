@@ -103,9 +103,20 @@ Le serveur sert une page unique : toute adresse qui ne correspond pas à un fich
 | `/systeme/images/<chemin>` | `adn/images/` (recherche récursive) |
 | `/systeme/fontes/<chemin>` | `adn/fontes/` (recherche récursive) |
 | `/systeme/scripts/<fichier>` | Moteur du cadriciel (`avec.js/scripts/`) |
+| `/systeme/modules/<paquet>/<fichier>` | Fichiers des [dépendances](#dépendances) (`node_modules/<paquet>/`) |
 | toute autre adresse | la page de l'application, construite par le serveur ou vide (voir [Rendu côté serveur](#rendu-côté-serveur)) |
 
 Les routes `/systeme/app.adn` et `/systeme/modeles/` ne répondent qu'aux requêtes du cadriciel (en-tête `X-AC-Composant: true`) ; une visite directe renvoie la page de l'application. Les chemins qui sortent de leur dossier (`..`) sont refusés.
+
+## Dépendances
+
+Les paquets de `dependencies` dans `package.json`, et leurs propres dépendances, sont servis au navigateur sous `/systeme/modules/<paquet>/` (seulement les fichiers du paquet). La page contient une carte d'import (`<script type="importmap">`), tirée du champ `exports` de chaque paquet (conditions `browser`, `import`, `module`, puis `default`) : un script les importe par leur nom, comme dans Node.
+
+```javascript
+const Y = await import('yjs')
+```
+
+Le rendu côté serveur les trouve directement dans `node_modules`. Un paquet ajouté ou mis à jour n'est servi qu'après un redémarrage du serveur. Le service worker met chaque fichier en cache à son premier chargement, jusqu'à la version suivante du site.
 
 ## Rendu côté serveur
 

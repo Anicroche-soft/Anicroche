@@ -6,5 +6,12 @@
     "scripts": {
         "start": "node avec.js/avec.js",
         "dev": "node --watch avec.js/avec.js"
+    },
+    "dependencies": {
+        "lib0": "^0.2.120",
+        "trame": "file:../trame",
+        "y-protocols": "^1.0.7",
+        "y-websocket": "^3.1.0",
+        "yjs": "^13.6.33"
     }
 }

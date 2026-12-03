@@ -4,7 +4,7 @@ import http from "http"
 import fs   from "fs"
 
 import {generer_adn} from "./analyseur_adn.js"
-import {resoudre_composant} from "./composants.js"
+import {resoudre_composant, carte_import} from "./composants.js"
 import {rendre_page, assembler_page, statut_rendu} from "./rendu/rendu.js"
 
 console.log(`\
@@ -93,7 +93,10 @@ const lire_index = () =>
 
     if (balises.length)
         html = html.replace(/(<link rel="canonical"[^>]*>)/, `$1\n        ${balises.join(`\n        `)}`)
-    return html
+
+    // La carte d'import précède tout module : les dépendances s'importent par leur nom
+    const carte = JSON.stringify(carte_import()).replaceAll(`<`, `\\u003c`)
+    return html.replace(/(\s*<script type="module")/, `\n        <script type="importmap">${carte}</script>$1`)
 }
 
 // Adresse sans le paramètre `?sans-js`, chemin et paramètres compris
@@ -306,6 +309,12 @@ const serveur = http.createServer(async (req, rep) =>
             return
         }
 
+        if (reponse.statut === 404)
+        {
+            rep.writeHead(404)
+            rep.end("Fichier introuvable")
+            return
+        }
         if (reponse.statut !== 200)
         {
             rep.writeHead(500)

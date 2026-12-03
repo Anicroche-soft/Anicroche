@@ -1,5 +1,5 @@
 **/node_modules
 .git
 .env
-anicroche
 apicroche/depot
+anicroche/node_modules

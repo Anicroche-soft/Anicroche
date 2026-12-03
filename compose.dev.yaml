@@ -5,6 +5,7 @@ services:
         volumes:
             - ./anicroche/avec.js:/app/avec.js
             - ./anicroche/adn:/app/adn
+            - ./trame:/trame
 
     apicroche:
         command: npm run dev

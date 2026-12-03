@@ -1,7 +1,9 @@
 services:
 
     anicroche:
-        build: ./anicroche
+        build:
+            context    : .
+            dockerfile : anicroche/Dockerfile
         container_name: anicroche
         ports:
             - "4030:4030"

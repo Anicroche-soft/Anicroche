@@ -32,7 +32,7 @@ const parcourir_modifications = (dossier, etat = {date: 0, nombre: 0}) =>
     for (const entree of fs.readdirSync(dossier, {withFileTypes: true}))
     {
         const chemin = path.join(dossier, entree.name)
-        if (entree.isDirectory())
+        if (entree.isDirectory() && entree.name !== "node_modules")
             parcourir_modifications(chemin, etat)
         else if (entree.isFile())
         {
@@ -51,8 +51,12 @@ const suffixe_dev = () =>
     {
         const adn    = parcourir_modifications("adn")
         const moteur = parcourir_modifications("avec.js")
-        const empreinte = Math.round(Math.max(adn.date, moteur.date)).toString(36)
-            + (adn.nombre + moteur.nombre).toString(36)
+        // trame, dépendance locale servie au navigateur, change aussi en développement
+        const trame  = fs.existsSync("node_modules/trame")
+            ? parcourir_modifications(fs.realpathSync("node_modules/trame"))
+            : {date: 0, nombre: 0}
+        const empreinte = Math.round(Math.max(adn.date, moteur.date, trame.date)).toString(36)
+            + (adn.nombre + moteur.nombre + trame.nombre).toString(36)
         return `-dev.${empreinte}`
     }
     catch (erreur)
@@ -120,6 +124,7 @@ const types_mime = {
     ".html":  "text/html",
     ".css":   "text/css",
     ".js":    "application/javascript",
+    ".mjs":   "application/javascript",
     ".json":  "application/json",
     ".txt":   "text/plain",
 
@@ -142,9 +147,135 @@ const types_utf8 = [
     ".html",
     ".css",
     ".js",
+    ".mjs",
     ".json",
     ".txt"
 ]
+
+// ─── Modules (dépendances du site) ────────────────────────────────────────────
+
+// Les dépendances de package.json, et les leurs, sont servies au navigateur sous
+// /systeme/modules/<paquet>/<fichier> ; la carte d'import (insérée dans la page) y fait
+// correspondre leurs noms (`import * as Y from "yjs"`), selon le champ exports de chaque paquet
+const PREFIXE_MODULES  = "/systeme/modules"
+const CONDITIONS       = ["browser", "import", "module", "default"]
+
+const lire_paquet = (nom) =>
+{
+    try
+    {
+        return JSON.parse(fs.readFileSync(path.join("node_modules", nom, "package.json"), "utf8"))
+    }
+    catch (erreur)
+    {
+        return null
+    }
+}
+
+// Cible d'une entrée de exports pour un navigateur : texte, liste, ou conditions imbriquées
+const choisir_cible = (cible) =>
+{
+    if (typeof cible === "string")
+        return cible
+    if (Array.isArray(cible))
+        return cible.map(choisir_cible).find(Boolean) ?? null
+    if (cible && typeof cible === "object")
+        for (const condition of CONDITIONS)
+            if (condition in cible)
+                return choisir_cible(cible[condition])
+    return null
+}
+
+const sans_point = (chemin) => chemin.replace(/^\.\//, "")
+
+// Correspondances d'un paquet : son nom, ses sous-chemins exportés, et tout autre fichier
+// par son chemin (« paquet/fichier.js »)
+const correspondances_paquet = (nom, paquet) =>
+{
+    const base    = `${PREFIXE_MODULES}/${nom}/`
+    const imports = {[`${nom}/`]: base}
+    let exports   = paquet.exports
+
+    if (exports === undefined)
+    {
+        imports[nom] = base + sans_point(paquet.module ?? paquet.main ?? "index.js")
+        return imports
+    }
+    if (typeof exports === "string" || Array.isArray(exports)
+     || !Object.keys(exports).some(clef => clef.startsWith(".")))
+        exports = {".": exports}
+
+    for (const [clef, valeur] of Object.entries(exports))
+    {
+        const cible = choisir_cible(valeur)
+        if (!cible || !/\.m?js$|\/\*$/.test(cible))
+            continue
+        if (clef === ".")
+            imports[nom] = base + sans_point(cible)
+        else if (clef.endsWith("/*") && cible.endsWith("/*"))
+            imports[`${nom}/${sans_point(clef).slice(0, -1)}`] = base + sans_point(cible).slice(0, -1)
+        else if (!clef.includes("*"))
+            imports[`${nom}/${sans_point(clef)}`] = base + sans_point(cible)
+    }
+    return imports
+}
+
+// Paquets servis : les dépendances de package.json, puis les leurs, présentes dans node_modules
+const lister_paquets = () =>
+{
+    const racine = JSON.parse(fs.readFileSync("package.json", "utf8"))
+    const a_voir = Object.keys(racine.dependencies ?? {})
+    const vus    = new Map()
+    while (a_voir.length)
+    {
+        const nom = a_voir.shift()
+        if (vus.has(nom))
+            continue
+        const paquet = lire_paquet(nom)
+        if (!paquet)
+            continue
+        vus.set(nom, paquet)
+        a_voir.push(...Object.keys(paquet.dependencies ?? {}), ...Object.keys(paquet.peerDependencies ?? {}))
+    }
+    return vus
+}
+
+const paquets = (() =>
+{
+    try
+    {
+        return lister_paquets()
+    }
+    catch (erreur)
+    {
+        return new Map()
+    }
+})()
+
+export const carte_import = () =>
+{
+    const imports = {}
+    for (const [nom, paquet] of paquets)
+        Object.assign(imports, correspondances_paquet(nom, paquet))
+    return {imports}
+}
+
+// Fichier d'un paquet servi, ou null : seulement à l'intérieur du dossier du paquet
+const resoudre_module = (url) =>
+{
+    const chemin = decodeURIComponent(url.split("?")[0].slice(PREFIXE_MODULES.length + 1))
+    const nom    = [...paquets.keys()]
+        .filter(paquet => chemin.startsWith(`${paquet}/`))
+        .sort((a, b) => b.length - a.length)[0]
+    if (!nom)
+        return null
+
+    const dossier = path.resolve("node_modules", nom)
+    const fichier = path.resolve(dossier, chemin.slice(nom.length + 1))
+    if (!fichier.startsWith(dossier + path.sep) || !fs.existsSync(fichier) || !fs.statSync(fichier).isFile())
+        return null
+    return fichier
+}
 
 export const rechercher_fichier = (dossier, nom, recursif) =>
 {
@@ -196,6 +327,18 @@ const completer_environnement = (contenu, clefs) =>
 // { statut: 500 } si le fichier n'existe pas, sinon { statut: 200, type, contenu }
 export const resoudre_composant = (url, entetes = {}) =>
 {
+    if (url.startsWith(`${PREFIXE_MODULES}/`))
+    {
+        const fichier = resoudre_module(url)
+        if (!fichier)
+            return {statut: 404}
+        const ext = path.extname(fichier).toLowerCase()
+        let type  = types_mime[ext] || "application/octet-stream"
+        if (types_utf8.includes(ext))
+            type += "; charset=utf-8"
+        return {statut: 200, type, contenu: fs.readFileSync(fichier)}
+    }
+
     let chemin = null
     let infos  = null
     for (const prefixe in composants)

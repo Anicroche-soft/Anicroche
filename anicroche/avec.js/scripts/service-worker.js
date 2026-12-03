@@ -17,6 +17,7 @@ const ASSETS_A_CACHER = [
     '/systeme/scripts/decorateur.js',
     '/systeme/scripts/sculpteur.js',
     '/systeme/scripts/scribe.js',
+    '/systeme/scripts/tisserand.js',
     '/systeme/images/favicon.svg',
     '/systeme/images/favicon.ico',
     '/systeme/app.webmanifest'

@@ -68,3 +68,47 @@ La fonction peut modifier l'objet reçu, ou renvoyer un objet dont les propriét
 ```
 
 `$add_action` renvoie une fonction qui retire l'action. Une action enregistrée dans un `@script` est retirée automatiquement quand l'instance du modèle est démontée.
+
+## Documents partagés — `$open_shared`
+
+`$open_shared(ressource, options)` ouvre un document partagé de l'API (champ [`shared`](../../apicroche/docs/modeles.md#documents-partagés--shared) de sans.js) : un document [Yjs](https://docs.yjs.dev) à nœuds, décrit par [trame](../../trame/README.md), modifié à plusieurs en direct. `ressource` est l'adresse de sa WebSocket, relative à l'API comme pour les requêtes (`'source/accueil/contenu/1/1/fr/FR/etat'`) ; la connexion passe par le fournisseur y-websocket, qui se reconnecte de lui-même (après un redémarrage de l'API, par exemple).
+
+| Option | Description |
+|---|---|
+| `schema` | Schéma de trame du document. **Obligatoire** ; sa version est envoyée à l'API, qui refuse un document d'une autre version |
+| `params` | Paramètres ajoutés à l'adresse (`{ profil: $profil.id }` : le navigateur ne peut pas poser d'en-tête sur une WebSocket) |
+| `presence` | Champs de présence de cet utilisateur, vus des autres (`{ nom, teinte }`) |
+| `on_change` | Fonction appelée avec le document après une modification (locale ou non), un changement de présence, de connexion ou d'annulation, au plus une fois par image : elle met à jour les variables du modèle |
+
+La fonction renvoie une promesse du document (Yjs est chargé à la première ouverture) :
+
+| Propriété | Description |
+|---|---|
+| `doc`, `trame`, `provider`, `awareness`, `undo_manager` | Le `Y.Doc`, la trame du schéma, le fournisseur y-websocket, la présence et le `Y.UndoManager` |
+| `status` | `connecting`, `connected`, `disconnected` ou `closed` |
+| `synced` | Vrai une fois le document reçu de l'API |
+| `closed` | Raison d'une fermeture par l'API, après laquelle le document ne se reconnecte plus : `closed` (document fermé, par exemple à la parution de sa version) ou `too_large` (document trop volumineux) ; `null` sinon |
+| `resolve()`, `to_json()`, `add(noeud)`, `move(id, parent, index)`, `remove(id)` | Fonctions de trame, appliquées au document |
+| `undo()`, `redo()`, `can_undo()`, `can_redo()` | Annuler ou rétablir les modifications locales seulement (celles des autres restent) |
+| `track_origin(origine)` | Faire aussi annuler les modifications d'un autre outil, qui écrit avec sa propre origine de transaction (l'éditeur de texte, par exemple) |
+| `set_presence(champs)`, `presence()` | Modifier sa présence ; lire celle des autres (`[{ client, … }]`) |
+| `close()` | Fermer le document |
+
+```
+@script [
+    $noeuds = []
+
+    $ouvrir = async () =>
+    {
+        const format = $types_formats.texte
+        await $open_shared(`source/${$id}/contenu/1/${$version}/fr/FR/etat`, {
+            schema    : format.schema,
+            params    : { profil: $profil?.id },
+            on_change : (document) => { $noeuds = document.resolve().root.children }
+        })
+    }
+]
+```
+
+Un document ouvert dans un `@script` est fermé automatiquement quand l'instance du modèle est démontée. Pendant le [rendu côté serveur](demarrage.md#rendu-côté-serveur), il ne se connecte jamais.
+

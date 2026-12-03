@@ -1,4 +1,5 @@
 import { definir_variable_racine, initialiser_sculpteur, enregistrer_nettoyage, observer_variable_racine } from './sculpteur.js'
+import { creer_open_shared } from './tisserand.js'
 
 // Chargée en premier par l'architecte, pour que la bannière de la console (nom et version du
 // site) soit le premier affichage ; null en cas d'échec
@@ -133,6 +134,8 @@ export const initialiser_heraut = async (adn_charge) =>
 
         return url
     }
+
+    definir_variable_racine(`$open_shared`, creer_open_shared(construire_url_api))
 
     definir_variable_racine(`$create`, async (resource, genes) => {
         const url = construire_url_api(resource)
