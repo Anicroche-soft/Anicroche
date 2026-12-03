@@ -40,6 +40,10 @@ Toute évolution d'un cadriciel visible par son utilisateur (nouvelle instructio
 - `avec.js/scripts/` : moteur client (`batisseur`, `augure`, `sculpteur`, `navigateur`, `heraut`, `scribe`, `architecte`, `decorateur`, `service-worker`)
 - `avec.js/avec.js` : serveur HTTP ; `avec.js/composants.js` : résolution des fichiers servis (`/systeme/…`) ; `avec.js/rendu/` : rendu côté serveur (sans le cookie `avec-js` posé par le JavaScript, ou avec `?sans-js`) — mini-DOM maison (`dom.js`), environnement de navigateur simulé (`environnement.js`), un worker par rendu (`ouvrier.js`, `rendu.js`)
 
+### trame (moteur des documents)
+
+- `trame/` : moteur commun des documents collaboratifs (nœuds à plat dans Yjs, arbre résolu, ordres fractionnaires, texte riche, copie JSON, migrations), exécuté à l'identique par l'API et le site ; sans dépendance (Yjs et le schéma lui sont passés par `create_trame(Y, schema)`), avec son propre `package.json` pour pouvoir être publié ; documentation dans `trame/README.md`, essais par `npm test`
+
 ## Commandes
 
 Depuis la racine (variables lues dans `.env`, voir `.env.example`) :

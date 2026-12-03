@@ -1,0 +1,16 @@
+{
+    "name": "trame",
+    "version": "0.1.0",
+    "description": "Moteur de documents collaboratifs à nœuds sur Yjs : arbre résolu, ordres fractionnaires, texte riche, copie JSON",
+    "type": "module",
+    "private": true,
+    "exports": {
+        ".": "./trame.js"
+    },
+    "scripts": {
+        "test": "node --test \"essais/*.test.js\""
+    },
+    "devDependencies": {
+        "yjs": "^13.6.0"
+    }
+}

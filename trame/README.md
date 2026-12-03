@@ -1,0 +1,142 @@
+# trame
+
+Moteur de documents collaboratifs à nœuds, sur [Yjs](https://docs.yjs.dev). Il est écrit une fois et exécuté à l'identique par l'API (sans.js) et par le site (avec.js) : tous calculent le même arbre à partir du même document, même après des modifications simultanées ou faites hors connexion.
+
+Il n'a aucune dépendance : l'application lui fournit Yjs et le schéma de ses documents.
+
+```javascript
+import * as Y           from 'yjs'
+import { create_trame } from 'trame'
+
+const trame = create_trame(Y, schema)
+const doc   = new Y.Doc()
+trame.init(doc)
+const id = trame.add(doc, { type: 'texte' })
+trame.to_json(doc)
+```
+
+Yjs est passé en paramètre pour qu'une seule copie en soit chargée : deux copies ne reconnaissent pas les types l'une de l'autre.
+
+---
+
+## Schéma
+
+```javascript
+{
+    version    : 1,
+    nodes      : {
+        root  : { children: [ 'texte' ], max_children: 1 },
+        texte : {
+            properties : {
+                contenu : { type: 'rich_text', blocks: [ 'paragraphe' ], max_blocks: 1, marks: [] }
+            }
+        }
+    },
+    migrations : { 2: (doc, Y) => { … } }
+}
+```
+
+| Clef | Description |
+|---|---|
+| `version` | Version du schéma (`1` par défaut), enregistrée dans chaque document |
+| `nodes` | Types de nœuds. `root` (la racine) est obligatoire et ne peut être l'enfant d'aucun nœud |
+| `migrations` | Fonctions qui font passer un document à chaque version (voir [`migrate`](#serveur)) |
+
+Un type de nœud décrit :
+
+| Clef | Défaut | Description |
+|---|---|---|
+| `children` | aucun | Types de nœuds acceptés comme enfants |
+| `max_children` | illimité | Nombre maximal d'enfants |
+| `properties` | aucune | Propriétés du nœud, par nom |
+
+Une propriété est d'un de ces types :
+
+| Type | Options | Valeur |
+|---|---|---|
+| `rich_text` | `blocks` (types de blocs permis, le premier par défaut ; au moins un), `max_blocks`, `marks` (types de marques permis ; aucun par défaut) | Texte riche : un `Y.XmlFragment` |
+| `text`, `number`, `boolean` | `default` | Valeur simple |
+
+Les nombres peuvent être écrits en texte, et une liste d'un seul élément sans crochets : le schéma peut venir d'un fichier adn. Un schéma invalide fait échouer `create_trame` avec un message qui désigne la clef fautive. Les noms `id`, `type`, `parent`, `order`, `hidden`, `locked` et `children` sont réservés.
+
+---
+
+## Document
+
+Un document Yjs contient deux cartes :
+
+- `meta` : `version`, la version du schéma du document ;
+- `nodes` : les nœuds, **à plat**, par identifiant. Chaque nœud est un `Y.Map` : `type`, `parent` (identifiant), `order` (voir [Ordres](#ordres)), `hidden` et `locked` (présents seulement s'ils sont vrais), et ses propriétés.
+
+La racine a l'identifiant `root` (exporté sous le nom `ROOT`). Les autres identifiants ont 12 caractères tirés au hasard.
+
+Stocker l'arbre à plat, chaque nœud désignant son parent, permet à Yjs de fusionner les déplacements simultanés : un nœud n'a jamais deux parents, au pire un cycle, que l'arbre résolu casse.
+
+### Arbre résolu
+
+L'arbre que chacun affiche est calculé à partir du document, sans rien écrire. Il ne dépend que du contenu du document, jamais de l'ordre d'arrivée des modifications :
+
+- un nœud de type inconnu (venu d'une version plus récente) est ignoré, mais pas effacé ;
+- un nœud dont le parent n'existe pas (supprimé entre-temps) ou est ignoré est rattaché à la racine ;
+- un cycle (A déplacé dans B pendant que B l'est dans A) est cassé en rattachant à la racine celui de ses nœuds qui a le plus petit identifiant ;
+- un nœud que son parent n'accepte pas est rattaché à la racine, ou ignoré si elle ne l'accepte pas non plus ;
+- au-delà de `max_children`, les derniers enfants sont ignorés ;
+- les enfants sont rangés par ordre, deux ordres égaux étant départagés par l'identifiant.
+
+Seul le serveur écrit ces corrections (voir [`repair`](#serveur)) : des clients qui les écriraient chacun de leur côté pourraient se contredire.
+
+### Ordres
+
+Un ordre est un nombre de ]0, 1[ écrit en base 62 sans « 0, » (`V` vaut 0,5) : entre deux ordres, il en existe toujours un autre, ce qui permet d'insérer ou de déplacer un nœud sans toucher à ses voisins. Les ordres se comparent comme des textes. Aux bouts d'une liste, un nouvel ordre avance ou recule d'un chiffre : ajouter sans cesse à la fin n'allonge l'ordre que d'un caractère toutes les trente fois environ.
+
+### Texte riche
+
+Une propriété `rich_text` est un `Y.XmlFragment`, celui qu'utilise y-prosemirror : un `Y.XmlElement` par bloc, nommé par son type, contenant des `Y.XmlText` dont les attributs de mise en forme sont les marques (`{ gras: {} }`). Sa copie JSON suit le format de ProseMirror :
+
+```javascript
+[
+    { type: 'paragraphe', content: [
+        { type: 'text', text: 'Du texte ' },
+        { type: 'text', text: 'en gras', marks: [ { type: 'gras' } ] }
+    ] }
+]
+```
+
+La lecture respecte la propriété, quel que soit le contenu reçu : un bloc d'un type non permis devient un bloc du premier type permis (son texte est gardé), une marque non permise disparaît, et les blocs au-delà de `max_blocks` rejoignent le dernier bloc permis, séparés par une espace.
+
+---
+
+## Fonctions
+
+`create_trame(Y, schema)` renvoie :
+
+| Fonction | Description |
+|---|---|
+| `resolve(doc)` | Arbre résolu : `{ root, nodes, ignored }`. Chaque nœud est `{ id, type, map, parent, children }` (`map` : son `Y.Map`) ; `ignored` donne la raison de chaque nœud ignoré (`unknown_type`, `refused`, `too_many_children`) |
+| `to_json(doc)` | Copie JSON : `{ version, root }`, chaque nœud étant `{ id, type, hidden?, locked?, <propriétés>, children? }` (`children` pour un type qui en accepte) |
+| `add(doc, { type, parent, index, properties })` | Ajoute un nœud (sous la racine et à la fin par défaut, `index` étant sa position parmi les enfants) et renvoie son identifiant |
+| `move(doc, id, parent, index)` | Déplace un nœud |
+| `remove(doc, id)` | Supprime un nœud et ses descendants |
+| `schema`, `version` | Le schéma lu et sa version |
+
+`order_between(avant, apres)` (exportée à part) renvoie un ordre strictement entre deux autres (`null` : début ou fin).
+
+### Serveur
+
+| Fonction | Description |
+|---|---|
+| `init(doc)` | Prépare un document neuf : version et racine |
+| `from_json(doc, json)` | Remplit un document neuf depuis une copie JSON (conversion, nouveau brouillon d'une version figée) |
+| `repair(doc)` | Écrit les rattachements de l'arbre résolu (les nœuds ignorés restent tels quels) et renvoie le nombre de nœuds corrigés |
+| `migrate(doc)` | Passe le document à la version du schéma par ses `migrations`, et renvoie `false` sans rien changer s'il vient d'une version plus récente |
+
+Ces fonctions écrivent avec l'origine de transaction `'trame'`.
+
+---
+
+## Essais
+
+```sh
+npm install
+npm test
+```
