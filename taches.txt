@@ -1,8 +1,11 @@
 Tâches :
-- sources des anicroches en documents collaboratifs (Yjs), d'abord avec les seuls nœuds de texte :
-    - anicroche : éditeur complet construit nœud après nœud (canevas, calques, sélection, propriétés) avec les prochains types de nœuds (le nœud de texte est en place : editeurs/, ProseMirror et y-prosemirror) ; ouverture refusée par l'API (403, 409 : page à recharger ou copie illisible) indiscernable d'une coupure pour le navigateur, qui affiche « Connexion… » sans fin : à signaler (par exemple, un message de refus envoyé par la WebSocket avant sa fermeture, ou un nombre d'échecs à l'ouverture)
-    - anicroche, plus tard : ouvrir l'édition sans réseau (la copie locale des documents le permet, mais la page d'édition charge l'anicroche et son brouillon depuis l'API : les garder aussi sur l'appareil)
-    - ensuite, nœud après nœud : mises en forme du texte, puis nœuds 2D (Groupe2D, Cadre, Forme, Image), références { doc?, id }, nœuds 3D et passerelles (unités à décider à ce moment-là), variantes traduites d'une version terminée
+- documents des sources (Yjs, trame) :
+    - mises en forme du texte (à faire rapidement, pour des pages plus riches) : marques (gras, italique…) et blocs (titres, listes…), déclarés dans types_noeuds (blocs, marques) et les contraintes des formats d'apicroche/adn/app.adn, édités par ProseMirror (schéma, raccourcis, barre d'outils) et affichés par texte-riche
+    - configuration des nœuds (à faire rapidement, pour la clarté du système) : taille (fixée ou automatique), marge interne, espacement entre les enfants (gap)… : propriétés déclarées dans types_noeuds, modifiables dans l'éditeur et appliquées à l'affichage
+    - affichage unifié pour la lecture et l'édition (à faire rapidement, pour que l'édition montre exactement le résultat) : un même rendu des nœuds (structure HTML et styles) dans la page publiée (document-source, texte-riche) et dans l'éditeur (editeur-source, editeur-texte, toDOM du schéma ProseMirror)
+    - signaler une ouverture refusée par l'API (403, 409 : page à recharger ou copie illisible), aujourd'hui indiscernable d'une coupure pour le navigateur, qui affiche « Connexion… » sans fin (par exemple, un message de refus envoyé par la WebSocket avant sa fermeture, ou un nombre d'échecs à l'ouverture)
+    - plus tard : ouvrir l'édition sans réseau (la copie locale des documents le permet, mais la page d'édition charge l'anicroche et son brouillon depuis l'API : les garder aussi sur l'appareil)
+    - variantes traduites d'une version terminée
 - changer la puce "profil" du menu pour "compte" dans tous les cas
 - mettre en place un système de redirection à la connexion (si on est allé sur la page de connexion à partir d'une autre page du site)
 - permettre la validation d'un code de connexion ou d'inscription par un lien qui remplit le début du formulaire
@@ -13,6 +16,7 @@ Tâches :
 - ajout des comptes sous contrôle parental
 
 Tâches dépendantes :
+- quand d'autres types d'anicroches en auront besoin : autres types de nœuds (nœuds 2D : Groupe2D, Cadre, Forme, Image ; références { doc?, id } ; nœuds 3D et passerelles, unités à décider à ce moment-là), avec l'éditeur complet construit au fur et à mesure (canevas, calques, sélection, propriétés ; le nœud de texte est en place : editeurs/, ProseMirror et y-prosemirror)
 - quand des anicroches d'utilisateurs seront publiées (types avec auteurs) :
     - masquer les profils des comptes dont l'effacement est en cours et les profils désactivés (champ desactive de profils.sans, modifiable mais encore sans effet), avec leurs publications, aux autres que leurs gérants, et afficher les profils anonymisés sans nom
     - ajouter un moyen de signaler un contenu (lien dans page-anicroche.avec ou dans le pied de page), et compléter en conséquence le § « Signaler un contenu » de juridique/mentions-legales.md et l'article des contenus illicites de juridique/conditions-generales-d-utilisation.md
