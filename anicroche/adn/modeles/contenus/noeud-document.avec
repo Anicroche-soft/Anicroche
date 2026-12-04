@@ -28,6 +28,12 @@
         outline-color: var(--c-vif);
     }
 
+    /* Nœud sélectionné (ses réglages sont affichés) : contour plein, même sans le focus */
+    .noeud.en-edition.selectionne {
+        outline: 0.0625rem solid var(--c-vif);
+        outline-offset: -0.0625rem;
+    }
+
     /* Texte riche, à la lecture (texte-riche) comme à l édition (ProseMirror, qui reçoit la même
        classe) : ces règles valent pour les deux, d où leur place dans ce modèle commun */
     .texte-riche {
@@ -63,6 +69,14 @@
     }
 
     $enfants_noeud = (noeud) => noeud.children ?? []
+
+    // À l édition, un clic ou le focus sélectionne le nœud le plus profond (voir
+    // section-edition-anicroche), et pas ses parents, qui reçoivent aussi l événement
+    $choisir_noeud_edition = () =>
+    {
+        if ($event.target.closest('.noeud') === $node)
+            $selectionner_noeud($document, $noeud.id)
+    }
 ]
 
 <div
@@ -71,6 +85,8 @@
     data-type="$noeud.type"
     data-id="$noeud.id"
     style="$style_noeud($noeud, $parent)"
+    [$document] ? @click="$choisir_noeud_edition()"
+    [$document] ? @focusin="$choisir_noeud_edition()"
 >
     @for-each [$texte] of [$textes_noeud($noeud, $schema, $document)]
         @if [$document]

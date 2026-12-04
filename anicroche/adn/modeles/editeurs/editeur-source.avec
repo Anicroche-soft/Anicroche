@@ -18,6 +18,7 @@
 
 @script [
     $document_editeur = null
+    $adresse_document_editeur = ''
     $racine_editeur   = null
     $etat_editeur     = "Connexion…"
 
@@ -103,6 +104,9 @@
             on_change : (document) =>
             {
                 $document_editeur ??= document
+                document.etiquette ??= source.etiquette
+                if (!$adresse_document_editeur)
+                    $adresse_document_editeur = document.provider.url
                 // Une fois le document affiché, chaque tentative de reconnexion (connecting) est
                 // encore une absence de connexion
                 $etat_editeur = document.closed ? ETATS[document.closed]
@@ -120,17 +124,19 @@
                     signature_structure = structure_suivante
                     signature_reglages  = reglages_suivants
                     $racine_editeur     = racine
+                    $version_edition   += 1
                 }
                 else if (reglages_suivants !== signature_reglages)
                 {
                     signature_reglages = reglages_suivants
                     restyler(racine)
+                    $version_edition  += 1
                 }
             }
         })
 ]
 
-<div .editeur-source .champ @mount="$retenir_conteneur_editeur()">
+<div .editeur-source .champ data-document="$adresse_document_editeur" @mount="$retenir_conteneur_editeur()">
     <span .etiquette>
         "$source.etiquette"
     @if [$racine_editeur]

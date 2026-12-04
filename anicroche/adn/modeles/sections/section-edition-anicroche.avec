@@ -1,5 +1,88 @@
+@style [
+    /* Grand écran : le document, et le panneau des réglages qui reste visible au défilement */
+    .colonnes-edition {
+        flex-direction: row;
+        align-items: flex-start;
+        gap: 1rem;
+    }
+
+    .colonnes-edition > .colonne-edition {
+        flex: 1;
+        min-width: 0;
+        gap: 0.5rem;
+    }
+
+    /* Collé en haut de l onglet au défilement, après sa marge (le décalage se compte sous la
+       navigation, marge intérieure de l onglet), et borné à la hauteur visible : sa carte
+       rétrécit, et son contenu y défile */
+    .colonnes-edition > .panneau-reglages {
+        position: sticky;
+        top: var(--l-marge);
+        width: 16rem;
+        max-height: calc(100dvh - var(--h-navigation) - 2 * var(--l-marge));
+        gap: 0.5rem;
+    }
+
+    .colonnes-edition > .panneau-reglages > .carte {
+        flex: 0 1 auto;
+        min-height: 0;
+    }
+
+    .colonnes-edition > .panneau-reglages > .carte > .defilement {
+        flex: 0 1 auto;
+        min-height: 0;
+    }
+]
+
 @script [
     $erreur_edition = false
+
+    // Nœud sélectionné dans l un des documents (ses réglages s affichent dans le panneau ou le
+    // tiroir) : { document, id }. $version_edition change avec la structure ou les réglages d un
+    // document (voir editeur-source), pour que le panneau se relise
+    $selection_edition = null
+    $version_edition   = 0
+
+    let element_selectionne = null
+
+    $selectionner_noeud = (document, id) =>
+    {
+        if ($selection_edition?.document === document && $selection_edition?.id === id)
+            return
+        // Plusieurs documents ont une racine root : l élément est cherché dans celui du document
+        element_selectionne?.classList.remove('selectionne')
+        element_selectionne = [ ...window.document.querySelectorAll(`.noeud.en-edition[data-id="${CSS.escape(id)}"]`) ]
+            .find(element => element.closest('.editeur-source')?.dataset.document === document.provider.url) ?? null
+        element_selectionne?.classList.add('selectionne')
+        $selection_edition = { document, id }
+    }
+
+    $ouvrir_reglages = () => $ouvrir_tiroir('reglages')
+
+    // Un clic ou le focus hors des nœuds désélectionne, sauf dans les réglages (panneau, tiroir,
+    // et bouton qui l ouvre) ; dans un nœud, c est lui qui choisit la sélection
+    const garder_selection = (cible) => !!cible?.closest?.('.noeud.en-edition, .panneau-reglages, [data-tiroir="reglages"], .ouvrir-reglages')
+
+    const sur_evenement_hors = (evenement) =>
+    {
+        if (!$selection_edition || garder_selection(evenement.target))
+            return
+        element_selectionne?.classList.remove('selectionne')
+        element_selectionne = null
+        $selection_edition  = null
+    }
+
+    $ecouter_selection = () =>
+    {
+        window.document.addEventListener('pointerdown', sur_evenement_hors)
+        window.document.addEventListener('focusin', sur_evenement_hors)
+    }
+
+    $oublier_selection = () =>
+    {
+        window.document.removeEventListener('pointerdown', sur_evenement_hors)
+        window.document.removeEventListener('focusin', sur_evenement_hors)
+    }
 
     // Une source vide est ajoutée à la suite de son rôle, dans la langue d origine de
     // l anicroche ; les sources affichées s enregistrent d elles-mêmes (voir editeur-source)
@@ -43,24 +126,40 @@
 
 @else-if [$anicroche_gestion.brouillon]
     section [edition]
-        titre
-            "Brouillon"
-        carte
-            @if [$erreur_edition]
-                erreur-formulaire
-                    "$erreur_edition"
-            @for-each [$source] of [$sources_brouillon]
-                editeur-source [$source]
-            @if [_ $ajouts_edition > 0]
-                ligne
-                    @for-each [$ajout] of [$ajouts_edition]
-                        bouton-action [$ajouter_source($ajout.role)]
-                            "$ajout.etiquette"
-            ligne
-                bouton-ancre [$adresse_brouillon_anicroche]
-                    "Visualiser"
-                bouton-ancre [$adresse_gestion_anicroche]
-                    "Gérer"
+        <div .colonnes-edition @mount="$ecouter_selection()" @unmount="$oublier_selection()">
+            <div .colonne-edition>
+                titre
+                    "Brouillon"
+                carte
+                    @if [$erreur_edition]
+                        erreur-formulaire
+                            "$erreur_edition"
+                    @for-each [$source] of [$sources_brouillon]
+                        editeur-source [$source]
+                    @if [_ $ajouts_edition > 0]
+                        ligne
+                            @for-each [$ajout] of [$ajouts_edition]
+                                bouton-action [$ajouter_source($ajout.role)]
+                                    "$ajout.etiquette"
+                    ligne
+                        bouton-ancre [$adresse_brouillon_anicroche]
+                            "Visualiser"
+                        bouton-ancre [$adresse_gestion_anicroche]
+                            "Gérer"
+                        @if [$format != grand]
+                            <div .ouvrir-reglages>
+                                bouton-action [$ouvrir_reglages]
+                                    "Réglages"
+            @if [$format = grand]
+                <aside .panneau-reglages>
+                    titre
+                        "Réglages"
+                    carte
+                        defilement [vertical]
+                            reglages-noeud
+        @if [$format != grand]
+            tiroir [reglages, $extensible : :)]
+                reglages-noeud
 
 @else
     section [edition, centree]

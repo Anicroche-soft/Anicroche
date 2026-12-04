@@ -1,0 +1,345 @@
+@style [
+    .reglages-noeud {
+        gap: 1rem;
+    }
+
+    .reglages-noeud .chemin-reglages {
+        flex-flow: row wrap;
+        align-items: center;
+        gap: 0.25rem;
+
+        font-size: 0.875rem;
+    }
+
+    .reglages-noeud .chemin-reglages > button {
+        padding: 0.125rem 0.375rem;
+        border-radius: 0.25rem;
+
+        cursor: pointer;
+    }
+
+    .reglages-noeud .chemin-reglages > button.actuel {
+        font-weight: bold;
+    }
+
+    .reglages-noeud .rubrique-reglages {
+        gap: 0.5rem;
+    }
+
+    .reglages-noeud .rubrique-reglages > h3 {
+        font-size: 0.875rem;
+        opacity: 0.75;
+    }
+
+    .reglages-noeud .rangee-reglages {
+        flex-flow: row wrap;
+        gap: 0.5rem;
+    }
+]
+
+# Réglages du nœud sélectionné dans l éditeur ($selection_edition et $version_edition, voir
+# section-edition-anicroche), dans le panneau latéral ou dans le tiroir : seuls ceux dont dispose
+# son type, et que son format n impose pas. Chaque modification s écrit dans le document, partagée
+# en direct et annulable comme les autres
+@script [
+    // Listes fixes : un choix reconstruit ses options quand sa liste change, et son fond doit
+    // rester calé sur elles
+    const liste_choix = (choix) => choix.map(([ nom, etiquette ]) => ({ nom, etiquette }))
+    $choix_reglages = {
+        direction             : liste_choix([ [ 'verticale', "Verticale" ], [ 'horizontale', "Horizontale" ], [ 'libre', "Libre" ] ]),
+        alignement_principal  : liste_choix([ [ 'debut', "Début" ], [ 'centre', "Centre" ], [ 'fin', "Fin" ], [ 'reparti', "Réparti" ] ]),
+        alignement_secondaire : liste_choix([ [ 'debut', "Début" ], [ 'centre', "Centre" ], [ 'fin', "Fin" ], [ 'etire', "Étiré" ] ]),
+        taille                : liste_choix([ [ 'fixe', "Fixe" ], [ 'contenu', "Contenu" ], [ 'contenant', "Contenant" ] ]),
+        taille_libre          : liste_choix([ [ 'fixe', "Fixe" ], [ 'contenant', "Contenant" ] ]),
+        marges                : liste_choix([ [ 'une', "Une" ], [ 'axes', "Par axe" ], [ 'cotes', "Par côté" ] ]),
+        ecart                 : liste_choix([ [ 'une', "Une" ], [ 'axes', "Par axe" ] ])
+    }
+
+    const MARGES = [ 'marge_haut', 'marge_droite', 'marge_bas', 'marge_gauche' ]
+
+    // Élément d un nœud dans l éditeur de son document (plusieurs documents ont une racine root)
+    const element_noeud = (document, id) =>
+        [ ...window.document.querySelectorAll('.editeur-source') ]
+            .find(element => element.dataset.document === document.provider.url)
+            ?.querySelector(`.noeud[data-id="${CSS.escape(id)}"]`)
+
+    // Pixels de réglage par pixel affiché (16 par rem, quelle que soit la taille du texte)
+    const echelle = () => 16 / parseFloat(getComputedStyle(window.document.documentElement).fontSize)
+
+    // Un parent est libre quand tous ses enfants sont positionnés (direction Libre)
+    const est_libre = (document, noeud) =>
+        noeud.children.length > 0 && noeud.children.every(enfant => document.trame.read(document.doc, enfant.id, 'positionne') === true)
+
+    // Réglages lus pour le panneau, ou null sans sélection (ou si le nœud a disparu)
+    $lire_reglages = (selection, version) =>
+    {
+        const document = selection?.document
+        if (!document || document.status === 'closed')
+            return null
+        const noeud = document.resolve().nodes.get(selection.id)
+        if (!noeud)
+            return null
+
+        const proprietes  = document.trame.schema.nodes[noeud.type]?.properties ?? {}
+        const disponibles = Object.fromEntries(Object.entries(proprietes)
+            .filter(([ , propriete ]) => propriete.type !== 'rich_text' && propriete.fixed === null)
+            .map(([ nom ]) => [ nom, true ]))
+        const valeurs = Object.fromEntries(Object.keys(disponibles)
+            .map(nom => [ nom, document.trame.read(document.doc, noeud.id, nom) ]))
+
+        const libre = est_libre(document, noeud)
+        if (libre)
+            valeurs.direction = 'libre'
+
+        const chemin = []
+        for (let n = noeud; n; n = n.parent)
+            chemin.unshift({
+                id      : n.id,
+                libelle : n.type === 'root' ? (document.etiquette ?? "Document") : ($types_noeuds?.[n.type]?.libelle ?? n.type),
+                actuel  : n.id === noeud.id
+            })
+
+        return {
+            id           : noeud.id,
+            chemin,
+            disponibles,
+            valeurs,
+            libre,
+            parent_libre : !!noeud.parent && est_libre(document, noeud.parent)
+        }
+    }
+
+    // Écrit des réglages de nœuds : { id: { nom: valeur } } ; null ramène un réglage à sa valeur
+    // par défaut. Une seule transaction, annulée d un coup
+    const ecrire = (document, changements) =>
+    {
+        const noeuds = document.doc.getMap('nodes')
+        document.doc.transact(() =>
+        {
+            for (const [ id, reglages ] of Object.entries(changements))
+                for (const [ nom, valeur ] of Object.entries(reglages))
+                    valeur === null ? noeuds.get(id)?.delete(nom) : noeuds.get(id)?.set(nom, valeur)
+        })
+    }
+
+    const regler = (reglages) =>
+    {
+        const { document, id } = $selection_edition ?? {}
+        if (document && document.doc.getMap('nodes').get(id))
+            ecrire(document, { [id]: reglages })
+    }
+
+    // Les champs sont nommés reglage-<nom> : l action lit le réglage et la valeur dans l événement
+    const nom_reglage = () => $event.target.name.replace(/^reglage-/, '')
+
+    const nombre = () =>
+    {
+        const valeur = $event.target.value.trim()
+        return valeur === '' ? null : Math.round(Number(valeur))
+    }
+
+    // Direction Libre : tous les enfants passent hors du flux, là où ils sont affichés, et une
+    // taille selon le contenu devient fixe (des enfants positionnés ne donnent pas de taille à
+    // leur parent). En revenir les remet dans le flux, la taille de l axe de la direction
+    // repassant selon le contenu
+    const regler_direction = (direction) =>
+    {
+        const { document, id } = $selection_edition
+        const noeud = document.resolve().nodes.get(id)
+        const boite = element_noeud(document, id)?.getBoundingClientRect()
+        if (direction === 'libre')
+        {
+            const changements = Object.fromEntries(noeud.children.map(enfant =>
+            {
+                const rect = element_noeud(document, enfant.id)?.getBoundingClientRect()
+                return [ enfant.id, {
+                    positionne : true,
+                    x          : rect && boite ? Math.round((rect.left - boite.left) * echelle()) : 0,
+                    y          : rect && boite ? Math.round((rect.top - boite.top) * echelle()) : 0
+                } ]
+            }))
+            changements[id] = {}
+            for (const [ axe, mesure ] of [ [ 'largeur', 'width' ], [ 'hauteur', 'height' ] ])
+                if (document.trame.read(document.doc, id, `${axe}_mode`) === 'contenu')
+                    Object.assign(changements[id], { [`${axe}_mode`]: 'fixe', [axe]: Math.round((boite?.[mesure] ?? 0) * echelle()) })
+            ecrire(document, changements)
+            return
+        }
+        const changements = { [id]: { direction } }
+        if (est_libre(document, noeud))
+        {
+            for (const enfant of noeud.children)
+                changements[enfant.id] = { positionne: false }
+            changements[id][direction === 'horizontale' ? 'largeur_mode' : 'hauteur_mode'] = 'contenu'
+        }
+        ecrire(document, changements)
+    }
+
+    // Une taille qui devient fixe part de la taille affichée
+    $regler_choix = () =>
+    {
+        const nom    = nom_reglage()
+        const valeur = $event.target.value
+        if (nom === 'direction')
+            return regler_direction(valeur)
+
+        const axe = { largeur_mode: 'largeur', hauteur_mode: 'hauteur' }[nom]
+        if (axe && valeur === 'fixe')
+        {
+            const { document, id } = $selection_edition
+            const rect = element_noeud(document, id)?.getBoundingClientRect()
+            return regler({ [nom]: valeur, [axe]: Math.round((axe === 'largeur' ? rect?.width : rect?.height) * echelle()) || 0 })
+        }
+        regler({ [nom]: valeur })
+    }
+
+    $regler_nombre = () => regler({ [nom_reglage()]: nombre() })
+
+    $regler_case   = () => regler({ [nom_reglage()]: $event.target.checked })
+
+    // Marge : une valeur, une par axe ou une par côté, comme dans Figma
+    $mode_marges = null
+
+    $mode_marges_de = (valeurs) =>
+    {
+        if ($mode_marges)
+            return $mode_marges
+        const [ haut, droite, bas, gauche ] = MARGES.map(nom => valeurs[nom])
+        if (haut === droite && droite === bas && bas === gauche)
+            return 'une'
+        return haut === bas && droite === gauche ? 'axes' : 'cotes'
+    }
+
+    $choisir_mode_marges = () => { $mode_marges = $event.target.value }
+
+    $regler_marge = () =>
+    {
+        const valeur = nombre()
+        const champ  = nom_reglage()
+        const cibles = { marge: MARGES, marge_verticale: [ 'marge_haut', 'marge_bas' ], marge_horizontale: [ 'marge_gauche', 'marge_droite' ] }[champ] ?? [ champ ]
+        regler(Object.fromEntries(cibles.map(nom => [ nom, valeur ])))
+    }
+
+    // Écart : une valeur ou une par axe (un texte n en a qu un, entre ses blocs)
+    $mode_ecart = null
+
+    $mode_ecart_de = (valeurs) => $mode_ecart ?? (valeurs.ecart_vertical === valeurs.ecart_horizontal ? 'une' : 'axes')
+
+    $choisir_mode_ecart = () => { $mode_ecart = $event.target.value }
+
+    $regler_ecart = () =>
+    {
+        const valeur = nombre()
+        if (nom_reglage() === 'ecart')
+            regler({ ecart_vertical: valeur, ecart_horizontal: valeur })
+        else
+            regler({ [nom_reglage()]: valeur })
+    }
+
+    // Un nœud du chemin (un parent) devient la sélection
+    $choisir_dans_chemin = (id) =>
+    {
+        $mode_marges = null
+        $mode_ecart  = null
+        $selectionner_noeud($selection_edition.document, id)
+    }
+]
+
+$reglages_panneau = $lire_reglages($selection_edition, $version_edition)
+
+<div .reglages-noeud>
+    @if [! $reglages_panneau]
+        information-formulaire
+            "Cliquez dans un élément du document pour voir ses réglages."
+    @else
+        <nav .chemin-reglages>
+            @for-each [$i, $etape] of [$reglages_panneau.chemin]
+                @if [$i > 0]
+                    <span>
+                        "›"
+                <button
+                    type="button"
+                    [$etape.actuel] ? .actuel
+                    @click="$choisir_dans_chemin($etape.id)"
+                >
+                    "$etape.libelle"
+
+        @if [$reglages_panneau.disponibles.direction]
+            <div .rubrique-reglages>
+                <h3>
+                    "Disposition"
+                choix-unique ["Direction", reglage-direction, $choix_reglages.direction, $action : $regler_choix, $valeur : $reglages_panneau.valeurs.direction]
+                @if [! $reglages_panneau.libre]
+                    choix-unique ["Alignement principal", reglage-alignement_principal, $choix_reglages.alignement_principal, $action : $regler_choix, $valeur : $reglages_panneau.valeurs.alignement_principal]
+                    choix-unique ["Alignement secondaire", reglage-alignement_secondaire, $choix_reglages.alignement_secondaire, $action : $regler_choix, $valeur : $reglages_panneau.valeurs.alignement_secondaire]
+
+        @if [$reglages_panneau.disponibles.positionne]
+            <div .rubrique-reglages>
+                <h3>
+                    "Position"
+                @if [! $reglages_panneau.parent_libre]
+                    case-a-cocher ["Positionné", reglage-positionne, $coche : $reglages_panneau.valeurs.positionne, $action : $regler_case]
+                @if [$reglages_panneau.valeurs.positionne]
+                    <div .rangee-reglages>
+                        champ-nombre ["X", reglage-x, $valeur : $reglages_panneau.valeurs.x, $action : $regler_nombre]
+                        champ-nombre ["Y", reglage-y, $valeur : $reglages_panneau.valeurs.y, $action : $regler_nombre]
+
+        @if [$reglages_panneau.disponibles.largeur_mode | $reglages_panneau.disponibles.hauteur_mode]
+            <div .rubrique-reglages>
+                <h3>
+                    "Taille"
+                @if [$reglages_panneau.disponibles.largeur_mode]
+                    @if [$reglages_panneau.libre]
+                        choix-unique ["Largeur", reglage-largeur_mode, $choix_reglages.taille_libre, $action : $regler_choix, $valeur : $reglages_panneau.valeurs.largeur_mode]
+                    @else
+                        choix-unique ["Largeur", reglage-largeur_mode, $choix_reglages.taille, $action : $regler_choix, $valeur : $reglages_panneau.valeurs.largeur_mode]
+                    <div .rangee-reglages>
+                        @if [$reglages_panneau.valeurs.largeur_mode = fixe]
+                            champ-nombre ["Largeur", reglage-largeur, $valeur : $reglages_panneau.valeurs.largeur, $min : 0, $action : $regler_nombre]
+                        champ-nombre ["Minimum", reglage-largeur_min, $valeur : $reglages_panneau.valeurs.largeur_min, $min : 0, $vide : "Aucun", $action : $regler_nombre]
+                        champ-nombre ["Maximum", reglage-largeur_max, $valeur : $reglages_panneau.valeurs.largeur_max, $min : 0, $vide : "Aucun", $action : $regler_nombre]
+                @if [$reglages_panneau.disponibles.hauteur_mode]
+                    @if [$reglages_panneau.libre]
+                        choix-unique ["Hauteur", reglage-hauteur_mode, $choix_reglages.taille_libre, $action : $regler_choix, $valeur : $reglages_panneau.valeurs.hauteur_mode]
+                    @else
+                        choix-unique ["Hauteur", reglage-hauteur_mode, $choix_reglages.taille, $action : $regler_choix, $valeur : $reglages_panneau.valeurs.hauteur_mode]
+                    <div .rangee-reglages>
+                        @if [$reglages_panneau.valeurs.hauteur_mode = fixe]
+                            champ-nombre ["Hauteur", reglage-hauteur, $valeur : $reglages_panneau.valeurs.hauteur, $min : 0, $action : $regler_nombre]
+                        champ-nombre ["Minimum", reglage-hauteur_min, $valeur : $reglages_panneau.valeurs.hauteur_min, $min : 0, $vide : "Aucun", $action : $regler_nombre]
+                        champ-nombre ["Maximum", reglage-hauteur_max, $valeur : $reglages_panneau.valeurs.hauteur_max, $min : 0, $vide : "Aucun", $action : $regler_nombre]
+
+        @if [$reglages_panneau.disponibles.marge_haut | $reglages_panneau.disponibles.ecart_vertical]
+            <div .rubrique-reglages>
+                <h3>
+                    "Espacements"
+                @if [$reglages_panneau.disponibles.marge_haut]
+                    choix-unique ["Marge intérieure", reglage-mode-marges, $choix_reglages.marges, $action : $choisir_mode_marges, $valeur : $mode_marges_de($reglages_panneau.valeurs)]
+                    <div .rangee-reglages>
+                        @if [$mode_marges_de($reglages_panneau.valeurs) = une]
+                            champ-nombre ["Marge", reglage-marge, $valeur : $reglages_panneau.valeurs.marge_haut, $min : 0, $action : $regler_marge]
+                        @else-if [$mode_marges_de($reglages_panneau.valeurs) = axes]
+                            champ-nombre ["Verticale", reglage-marge_verticale, $valeur : $reglages_panneau.valeurs.marge_haut, $min : 0, $action : $regler_marge]
+                            champ-nombre ["Horizontale", reglage-marge_horizontale, $valeur : $reglages_panneau.valeurs.marge_gauche, $min : 0, $action : $regler_marge]
+                        @else
+                            champ-nombre ["Haut", reglage-marge_haut, $valeur : $reglages_panneau.valeurs.marge_haut, $min : 0, $action : $regler_marge]
+                            champ-nombre ["Droite", reglage-marge_droite, $valeur : $reglages_panneau.valeurs.marge_droite, $min : 0, $action : $regler_marge]
+                            champ-nombre ["Bas", reglage-marge_bas, $valeur : $reglages_panneau.valeurs.marge_bas, $min : 0, $action : $regler_marge]
+                            champ-nombre ["Gauche", reglage-marge_gauche, $valeur : $reglages_panneau.valeurs.marge_gauche, $min : 0, $action : $regler_marge]
+                @if [$reglages_panneau.disponibles.ecart_vertical]
+                    @if [$reglages_panneau.disponibles.direction]
+                        choix-unique ["Écart entre les enfants", reglage-mode-ecart, $choix_reglages.ecart, $action : $choisir_mode_ecart, $valeur : $mode_ecart_de($reglages_panneau.valeurs)]
+                        <div .rangee-reglages>
+                            @if [$mode_ecart_de($reglages_panneau.valeurs) = une]
+                                champ-nombre ["Écart", reglage-ecart, $valeur : $reglages_panneau.valeurs.ecart_vertical, $min : 0, $action : $regler_ecart]
+                            @else
+                                champ-nombre ["Vertical", reglage-ecart_vertical, $valeur : $reglages_panneau.valeurs.ecart_vertical, $min : 0, $action : $regler_ecart]
+                                champ-nombre ["Horizontal", reglage-ecart_horizontal, $valeur : $reglages_panneau.valeurs.ecart_horizontal, $min : 0, $action : $regler_ecart]
+                    @else
+                        champ-nombre ["Écart entre les paragraphes", reglage-ecart_vertical, $valeur : $reglages_panneau.valeurs.ecart_vertical, $min : 0, $action : $regler_ecart]
+
+        @if [$reglages_panneau.disponibles.rogner]
+            <div .rubrique-reglages>
+                <h3>
+                    "Débordement"
+                case-a-cocher ["Rogner le contenu qui dépasse", reglage-rogner, $coche : $reglages_panneau.valeurs.rogner, $action : $regler_case]
