@@ -5,8 +5,8 @@
 //     migrations : { <version> : (doc, Y) => … }
 // }
 // Une propriété est rich_text ({ type: rich_text, blocks: [types], max_blocks: n, marks: [types] }),
-// text, number ou boolean ({ type, default }). Le schéma peut venir d'un fichier adn : les nombres
-// y sont acceptés sous forme de texte
+// text, number ou boolean ({ type, default, fixed }, avec values pour un texte, min et max pour un
+// nombre). Le schéma peut venir d'un fichier adn : les nombres y sont acceptés sous forme de texte
 
 export const RACINE = 'root'
 
@@ -33,7 +33,30 @@ const lire_propriete = (brute, contexte) =>
         throw new Error(`${contexte} : type de propriété attendu parmi ${TYPES_PROPRIETES.join(', ')}`)
 
     if (propriete.type !== 'rich_text')
-        return { type: propriete.type, default: propriete.default ?? null }
+    {
+        const borne = (clef) =>
+        {
+            if (propriete[clef] === undefined || propriete[clef] === null)
+                return null
+            const n = Number(propriete[clef])
+            if (!Number.isFinite(n))
+                throw new Error(`${contexte}.${clef} : nombre attendu, ${JSON.stringify(propriete[clef])} trouvé`)
+            return n
+        }
+        const lue = {
+            type    : propriete.type,
+            default : propriete.default ?? null,
+            fixed   : propriete.fixed ?? null,
+            values  : propriete.type === 'text' && propriete.values != null ? liste(propriete.values) : null,
+            min     : propriete.type === 'number' ? borne('min') : null,
+            max     : propriete.type === 'number' ? borne('max') : null
+        }
+        if (lue.values && !lue.values.length)
+            throw new Error(`${contexte}.values : au moins une valeur attendue`)
+        if (lue.min !== null && lue.max !== null && lue.min > lue.max)
+            throw new Error(`${contexte} : min plus grand que max`)
+        return lue
+    }
 
     const blocks = liste(propriete.blocks)
     if (!blocks.length)

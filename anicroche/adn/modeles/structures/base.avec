@@ -166,6 +166,81 @@
         return lignes.join('\n')
     }
 
+    // ─── Rendu des nœuds des documents ───────────────────────────────────────
+
+    // Styles d un nœud d après ses réglages (groupes_proprietes d apicroche/adn/app.adn), pour
+    // la lecture comme pour l éditeur (voir noeud-document) : valeurs en pixels, affichées en rem
+    // (16 px = 1 rem). parent : le nœud parent (null pour la racine, posée dans une colonne)
+    const rem            = (px) => `${(Number(px) || 0) / 16}rem`
+    const JUSTIFICATIONS = { debut: 'flex-start', centre: 'center', fin: 'flex-end', reparti: 'space-between' }
+    const ALIGNEMENTS    = { debut: 'flex-start', centre: 'center', fin: 'flex-end', etire: 'stretch' }
+
+    $style_noeud = (noeud, parent = null) =>
+    {
+        const styles = {}
+
+        if (noeud.direction)
+            styles['flex-direction'] = noeud.direction === 'horizontale' ? 'row' : 'column'
+        if (noeud.alignement_principal)
+            styles['justify-content'] = JUSTIFICATIONS[noeud.alignement_principal] ?? 'flex-start'
+        if (noeud.alignement_secondaire)
+            styles['align-items'] = ALIGNEMENTS[noeud.alignement_secondaire] ?? 'stretch'
+        if (noeud.ecart_vertical !== undefined)
+            styles['--ecart-vertical'] = rem(noeud.ecart_vertical)
+        if (noeud.ecart_horizontal !== undefined)
+            styles['--ecart-horizontal'] = rem(noeud.ecart_horizontal)
+        if ([ 'haut', 'droite', 'bas', 'gauche' ].some(cote => noeud[`marge_${cote}`] !== undefined))
+            styles.padding = [ 'haut', 'droite', 'bas', 'gauche' ].map(cote => rem(noeud[`marge_${cote}`])).join(' ')
+        if (noeud.rogner)
+            styles.overflow = 'hidden'
+
+        // Positionné : hors du flux, depuis le bord du parent ; le premier enfant passe au-dessus
+        const positionne = !!parent && noeud.positionne === true
+        if (positionne)
+        {
+            const freres = parent.children ?? []
+            styles.position  = 'absolute'
+            styles.left      = rem(noeud.x)
+            styles.top       = rem(noeud.y)
+            styles['z-index'] = String(freres.length - freres.indexOf(noeud))
+        }
+
+        // Taille : flex sur l axe principal du parent, align-self sur l axe secondaire
+        const en_ligne = parent?.direction === 'horizontale'
+        const etire    = (parent?.alignement_secondaire ?? 'etire') === 'etire'
+        for (const [ axe, propriete ] of [ [ 'largeur', 'width' ], [ 'hauteur', 'height' ] ])
+        {
+            const mode = noeud[`${axe}_mode`]
+            if (!mode)
+                continue
+            const principal = (axe === 'largeur') === en_ligne
+            if (mode === 'fixe')
+                styles[propriete] = rem(noeud[axe])
+            if (positionne)
+            {
+                if (mode === 'contenant')
+                    styles[propriete] = '100%'
+            }
+            else if (principal)
+            {
+                styles.flex = mode === 'contenant' ? '1 1 0' : '0 0 auto'
+                if (mode === 'contenant')
+                    styles[`min-${propriete}`] = '0'
+            }
+            else if (mode === 'contenant')
+                styles['align-self'] = 'stretch'
+            else if (etire)
+                styles['align-self'] = 'flex-start'
+
+            if (noeud[`${axe}_min`] !== null && noeud[`${axe}_min`] !== undefined)
+                styles[`min-${propriete}`] = rem(noeud[`${axe}_min`])
+            if (noeud[`${axe}_max`] !== null && noeud[`${axe}_max`] !== undefined)
+                styles[`max-${propriete}`] = rem(noeud[`${axe}_max`])
+        }
+
+        return Object.entries(styles).map(([ propriete, valeur ]) => `${propriete}: ${valeur}`).join('; ')
+    }
+
     // Titre d une version : sa source de titre, sinon celui de l exception à sa création (pour
     // une version parue avant la source de titre de son type), sinon l identifiant
     $titre_anicroche = (anicroche, sources) =>

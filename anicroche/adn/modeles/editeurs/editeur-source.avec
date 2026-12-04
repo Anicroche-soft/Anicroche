@@ -53,10 +53,28 @@
     const schema    = $types_formats[source.format]?.schema
     $schema_editeur = schema
 
-    // Arbre affiché : la structure seule (les textes s éditent dans leur Y.XmlFragment), pour
-    // ne reconstruire les éditeurs que si elle change, jamais à la frappe
-    const structure = (noeud) => ({ id: noeud.id, type: noeud.type, children: noeud.children.map(structure) })
-    let signature   = ''
+    // Arbre affiché : la copie JSON sans ses textes (ils s éditent dans leur Y.XmlFragment). Les
+    // éditeurs ne sont reconstruits que si la structure change, jamais à la frappe ; un réglage
+    // modifié ne fait que restyler son nœud (voir $style_noeud)
+    const sans_textes = (noeud) => Object.fromEntries(Object.entries(noeud)
+        .filter(([ , valeur ]) => !$textes_riches({ valeur }).length)
+        .map(([ clef, valeur ]) => [ clef, clef === 'children' ? valeur.map(sans_textes) : valeur ]))
+    const structure = (noeud) => [ noeud.id, noeud.type, (noeud.children ?? []).map(structure) ]
+
+    let conteneur           = null
+    let signature_structure = ''
+    let signature_reglages  = ''
+
+    $retenir_conteneur_editeur = () => { conteneur = $node }
+
+    const restyler = (noeud, parent = null) =>
+    {
+        const element = conteneur?.querySelector(`.noeud[data-id="${CSS.escape(noeud.id)}"]`)
+        if (element)
+            element.style.cssText = $style_noeud(noeud, parent)
+        for (const enfant of noeud.children ?? [])
+            restyler(enfant, noeud)
+    }
 
     if (schema)
         $open_shared(`source/${encodeURIComponent(anicroche.id)}/${encodeURIComponent(source.role)}/${source.position}/${numero}/${segment(source.langue)}/${segment(source.region)}/etat`, {
@@ -94,18 +112,25 @@
 
                 if (!document.ready)
                     return
-                const racine   = structure(document.resolve().root)
-                const suivante = JSON.stringify(racine)
-                if (suivante !== signature)
+                const racine    = sans_textes(document.to_json().root)
+                const structure_suivante = JSON.stringify(structure(racine))
+                const reglages_suivants  = JSON.stringify(racine)
+                if (structure_suivante !== signature_structure)
                 {
-                    signature       = suivante
-                    $racine_editeur = racine
+                    signature_structure = structure_suivante
+                    signature_reglages  = reglages_suivants
+                    $racine_editeur     = racine
+                }
+                else if (reglages_suivants !== signature_reglages)
+                {
+                    signature_reglages = reglages_suivants
+                    restyler(racine)
                 }
             }
         })
 ]
 
-<div .editeur-source .champ>
+<div .editeur-source .champ @mount="$retenir_conteneur_editeur()">
     <span .etiquette>
         "$source.etiquette"
     @if [$racine_editeur]

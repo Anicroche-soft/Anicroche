@@ -28,13 +28,23 @@ export const create_trame = (Y, schema_brut) =>
     const valeur_initiale = (propriete) =>
         propriete.type === 'rich_text' ? new Y.XmlFragment() : propriete.default
 
+    // Valeur lue d'une propriété, toujours conforme à son schéma : la valeur imposée, sinon la
+    // valeur stockée si elle est permise (bornée pour un nombre), sinon la valeur par défaut
     const lire_propriete = (carte, nom, propriete) =>
     {
         const valeur = carte?.get(nom)
         if (propriete.type === 'rich_text')
             return lire_texte_riche(Y, valeur, propriete)
+        if (propriete.fixed !== null)
+            return propriete.fixed
         const attendu = { text: 'string', number: 'number', boolean: 'boolean' }[propriete.type]
-        return typeof valeur === attendu ? valeur : propriete.default
+        if (typeof valeur !== attendu || (propriete.type === 'number' && !Number.isFinite(valeur)))
+            return propriete.default
+        if (propriete.values && !propriete.values.includes(valeur))
+            return propriete.default
+        if (propriete.type === 'number')
+            return Math.min(propriete.max ?? Infinity, Math.max(propriete.min ?? -Infinity, valeur))
+        return valeur
     }
 
     // ─── Lecture ─────────────────────────────────────────────────────────────
@@ -225,5 +235,13 @@ export const create_trame = (Y, schema_brut) =>
 
     const instance = (doc) => meta(doc).get('instance') ?? null
 
-    return { schema, version: schema.version, instance, init, resolve, to_json, from_json, add, move, remove, repair, migrate }
+    // Valeur d'une propriété d'un nœud, conforme au schéma (comme dans to_json)
+    const read = (doc, id, nom) =>
+    {
+        const carte     = noeuds(doc).get(id)
+        const propriete = schema.nodes[carte?.get('type') ?? (id === RACINE ? RACINE : null)]?.properties?.[nom]
+        return propriete ? lire_propriete(carte, nom, propriete) : undefined
+    }
+
+    return { schema, version: schema.version, instance, read, init, resolve, to_json, from_json, add, move, remove, repair, migrate }
 }

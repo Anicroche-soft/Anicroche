@@ -32,8 +32,14 @@
     // schéma) quand un changement rend les documents existants incompatibles
     const VERSION = 1
 
+    const groupes = dictionnaire($app.groupes_proprietes)
     const noeuds  = dictionnaire($app.types_noeuds)
     const formats = dictionnaire($app.types_formats)
+
+    // Réglages de la racine de tout format (la position n a de sens que pour un enfant)
+    const GROUPES_RACINE    = [ 'disposition', 'taille', 'espacements', 'debordement' ]
+    const OPTIONS_REGLAGE   = [ 'valeur', 'min', 'max', 'valeurs' ]
+    const NOM_RACINE_ADN    = 'racine'
 
     // « 1-N » donne { min: 1, max: Infinity }, et null pour une valeur invalide (types.sans, qui a
     // la même fonction, est évalué après ce fichier)
@@ -49,13 +55,24 @@
 
     const lire_nombre = (texte, defaut) => nombre_valide(texte ?? defaut) ?? nombre_valide(defaut)
 
-    // Propriété au format de trame, avec les contraintes du format
-    const traduire_propriete = (propriete, contrainte) =>
+    // Propriété au format de trame, avec la valeur par défaut propre au type de nœud et les
+    // contraintes du format (une valeur imposée, des bornes, des valeurs permises)
+    const traduire_propriete = (propriete, contrainte, defaut) =>
     {
         propriete = dictionnaire(propriete)
         const type = TYPES_PROPRIETES[propriete.type] ?? 'text'
         if (type !== 'rich_text')
-            return { type, default: propriete.defaut ?? null }
+        {
+            const regle = dictionnaire(contrainte)
+            return {
+                type,
+                default : defaut ?? propriete.defaut ?? null,
+                fixed   : regle.valeur ?? null,
+                values  : type === 'text' ? (regle.valeurs ?? propriete.valeurs ?? null) : null,
+                min     : type === 'number' ? (regle.min ?? propriete.min ?? null) : null,
+                max     : type === 'number' ? (regle.max ?? propriete.max ?? null) : null
+            }
+        }
 
         const options = { ...propriete, ...dictionnaire(contrainte) }
         const nombre  = lire_nombre(options.nombre_blocs, '1-N')
@@ -74,8 +91,22 @@
         const nombre      = lire_nombre(format.nombre, '1-N')
         const contraintes = dictionnaire(format.contraintes)
 
+        // Propriétés d un type : celles de ses groupes, puis les siennes
+        const traduire_proprietes = (noms_groupes, propres, defauts, contraintes_type) =>
+        {
+            const proprietes = {}
+            const sources    = [ ...noms_groupes.map(nom => dictionnaire(groupes[nom])), dictionnaire(propres) ]
+            for (const source of sources)
+                for (const [nom_propriete, propriete] of Object.entries(source))
+                    proprietes[nom_propriete] = traduire_propriete(propriete, dictionnaire(contraintes_type)[nom_propriete], dictionnaire(defauts)[nom_propriete])
+            return proprietes
+        }
+
         const nodes = {
-            [RACINE] : { children: liste(format.noeuds).filter(type => type in noeuds) }
+            [RACINE] : {
+                children   : liste(format.noeuds).filter(type => type in noeuds),
+                properties : traduire_proprietes(GROUPES_RACINE, {}, {}, contraintes[NOM_RACINE_ADN])
+            }
         }
         if (nombre.min)
             nodes[RACINE].min_children = nombre.min
@@ -83,15 +114,10 @@
             nodes[RACINE].max_children = nombre.max
 
         for (const [type, noeud] of Object.entries(noeuds))
-        {
-            const proprietes = {}
-            for (const [nom_propriete, propriete] of Object.entries(dictionnaire(noeud?.proprietes)))
-                proprietes[nom_propriete] = traduire_propriete(propriete, dictionnaire(contraintes[type])[nom_propriete])
             nodes[type] = {
                 children   : liste(noeud?.enfants).filter(enfant => enfant in noeuds),
-                properties : proprietes
+                properties : traduire_proprietes(liste(noeud?.groupes), noeud?.proprietes, noeud?.defauts, contraintes[type])
             }
-        }
 
         return { version: VERSION, nodes }
     }
@@ -197,10 +223,37 @@
             avertir(`nombre_blocs invalide (${options.nombre_blocs})`)
     }
 
+    // Propriétés déclarées d un type de nœud (racine comprise), groupes compris
+    const proprietes_declarees = (type) => type === NOM_RACINE_ADN
+        ? Object.assign({}, ...GROUPES_RACINE.map(nom => dictionnaire(groupes[nom])))
+        : Object.assign({}, ...liste(dictionnaire(noeuds[type]).groupes).map(nom => dictionnaire(groupes[nom])), dictionnaire(dictionnaire(noeuds[type]).proprietes))
+
+    const verifier_reglage = (propriete, avertir) =>
+    {
+        if (!TYPES_PROPRIETES[propriete?.type] || propriete.type === 'texte_riche')
+            return avertir(`type invalide (${propriete?.type}) : texte, nombre ou booleen`)
+        if (propriete.valeurs !== undefined && (propriete.type !== 'texte' || !Array.isArray(propriete.valeurs) || !propriete.valeurs.length))
+            avertir(`valeurs doit être une liste, pour un texte`)
+        for (const borne of [ 'min', 'max' ])
+            if (propriete[borne] !== undefined && (propriete.type !== 'nombre' || typeof propriete[borne] !== 'number'))
+                avertir(`${borne} doit être un nombre, pour un nombre`)
+    }
+
     // Signale les valeurs invalides, ignorées ou remplacées par leur valeur par défaut
     $verifier_formats_sources = () =>
     {
         const avertir = (message) => console.log(`/!\\ app.adn : ${message}`)
+
+        for (const [nom_groupe, groupe] of Object.entries(groupes))
+            for (const [nom, propriete] of Object.entries(dictionnaire(groupe)))
+            {
+                if (NOMS_RESERVES.includes(nom))
+                    avertir(`groupe ${nom_groupe} : propriété ${nom} : nom réservé (${NOMS_RESERVES.join(', ')})`)
+                verifier_reglage(propriete, (message) => avertir(`groupe ${nom_groupe} : propriété ${nom} : ${message}`))
+            }
+        for (const nom_groupe of GROUPES_RACINE)
+            if (!(nom_groupe in groupes))
+                avertir(`groupes_proprietes : le groupe ${nom_groupe}, repris par la racine de chaque format, manque`)
 
         if (!est_dictionnaire($app.types_noeuds))
             avertir(`types_noeuds doit décrire les types de nœuds des sources`)
@@ -218,6 +271,12 @@
             for (const enfant of liste(noeud.enfants))
                 if (!(enfant in noeuds))
                     avertir_noeud(`enfant inconnu ${enfant}`)
+            for (const nom_groupe of liste(noeud.groupes))
+                if (!(nom_groupe in groupes))
+                    avertir_noeud(`groupe inconnu ${nom_groupe} (groupes_proprietes)`)
+            for (const nom of Object.keys(dictionnaire(noeud.defauts)))
+                if (!(nom in proprietes_declarees(type)))
+                    avertir_noeud(`defauts : propriété inconnue ${nom}`)
             for (const [nom, propriete] of Object.entries(dictionnaire(noeud.proprietes)))
             {
                 const avertir_propriete = (message) => avertir_noeud(`propriété ${nom} : ${message}`)
@@ -253,11 +312,17 @@
                 for (const [nom_propriete, options] of Object.entries(dictionnaire(proprietes)))
                 {
                     const avertir_contrainte = (message) => avertir_format(`contrainte ${type}.${nom_propriete} : ${message}`)
-                    const propriete = dictionnaire(dictionnaire(noeuds[type]).proprietes)[nom_propriete]
-                    if (propriete?.type !== 'texte_riche')
-                        avertir_contrainte(`propriété texte_riche inconnue`)
-                    else
+                    const propriete = proprietes_declarees(type)[nom_propriete]
+                    if (type !== NOM_RACINE_ADN && !(type in noeuds))
+                        avertir_contrainte(`type de nœud inconnu (ou racine)`)
+                    else if (!propriete)
+                        avertir_contrainte(`propriété inconnue`)
+                    else if (propriete.type === 'texte_riche')
                         verifier_options_texte(dictionnaire(options), avertir_contrainte)
+                    else
+                        for (const clef of Object.keys(dictionnaire(options)))
+                            if (!OPTIONS_REGLAGE.includes(clef))
+                                avertir_contrainte(`option inconnue ${clef} (${OPTIONS_REGLAGE.join(', ')})`)
                 }
         }
     }

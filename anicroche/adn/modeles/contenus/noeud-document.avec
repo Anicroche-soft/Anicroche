@@ -1,8 +1,13 @@
 @style [
+    /* Réglages du nœud dans son style (voir $style_noeud, dans base.avec) ; position: relative
+       pour que ses enfants positionnés partent de son bord */
     .noeud {
+        position: relative;
         display: flex;
         flex-direction: column;
         min-width: 0;
+        row-gap: var(--ecart-vertical, 0);
+        column-gap: var(--ecart-horizontal, 0);
     }
 
     /* À l édition, le contour d un nœud de texte est tracé sur son bord, à l intérieur (décalé
@@ -28,7 +33,7 @@
     .texte-riche {
         display: flex;
         flex-direction: column;
-        gap: 0.75rem;
+        gap: var(--ecart-vertical, 0.75rem);
         white-space: pre-wrap;
         overflow-wrap: break-word;
     }
@@ -44,7 +49,7 @@
 # $document, de $open_shared, qui fait éditer ses textes riches). $schema est celui du format.
 # Le modèle s appelle lui-même pour les enfants : il ne garde rien dans des variables, qu un
 # enfant écraserait dans le scope de son parent, et passe par des fonctions de ses arguments
-@args [$noeud, $schema, $document : :o]
+@args [$noeud, $schema, $document : :o, $parent : :o]
 
 @script [
     // Propriétés de texte riche du type d un nœud ; sans schéma, celles qui en ont la forme
@@ -64,6 +69,8 @@
     .noeud
     [$document] ? .en-edition
     data-type="$noeud.type"
+    data-id="$noeud.id"
+    style="$style_noeud($noeud, $parent)"
 >
     @for-each [$texte] of [$textes_noeud($noeud, $schema, $document)]
         @if [$document]
@@ -71,4 +78,4 @@
         @else
             texte-riche [$texte.blocs]
     @for-each [$enfant] of [$enfants_noeud($noeud)]
-        noeud-document [$enfant, $schema, $document]
+        noeud-document [$enfant, $schema, $document, $noeud]

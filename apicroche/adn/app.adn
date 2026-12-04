@@ -46,9 +46,47 @@ types_anicroches : {
     }
 }
 
+groupes_proprietes : {
+    disposition : {
+        direction             : { type : texte, valeurs : [ verticale, horizontale ], defaut : verticale }
+        alignement_principal  : { type : texte, valeurs : [ debut, centre, fin, reparti ], defaut : debut }
+        alignement_secondaire : { type : texte, valeurs : [ debut, centre, fin, etire ], defaut : etire }
+    }
+    position : {
+        positionne : { type : booleen, defaut : :( }
+        x          : { type : nombre, defaut : 0 }
+        y          : { type : nombre, defaut : 0 }
+    }
+    taille : {
+        largeur_mode : { type : texte, valeurs : [ fixe, contenu, contenant ], defaut : contenant }
+        largeur      : { type : nombre, min : 0, defaut : 0 }
+        largeur_min  : { type : nombre, min : 0 }
+        largeur_max  : { type : nombre, min : 0 }
+        hauteur_mode : { type : texte, valeurs : [ fixe, contenu, contenant ], defaut : contenu }
+        hauteur      : { type : nombre, min : 0, defaut : 0 }
+        hauteur_min  : { type : nombre, min : 0 }
+        hauteur_max  : { type : nombre, min : 0 }
+    }
+    espacements : {
+        marge_haut       : { type : nombre, min : 0, defaut : 0 }
+        marge_droite     : { type : nombre, min : 0, defaut : 0 }
+        marge_bas        : { type : nombre, min : 0, defaut : 0 }
+        marge_gauche     : { type : nombre, min : 0, defaut : 0 }
+        ecart_vertical   : { type : nombre, min : 0, defaut : 0 }
+        ecart_horizontal : { type : nombre, min : 0, defaut : 0 }
+    }
+    debordement : {
+        rogner : { type : booleen, defaut : :( }
+    }
+}
+
 types_noeuds : {
     texte : {
         libelle    : Texte
+        groupes    : [ position, taille, espacements, debordement ]
+        defauts    : {
+            ecart_vertical : 12
+        }
         proprietes : {
             contenu : {
                 type    : texte_riche

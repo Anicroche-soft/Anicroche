@@ -56,7 +56,7 @@ Une propriété est d'un de ces types :
 | Type | Options | Valeur |
 |---|---|---|
 | `rich_text` | `blocks` (types de blocs permis, le premier par défaut ; au moins un), `max_blocks`, `marks` (types de marques permis ; aucun par défaut) | Texte riche : un `Y.XmlFragment` |
-| `text`, `number`, `boolean` | `default` | Valeur simple |
+| `text`, `number`, `boolean` | `default` ; `fixed` (valeur imposée, quelle que soit la valeur stockée) ; `values` (valeurs permises d'un texte) ; `min` et `max` (bornes d'un nombre) | Valeur simple |
 
 Les nombres peuvent être écrits en texte, et une liste d'un seul élément sans crochets : le schéma peut venir d'un fichier adn. Un schéma invalide fait échouer `create_trame` avec un message qui désigne la clef fautive. Les noms `id`, `type`, `parent`, `order`, `hidden`, `locked` et `children` sont réservés.
 
@@ -103,7 +103,9 @@ Une propriété `rich_text` est un `Y.XmlFragment`, celui qu'utilise y-prosemirr
 ]
 ```
 
-La lecture respecte la propriété, quel que soit le contenu reçu : un bloc d'un type non permis devient un bloc du premier type permis (son texte est gardé), une marque non permise disparaît, et les blocs au-delà de `max_blocks` rejoignent le dernier bloc permis, séparés par une espace.
+Une propriété simple se lit de même : sa valeur imposée (`fixed`) si elle en a une, sinon la valeur stockée si elle est du bon type et permise (ramenée entre `min` et `max` pour un nombre), sinon sa valeur par défaut.
+
+La lecture d'un texte riche respecte la propriété, quel que soit le contenu reçu : un bloc d'un type non permis devient un bloc du premier type permis (son texte est gardé), une marque non permise disparaît, et les blocs au-delà de `max_blocks` rejoignent le dernier bloc permis, séparés par une espace.
 
 ---
 
@@ -119,6 +121,7 @@ La lecture respecte la propriété, quel que soit le contenu reçu : un bloc d'u
 | `move(doc, id, parent, index)` | Déplace un nœud |
 | `remove(doc, id)` | Supprime un nœud et ses descendants |
 | `instance(doc)` | Identifiant d'instance du document (`null` s'il n'en a pas) |
+| `read(doc, id, nom)` | Valeur d'une propriété simple d'un nœud, lue comme dans `to_json` |
 | `schema`, `version` | Le schéma lu et sa version |
 
 `order_between(avant, apres)` (exportée à part) renvoie un ordre strictement entre deux autres (`null` : début ou fin).

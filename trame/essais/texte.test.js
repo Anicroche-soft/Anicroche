@@ -97,3 +97,28 @@ test('instance : posée à la création, renouvelée par from_json', () =>
     trame.from_json(copie, trame.to_json(doc))
     assert.ok(trame.instance(copie) && trame.instance(copie) !== premiere)
 })
+
+test('propriétés simples : valeurs permises, bornes et valeur imposée', () =>
+{
+    const t = create_trame(Y, { nodes: {
+        root  : { children: [ 'boite' ] },
+        boite : { properties: {
+            direction : { type: 'text', values: [ 'verticale', 'horizontale' ], default: 'verticale' },
+            ecart     : { type: 'number', min: 0, max: 100, default: 0 },
+            marge     : { type: 'number', fixed: 8 }
+        } }
+    } })
+    const doc = new Y.Doc()
+    t.init(doc)
+    const id = t.add(doc, { type: 'boite' })
+    const carte = doc.getMap('nodes').get(id)
+    carte.set('direction', 'diagonale')
+    carte.set('ecart', 500)
+    carte.set('marge', 3)
+    const json = t.to_json(doc).root.children[0]
+    assert.deepEqual([ json.direction, json.ecart, json.marge ], [ 'verticale', 100, 8 ])
+    carte.set('direction', 'horizontale')
+    carte.set('ecart', -4)
+    assert.deepEqual([ t.read(doc, id, 'direction'), t.read(doc, id, 'ecart') ], [ 'horizontale', 0 ])
+    assert.throws(() => create_trame(Y, { nodes: { root: { properties: { n: { type: 'number', min: 5, max: 1 } } } } }), /min/)
+})
