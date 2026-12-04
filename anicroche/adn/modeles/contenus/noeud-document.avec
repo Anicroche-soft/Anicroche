@@ -54,11 +54,9 @@
         text-decoration-line: underline;
     }
 
-    /* Listes : leurs éléments espacés comme les blocs, et les blocs d un élément aussi */
+    /* Une liste forme un bloc compact : séparée des autres blocs par l écart du texte, mais sans
+       espace entre ses éléments, ni entre les blocs d un élément (paragraphes, sous-liste) */
     .texte-riche ul, .texte-riche ol {
-        display: flex;
-        flex-direction: column;
-        gap: var(--ecart-vertical, 0.75rem);
         padding-left: 1.5em;
     }
 
@@ -76,10 +74,6 @@
 
     .texte-riche li {
         display: list-item;
-    }
-
-    .texte-riche li > * + * {
-        margin-top: var(--ecart-vertical, 0.75rem);
     }
 
     /* Un bloc vide garde la hauteur d une ligne, comme dans ProseMirror */
