@@ -8,4 +8,4 @@
             titre
                 "$texte_copie($source.contenu)"
         @else
-            document-source [$source.contenu]
+            document-source [$source.contenu, $source.format]

@@ -552,6 +552,19 @@ carte ["Mon titre", "Ma description"]
         "autre enfant"
 ```
 
+### Modèles récursifs
+
+Un modèle peut s'appeler lui-même, directement ou par un autre modèle, pour afficher un arbre (un nœud et ses enfants) : le serveur ne l'analyse qu'une fois, et l'appel s'arrête de lui-même quand les données n'ont plus d'enfants.
+
+```
+@args [$noeud]
+
+<div .noeud>
+    "$noeud.nom"
+    @for-each [$enfant] of [$noeud.enfants]
+        arbre [$enfant]
+```
+
 ### Passer une fonction en argument
 
 Il est possible de passer une fonction comme argument d'un modèle. Trois formes sont disponibles selon le besoin :

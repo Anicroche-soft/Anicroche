@@ -18,7 +18,7 @@
 
 @script [
     $document_editeur = null
-    $noeuds_editeur   = []
+    $racine_editeur   = null
     $etat_editeur     = "Connexion…"
 
     const ETATS = {
@@ -51,12 +51,12 @@
     const anicroche = $anicroche_gestion
     const numero    = anicroche.brouillon.numero
     const schema    = $types_formats[source.format]?.schema
+    $schema_editeur = schema
 
-    // Propriété de texte riche de chaque type de nœud (le nœud de texte, pour l instant)
-    const proprietes = Object.fromEntries(Object.entries(schema?.nodes ?? {}).map(([ type, description ]) =>
-        [ type, Object.entries(description.properties ?? {}).find(([ , propriete ]) => propriete.type === 'rich_text') ]))
-
-    let identifiants = ''
+    // Arbre affiché : la structure seule (les textes s éditent dans leur Y.XmlFragment), pour
+    // ne reconstruire les éditeurs que si elle change, jamais à la frappe
+    const structure = (noeud) => ({ id: noeud.id, type: noeud.type, children: noeud.children.map(structure) })
+    let signature   = ''
 
     if (schema)
         $open_shared(`source/${encodeURIComponent(anicroche.id)}/${encodeURIComponent(source.role)}/${source.position}/${numero}/${segment(source.langue)}/${segment(source.region)}/etat`, {
@@ -81,7 +81,7 @@
                 return !reponse.error || reponse.code === 409
             },
 
-            // La liste des éditeurs ne change qu avec les nœuds, pas à chaque modification
+            // L arbre affiché ne change qu avec la structure du document (voir structure)
             on_change : (document) =>
             {
                 $document_editeur ??= document
@@ -94,14 +94,12 @@
 
                 if (!document.ready)
                     return
-                const noeuds = document.resolve().root.children
-                    .filter(noeud => proprietes[noeud.type])
-                    .map(noeud => ({ id: noeud.id, nom: proprietes[noeud.type][0], propriete: proprietes[noeud.type][1] }))
-                const suivants = noeuds.map(noeud => noeud.id).join(',')
-                if (suivants !== identifiants)
+                const racine   = structure(document.resolve().root)
+                const suivante = JSON.stringify(racine)
+                if (suivante !== signature)
                 {
-                    identifiants     = suivants
-                    $noeuds_editeur  = noeuds
+                    signature       = suivante
+                    $racine_editeur = racine
                 }
             }
         })
@@ -110,8 +108,8 @@
 <div .editeur-source .champ>
     <span .etiquette>
         "$source.etiquette"
-    @for-each [$noeud] of [$noeuds_editeur]
-        editeur-texte [$document_editeur, $noeud.id, $noeud.nom, $noeud.propriete]
+    @if [$racine_editeur]
+        noeud-document [$racine_editeur, $schema_editeur, $document_editeur]
     @if [$etat_editeur]
         <span .etat-editeur>
             "$etat_editeur"

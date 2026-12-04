@@ -1,11 +1,6 @@
-@style [
-    .texte-riche {
-        gap: 0.75em;
-    }
-]
-
-# Texte riche d une copie JSON (format de ProseMirror, voir trame) : un élément par bloc, selon
-# son type. Les marques (gras, italique…) s afficheront ici avec leur arrivée
+# Texte riche d une copie JSON (format de ProseMirror, voir trame), à la lecture : un élément
+# par bloc, selon son type. Ses styles sont ceux de noeud-document, communs avec l éditeur. Les
+# marques (gras, italique…) s afficheront ici avec leur arrivée
 @args [$blocs]
 
 <div .texte-riche>

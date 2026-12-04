@@ -547,6 +547,9 @@ export const analyser_avec = (str, fichier, req) =>
         dependances: {},
         connus: new Set(req?.headers['x-ac-connus']?.split(',').filter(Boolean) ?? [])
     }
+    // Un modèle est noté dès le début de son analyse : un modèle qui s appelle lui-même
+    // (directement ou par un autre) ne relance pas la sienne
+    Object.defineProperty(json, 'en_cours', { value: new Set([nom]) })
     let modele = analyser_fichier_avec(str, 0, str.length - 1, fichier, json)
     json.dependances[nom] = modele
     return JSON.stringify(json)
@@ -554,8 +557,9 @@ export const analyser_avec = (str, fichier, req) =>
 
 const analyser_dependance = (nom, json) =>
 {
-    if (json.connus?.has(nom))
+    if (json.connus?.has(nom) || json.en_cours?.has(nom))
         return 0
+    json.en_cours?.add(nom)
     const dossier = `./adn/modeles`
     const fichier = `${nom}.avec`
     const chemin = rechercher_fichier(dossier, fichier, true)

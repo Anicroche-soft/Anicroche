@@ -1,0 +1,74 @@
+@style [
+    .noeud {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+    }
+
+    /* À l édition, le contour d un nœud de texte est tracé sur son bord, à l intérieur (décalé
+       de son épaisseur), sans occuper de place */
+    .noeud.en-edition:has(> .editeur-texte) {
+        outline: 0.0625rem dashed transparent;
+        outline-offset: -0.0625rem;
+
+        transition: outline-color var(--d-animation);
+    }
+
+    .noeud.en-edition:has(> .editeur-texte):hover {
+        outline-color: var(--c-vif);
+    }
+
+    .noeud.en-edition:has(> .editeur-texte):focus-within {
+        outline-style: solid;
+        outline-color: var(--c-vif);
+    }
+
+    /* Texte riche, à la lecture (texte-riche) comme à l édition (ProseMirror, qui reçoit la même
+       classe) : ces règles valent pour les deux, d où leur place dans ce modèle commun */
+    .texte-riche {
+        display: flex;
+        flex-direction: column;
+        gap: 0.75rem;
+        white-space: pre-wrap;
+        overflow-wrap: break-word;
+    }
+
+    /* Un bloc vide garde la hauteur d une ligne, comme dans ProseMirror */
+    .texte-riche > :empty::before {
+        content: "\200b";
+    }
+]
+
+# Nœud d un document (voir trame) et ses enfants, rendus de la même façon à la lecture et à
+# l édition : $noeud vient de la copie JSON (lecture) ou de l arbre résolu (édition, avec
+# $document, de $open_shared, qui fait éditer ses textes riches). $schema est celui du format.
+# Le modèle s appelle lui-même pour les enfants : il ne garde rien dans des variables, qu un
+# enfant écraserait dans le scope de son parent, et passe par des fonctions de ses arguments
+@args [$noeud, $schema, $document : :o]
+
+@script [
+    // Propriétés de texte riche du type d un nœud ; sans schéma, celles qui en ont la forme
+    $textes_noeud = (noeud, schema, document) =>
+    {
+        const proprietes = Object.entries(schema?.nodes?.[noeud.type]?.properties ?? {})
+            .filter(([ , propriete ]) => propriete.type === 'rich_text')
+        return proprietes.length || document
+            ? proprietes.map(([ nom, propriete ]) => ({ nom, propriete, blocs: noeud[nom] ?? [] }))
+            : $textes_riches(noeud).map(blocs => ({ nom: null, propriete: null, blocs }))
+    }
+
+    $enfants_noeud = (noeud) => noeud.children ?? []
+]
+
+<div
+    .noeud
+    [$document] ? .en-edition
+    data-type="$noeud.type"
+>
+    @for-each [$texte] of [$textes_noeud($noeud, $schema, $document)]
+        @if [$document]
+            editeur-texte [$document, $noeud.id, $texte.nom, $texte.propriete]
+        @else
+            texte-riche [$texte.blocs]
+    @for-each [$enfant] of [$enfants_noeud($noeud)]
+        noeud-document [$enfant, $schema, $document]

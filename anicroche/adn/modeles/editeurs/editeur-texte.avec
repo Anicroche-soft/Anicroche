@@ -1,33 +1,8 @@
 @style [
-    .editeur-texte {
-        border: 0.125rem solid var(--c-vif);
-        border-radius: 0.5rem;
-        padding: 0.375rem;
-
-        line-height: 1.5;
-
-        --p-fonte: var(--p-champ);
-    }
-
-    .editeur-texte.multiligne {
-        min-height: 16rem;
-    }
-
-    .editeur-texte:focus-within {
-        outline: 0.125rem solid var(--c-vif);
-        outline-offset: 0.125rem;
-    }
-
-    /* ProseMirror demande que les espaces et retours à la ligne soient gardés */
+    /* L éditeur ne change pas la mise en page du texte (styles de .texte-riche) ; son contour
+       est celui du nœud (voir noeud-document) */
     .editeur-texte .ProseMirror {
-        min-height: 100%;
         outline: none;
-        white-space: pre-wrap;
-        word-wrap: break-word;
-    }
-
-    .editeur-texte .ProseMirror p + p {
-        margin-top: 0.75em;
     }
 
     /* Curseurs et sélections des autres (y-prosemirror) */
@@ -88,8 +63,6 @@
         return new Schema({ nodes, marks: {} })
     }
 
-    $multiligne_editeur = $propriete.max_blocks !== 1
-
     $monter_editeur_texte = async () =>
     {
         // $node ne désigne l élément que jusqu au premier await
@@ -122,7 +95,8 @@
         })
         if (!zone.isConnected)
             return
-        vars.vue = new EditorView(zone, { state: etat })
+        // Même classe que le texte à la lecture (texte-riche) : mêmes styles
+        vars.vue = new EditorView(zone, { state: etat, attributes: { class: 'texte-riche' } })
     }
 
     $demonter_editeur_texte = () =>
@@ -134,7 +108,6 @@
 
 <div
     .editeur-texte
-    [$multiligne_editeur] ? .multiligne
     @external
     @mount="$monter_editeur_texte()"
     @unmount="$demonter_editeur_texte()"
