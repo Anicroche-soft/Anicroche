@@ -62,6 +62,12 @@
     $vide : ''
 ]
 
+@script [
+    // Seul un nombre devient la valeur du champ : une expression en erreur (:x, par exemple le
+    // temps qu un panneau disparaisse) le laisse vide, sans valeur illisible pour le navigateur
+    $nombre_champ = (valeur) => valeur !== null && valeur !== '' && Number.isFinite(Number(valeur)) ? valeur : null
+]
+
 <label
     .champ
     .champ-nombre
@@ -76,7 +82,7 @@
             type="number"
             step="$pas"
             inputmode="decimal"
-            [$valeur != :o] ? value="$valeur"
+            [$nombre_champ($valeur) != :o] ? value="$nombre_champ($valeur)"
             [$min != :o] ? min="$min"
             placeholder="$vide"
             [$action] ? @change="$action()"
