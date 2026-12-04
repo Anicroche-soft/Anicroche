@@ -1,0 +1,46 @@
+@style [
+    .section-creations .boite-ancre {
+        width: 100%;
+    }
+
+    .section-creations .anicroche-creee {
+        flex: 1;
+        flex-direction: row;
+        align-items: center;
+        min-width: 0;
+
+        --l-ecart: 0.75rem;
+    }
+
+    .section-creations .anicroche-creee > span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+
+        white-space: nowrap;
+    }
+
+    .section-creations .anicroche-creee > .titre-creation {
+        flex: 1;
+
+        --e-fonte: var(--e-gras);
+    }
+
+    .section-creations .anicroche-creee > .etat-creation {
+        flex-shrink: 0;
+        opacity: 0.75;
+    }
+]
+
+# Anicroches dont le profil est l'auteur ($creations, chargées par page-creation), chacune
+# menant à son édition
+section [creations]
+    titre
+        "Vos créations"
+    carte
+        @for-each [$anicroche] of [$creations]
+            boite-ancre [$anicroche.lien]
+                <div .anicroche-creee>
+                    <span .titre-creation>
+                        "$anicroche.titre"
+                    <span .etat-creation>
+                        "$anicroche.etat"

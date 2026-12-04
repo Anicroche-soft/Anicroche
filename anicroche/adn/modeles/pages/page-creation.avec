@@ -1,3 +1,40 @@
+@script [
+    // Types que tout profil peut créer : ceux qui ont des auteurs (le profil devient l auteur)
+    $types_creation = Object.entries($types_anicroches)
+        .filter(([ , type ]) => type.auteurs)
+        .map(([ nom, type ]) => ({ nom, libelle: type.libelle }))
+
+    // Anicroches dont le profil est l auteur, des types créés ici, avec leur lien vers l édition
+    // et leur état (accès, ou brouillon tant que rien n est paru) ; leur type est précisé quand
+    // plusieurs types se créent ici
+    $creations = []
+
+    const ACCES = { prive: "Privé", partage: "Partagé", public: "Public" }
+
+    const charger_creations = async () =>
+    {
+        if (!$profil)
+            return
+        const reponse    = await $search(`profil/${encodeURIComponent($profil.id)}/anicroches`)
+        const anicroches = reponse.code === 200 ? reponse.data : []
+        const libelles   = Object.fromEntries($types_creation.map(type => [ type.nom, type.libelle ]))
+        $creations = anicroches
+            .filter(anicroche => Object.hasOwn(libelles, anicroche.type))
+            .map(anicroche => ({
+                ...anicroche,
+                lien : `${$chemin_anicroche(anicroche.id)}/edition`,
+                etat : [
+                    $types_creation.length > 1 ? libelles[anicroche.type] : '',
+                    anicroche.parue ? ACCES[anicroche.acces] ?? anicroche.acces : "Brouillon"
+                ].filter(Boolean).join(' · ')
+            }))
+    }
+
+    // La page n est affichée qu une fois la liste chargée : le routeur montre d ici là son
+    // modèle d attente
+    await charger_creations()
+]
+
 $titre = "Créer"
 $puce  = creer
 
@@ -15,3 +52,5 @@ page [$authentification : requise]
 
     onglet
         section-creation
+        @if [_ $creations > 0]
+            section-creations

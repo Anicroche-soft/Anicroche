@@ -1,11 +1,6 @@
 @script [
     $erreur_creation = false
 
-    // Types que tout profil peut créer : ceux qui ont des auteurs (le profil devient l auteur)
-    $types_creation = Object.entries($types_anicroches)
-        .filter(([ , type ]) => type.auteurs)
-        .map(([ nom, type ]) => ({ nom, libelle: type.libelle }))
-
     // L anicroche prend la langue et la région d écriture du profil, puis son brouillon s ouvre
     // dans l édition
     $creer_anicroche = async (type) =>
@@ -26,8 +21,9 @@
     }
 ]
 
-section [creation, centree]
-    titre [centre]
+# Types créés par les profils (voir page-creation, qui les liste)
+section [creation]
+    titre
         "Créer"
     carte
         @if [$erreur_creation]

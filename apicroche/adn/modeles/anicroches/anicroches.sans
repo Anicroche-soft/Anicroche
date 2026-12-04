@@ -90,12 +90,24 @@
     }
 ]
 
+# GET /profil/<id_profil>/anicroches : anicroches dont un profil géré par le compte est l auteur,
+# pour la page de création du site : [{ id, type, acces, titre, numero, parue }], où titre est
+# celui de la dernière version (numero), et parue vrai si une version est déjà parue ; rangées
+# par titre. Le titre d une version demande de choisir parmi ses sources : il ne se réduit pas à
+# une projection.
+#
 # Auteurs d une anicroche, gérés par ses gérants :
 # - POST /anicroche/<id>/auteurs { identifiant } ajoute le profil de cet identifiant, et
 #   renvoie { id, identifiant, pseudonyme } ;
 # - DELETE /anicroche/<id>/auteurs/<id_profil> retire un auteur (lui-même compris), sauf le
 #   dernier
 @routes [
+    {
+        path   : /profil/<$id_profil>/anicroches
+        method : get
+        action : "$lister_anicroches_auteur($request)"
+    }
+
     {
         path   : /anicroche/<$id>/auteurs
         method : post
@@ -153,6 +165,45 @@
         if (!$a_des_auteurs(anicroche.type))
             return $indicate(422, "Ce type d'anicroche n'a pas d'auteurs")
         return anicroche
+    }
+
+    $lister_anicroches_auteur = async ($request) =>
+    {
+        await $exiger_compte()
+
+        const id_profil = $request.params.id_profil
+        const gere      = await $search_one('gerant_profil',
+            `
+            #id_compte = $id_compte
+          & #id_profil = $id_profil
+            `,
+            { $id_compte: $context.compte.id, $id_profil: id_profil }
+        )
+        if (!gere)
+            return $indicate(403, 'Accès refusé')
+
+        const anicroches = []
+        for (const lien of await $search_all('auteurs_anicroches', `#id_profil = $id`, { $id: id_profil }))
+        {
+            const anicroche = await $search_one('anicroche', `#id = $id`, { $id: lien.id_anicroche })
+            const versions  = anicroche
+                ? await $search_all('versions', `#id_anicroche = $id`, { $id: anicroche.id }, { order: [[ 'numero', 'decreasing' ]] })
+                : []
+            if (!versions.length)
+                continue
+
+            anicroches.push({
+                id     : anicroche.id,
+                type   : anicroche.type,
+                acces  : anicroche.acces,
+                titre  : await $titre_version(anicroche.id, versions[0].numero),
+                numero : versions[0].numero,
+                parue  : versions.some(version => $est_parue(version))
+            })
+        }
+
+        anicroches.sort((a, b) => a.titre.localeCompare(b.titre, 'fr'))
+        return $indicate(200, 'Anicroches récupérées', anicroches)
     }
 
     $ajouter_auteur = async ($request, $body) =>
