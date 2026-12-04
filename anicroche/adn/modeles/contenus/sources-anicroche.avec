@@ -1,11 +1,7 @@
 # Sources d une anicroche, listées par $lister_sources_anicroche : chacune affiche sa copie JSON
-# selon son format (un titre n en garde que le texte)
+# selon son format (un titre en <h1>)
 @args [$sources]
 
 <div .sources-anicroche>
     @for-each [$source] of [$sources]
-        @if [$source.format = 'titre']
-            titre
-                "$texte_copie($source.contenu)"
-        @else
-            document-source [$source.contenu, $source.format]
+        document-source [$source.contenu, $source.format, $en_titre : [$source.format = 'titre'] ? :) : :(]

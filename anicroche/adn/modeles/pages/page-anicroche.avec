@@ -4,6 +4,7 @@
     $anicroche              = null
     $libelle_anicroche      = ''
     $titre_page_anicroche   = ''
+    $source_titre_anicroche = null
     $texte_anicroche        = []
     $description_anicroche  = null
     $gerant_anicroche       = false
@@ -131,10 +132,11 @@
 
         // Une version parue avant la source de titre de son type prend le titre de son exception
         // (voir $titre_anicroche) ; l aperçu prend celui de son brouillon
-        $titre_page_anicroche  = $texte_copie(listees.find(source => source.format === 'titre')?.contenu).trim()
+        $source_titre_anicroche = listees.find(source => source.format === 'titre') ?? null
+        $titre_page_anicroche   = $texte_copie($source_titre_anicroche?.contenu).trim()
             || (apercu ? $titre_anicroche(reponse.data, apercu.sources) : reponse.data.titre)
-        $texte_anicroche       = listees.filter(source => source.format !== 'titre')
-        $description_anicroche = resumer(listees)
+        $texte_anicroche        = listees.filter(source => source.format !== 'titre')
+        $description_anicroche  = resumer(listees)
         preparer_lien_version(reponse.data, apercu ? apercu.numero : reponse.data.version, chemin)
         preparer_versions(reponse.data, apercu ? apercu.numero : reponse.data.version, chemin)
 
@@ -195,8 +197,13 @@
 
         onglet
             section [anicroche]
-                titre
-                    "$titre_page_anicroche"
+                # Le titre avec sa mise en forme (format titre), sinon celui de l exception ou
+                # l identifiant (version parue avant la source de titre de son type)
+                @if [$source_titre_anicroche]
+                    document-source [$source_titre_anicroche.contenu, $source_titre_anicroche.format, $en_titre : :)]
+                @else
+                    titre
+                        "$titre_page_anicroche"
                 carte
                     informations-anicroche [
                         $auteurs    : $auteurs_anicroche

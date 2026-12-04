@@ -1,26 +1,24 @@
 # Bloc d un texte riche (voir texte-riche), à la lecture : un paragraphe et ses morceaux, ou une
 # liste et ses éléments, qui contiennent eux-mêmes des blocs. Le modèle s appelle lui-même et ne
 # garde donc rien dans des variables (voir noeud-document)
-@args [$bloc]
+# $en_titre : un paragraphe est un titre (<h1>), le titre d une page
+@args [$bloc, $en_titre : :(]
 
 @if [$bloc.type = liste_puces]
     <ul>
         @for-each [$enfant] of [$bloc.content]
-            bloc-texte [$enfant]
+            bloc-texte [$enfant, $en_titre]
 @else-if [$bloc.type = liste_numerotee]
     <ol>
         @for-each [$enfant] of [$bloc.content]
-            bloc-texte [$enfant]
+            bloc-texte [$enfant, $en_titre]
 @else-if [$bloc.type = element_liste]
     <li>
         @for-each [$enfant] of [$bloc.content]
-            bloc-texte [$enfant]
+            bloc-texte [$enfant, $en_titre]
+@else-if [$en_titre]
+    <h1>
+        morceaux-texte [$bloc.content]
 @else
     <p>
-        @for-each [$morceau] of [$bloc.content]
-            @if [$lien_morceau($morceau)]
-                <a href="$lien_morceau($morceau)" style="$style_morceau($morceau)">
-                    "$morceau.text"
-            @else
-                <span style="$style_morceau($morceau)">
-                    "$morceau.text"
+        morceaux-texte [$bloc.content]

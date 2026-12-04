@@ -87,7 +87,7 @@
 # $document, de $open_shared, qui fait éditer ses textes riches). $schema est celui du format.
 # Le modèle s appelle lui-même pour les enfants : il ne garde rien dans des variables, qu un
 # enfant écraserait dans le scope de son parent, et passe par des fonctions de ses arguments
-@args [$noeud, $schema, $document : :o, $parent : :o]
+@args [$noeud, $schema, $document : :o, $parent : :o, $en_titre : :(]
 
 @script [
     // Propriétés de texte riche du type d un nœud ; sans schéma, celles qui en ont la forme
@@ -124,6 +124,6 @@
         @if [$document]
             editeur-texte [$document, $noeud.id, $texte.nom, $texte.propriete]
         @else
-            texte-riche [$texte.blocs]
+            texte-riche [$texte.blocs, $en_titre]
     @for-each [$enfant] of [$enfants_noeud($noeud)]
-        noeud-document [$enfant, $schema, $document, $noeud]
+        noeud-document [$enfant, $schema, $document, $noeud, $en_titre]

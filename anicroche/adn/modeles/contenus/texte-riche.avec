@@ -1,8 +1,8 @@
 # Texte riche d une copie JSON (format de ProseMirror, voir trame), à la lecture : ses blocs
 # (paragraphes et listes, voir bloc-texte). Ses styles sont ceux de noeud-document, communs avec
 # l éditeur
-@args [$blocs]
+@args [$blocs, $en_titre : :(]
 
 <div .texte-riche>
     @for-each [$bloc] of [$blocs]
-        bloc-texte [$bloc]
+        bloc-texte [$bloc, $en_titre]

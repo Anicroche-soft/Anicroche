@@ -1,0 +1,14 @@
+# Morceaux d un bloc en ligne (voir bloc-texte) : chacun avec le style de ses marques, et en
+# lien s il en a un sûr. Un morceau sans marque reste du texte nu : un <span> aurait la hauteur
+# de sa police, que l interligne ne réduit pas (Eczar dépasserait d un titre à l interligne de 1)
+@args [$morceaux]
+
+@for-each [$morceau] of [$morceaux]
+    @if [$lien_morceau($morceau)]
+        <a href="$lien_morceau($morceau)" style="$style_morceau($morceau)">
+            "$morceau.text"
+    @else-if [$style_morceau($morceau)]
+        <span style="$style_morceau($morceau)">
+            "$morceau.text"
+    @else
+        "$morceau.text"

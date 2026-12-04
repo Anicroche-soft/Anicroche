@@ -1,5 +1,6 @@
-# Copie JSON du document d une source (voir trame), rendue comme dans l éditeur (noeud-document)
-@args [$contenu, $format]
+# Copie JSON du document d une source (voir trame), rendue comme dans l éditeur (noeud-document) ;
+# avec $en_titre, ses paragraphes sont des titres (<h1>), mis en forme de la même façon
+@args [$contenu, $format, $en_titre : :(]
 
 @script [
     $racine_document = $lire_copie($contenu)?.root ?? null
@@ -7,4 +8,4 @@
 ]
 
 @if [$racine_document]
-    noeud-document [$racine_document, $schema_document]
+    noeud-document [$racine_document, $schema_document, $en_titre : $en_titre]
