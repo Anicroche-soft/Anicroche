@@ -169,6 +169,10 @@ types_formats : {
                 rogner                : { valeur : :( }
             }
             texte : {
+                # La police, la taille et l interligne du texte sont imposés, même à une portion
+                contenu : {
+                    marques : [ gras, italique, souligne, barre, lien ]
+                }
                 positionne       : { valeur : :( }
                 largeur_mode     : { valeur : contenant }
                 hauteur_mode     : { valeur : contenu }
