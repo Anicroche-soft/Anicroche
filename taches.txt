@@ -1,6 +1,5 @@
 Tâches :
 - documents des sources (Yjs, trame) :
-    - signaler une ouverture refusée par l'API (403, 409 : page à recharger ou copie illisible), aujourd'hui indiscernable d'une coupure pour le navigateur, qui affiche « Connexion… » sans fin (par exemple, un message de refus envoyé par la WebSocket avant sa fermeture, ou un nombre d'échecs à l'ouverture)
     - plus tard : ouvrir l'édition sans réseau (la copie locale des documents le permet, mais la page d'édition charge l'anicroche et son brouillon depuis l'API : les garder aussi sur l'appareil)
     - variantes traduites d'une version terminée
 - relire et compléter les premières versions des pages légales (juridique/conditions-generales-d-utilisation.md, juridique/politique-de-confidentialite.md, juridique/mentions-legales.md : passages « À compléter », adresse d'Infomaniak à vérifier), et les publier avant le lancement (les liens du pied de page y mènent déjà)
