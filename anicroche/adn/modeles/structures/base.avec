@@ -34,7 +34,8 @@
     {
         chargement_types ??= (async () =>
         {
-            const reponse = await $search('types')
+            // Gardés sur l appareil, comme le compte : l édition s ouvre aussi sans réseau
+            const reponse = await $search('types', undefined, { offline: true })
             if (!reponse.error && reponse.data && typeof reponse.data === 'object')
             {
                 $types_anicroches = reponse.data.anicroches ?? {}
@@ -115,9 +116,9 @@
     // L API résout les sources d une version (la source la plus récente jusqu à elle, dans la
     // première langue de lecture qu elle a, sinon dans la langue d origine de l anicroche) et
     // n en donne que si la version est visible
-    const lire_sources_version = async (id, type, numero) =>
+    const lire_sources_version = async (id, type, numero, reglages) =>
     {
-        const reponse   = await $search(adresse_anicroche(id), { projection: 'id;sources', version: numero, ...$parametres_lecture() })
+        const reponse   = await $search(adresse_anicroche(id), { projection: 'id;sources', version: numero, ...$parametres_lecture() }, reglages)
         const lignes    = reponse.code === 200 ? reponse.data?.sources ?? [] : []
         const multiples = new Set((type?.sources ?? []).filter(source => source.max === null || source.max > 1).map(source => source.role))
         const sources   = {}
@@ -312,10 +313,11 @@
     // - legale, preavis : spécificités de l anicroche ;
     // - brouillon  : pour les gérants, la dernière version si elle n est pas parue
     //                ({ numero, date_parution, acces, sources }), ou null.
-    // L API ne donne que les versions visibles : les gérants les voient toutes
-    $charger_anicroche = async (id, demandee = null) =>
+    // L API ne donne que les versions visibles : les gérants les voient toutes. reglages est
+    // celui de $search : { offline } garde l anicroche sur l appareil (page d édition)
+    $charger_anicroche = async (id, demandee = null, reglages = {}) =>
     {
-        const reponse = await $search(adresse_anicroche(id), { projection: 'id;type;langue;region;acces;versions' })
+        const reponse = await $search(adresse_anicroche(id), { projection: 'id;type;langue;region;acces;versions' }, reglages)
         const type    = reponse.code === 200 ? await $obtenir_type_anicroche(reponse.data?.type) : null
         if (!type)
             return { code: reponse.code === 200 ? 404 : reponse.code, error: reponse.error, type: null, data: null }
@@ -332,7 +334,7 @@
         if (!affichee && (demandee !== null || (!programmee && !essai)) && !gere)
             return { code: 404, type, data: null }
 
-        const sources = affichee ? await lire_sources_version(anicroche.id, type, affichee.numero) : {}
+        const sources = affichee ? await lire_sources_version(anicroche.id, type, affichee.numero, reglages) : {}
 
         anicroche.version       = affichee?.numero ?? null
         anicroche.date_parution = affichee?.date_parution ?? null
@@ -350,7 +352,7 @@
                 numero        : derniere.numero,
                 date_parution : derniere.date_parution,
                 acces         : derniere.acces,
-                sources       : derniere.numero === affichee?.numero ? sources : await lire_sources_version(anicroche.id, type, derniere.numero)
+                sources       : derniere.numero === affichee?.numero ? sources : await lire_sources_version(anicroche.id, type, derniere.numero, reglages)
             }
             : null
 
@@ -451,7 +453,7 @@
             $jeton_acces = null
             localStorage.removeItem('id_profil')
             $oublier_onglets()
-            $clear_shared()
+            $clear_offline()
             $notifier("Déconnecté")
         }
 
@@ -469,7 +471,7 @@
             // Session perdue (expirée, fermée depuis un autre appareil) : les brouillons gardés
             // sur l appareil ne doivent pas rester
             if (etait_connecte && !$connecte)
-                $clear_shared()
+                $clear_offline()
         }
     })
 
@@ -540,7 +542,7 @@
 
     $obtenir_compte = async () =>
     {
-        const reponse = await $search('moi')
+        const reponse = await $search('moi', undefined, { offline: true })
         if (!reponse.error)
         {
             $compte       = reponse.data

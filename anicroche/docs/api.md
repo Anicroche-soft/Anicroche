@@ -9,13 +9,14 @@ L'adresse de l'API est donnée par la variable d'environnement `api_url` du serv
 | Fonction | Requête |
 |---|---|
 | `$create(ressource, donnees)` | `POST` avec `donnees` en corps JSON |
-| `$search(ressource, parametres)` | `GET` avec `parametres` dans l'URL (`?clef=valeur`) |
+| `$search(ressource, parametres, reglages)` | `GET` avec `parametres` dans l'URL (`?clef=valeur`) ; `reglages` : `{ offline: true }` pour garder la réponse sur l'appareil (voir ci-dessous) |
 | `$update(ressource, donnees, parametres)` | `PATCH` avec `donnees` en corps JSON |
 | `$delete(ressource, parametres, donnees)` | `DELETE`, avec `donnees` en corps JSON si elles sont données |
 
 - `ressource` est le chemin de la route, relatif à l'adresse de l'API (`'connexion'`, `'profil/ABC123'`, `'/moi'`).
 - Les cookies sont envoyés avec chaque requête (`credentials: 'include'`).
 - Chaque fonction renvoie la réponse JSON complète de l'API (`{ code, message | error, data, … }`), quel que soit le code de retour.
+- Une requête qui n'atteint pas l'API (hors connexion, API injoignable) ne lève pas d'exception : elle renvoie `{ code: 0, error: 'Hors connexion', data: null, offline: true }`.
 
 ```
 @script [
@@ -39,6 +40,20 @@ L'adresse de l'API est donnée par la variable d'environnement `api_url` du serv
 ```
 
 Avec une API sans.js, `$create`, `$search`, `$update` et `$delete` correspondent aux [routes automatiques](../../apicroche/docs/routes.md) `POST /<entrée>`, `GET`, `PATCH /<entrée>/<$clef>` et `DELETE /<entrée>/<$clef>`.
+
+## Réponses gardées sur l'appareil — `offline`
+
+Avec `$search(ressource, parametres, { offline: true })`, une réponse réussie (sans `error`) est gardée sur l'appareil (IndexedDB `avec-responses`), une par adresse et par profil (en-tête `X-Profil`, s'il est posé par une action `prior_requested`), et remplacée à chaque nouvelle réponse. Sans réseau, la requête renvoie cette copie, marquée `offline: true` (ou, sans copie, l'erreur `code: 0` ci-dessus). Les actions `post_requested` la reçoivent comme une réponse de l'API.
+
+C'est ce qui permet à une page de s'ouvrir sans réseau, avec ce qu'elle a reçu en dernier : le compte connecté, la description de l'API, la ligne qu'elle affiche. Les données gardées sont personnelles : `$clear_offline()` les efface, avec les copies locales des documents partagés (voir plus bas), et s'appelle à la déconnexion.
+
+```
+@script [
+    const reponse = await $search('moi', undefined, { offline: true })
+    if (reponse.offline)
+        $indication = "Hors connexion : dernières informations reçues"
+]
+```
 
 ## Actions autour des requêtes — `$add_action`
 
@@ -127,5 +142,5 @@ Une copie ne se fusionne qu'avec le même document : l'API donne à chaque docum
 - ouverture refusée : le document est fermé (`closed : 'refused'`) sans afficher la copie, qui reste sur l'appareil ;
 - pas de réponse en 1,5 s (hors connexion) : la copie s'affiche (`ready`), et ses modifications restent sur l'appareil. Au retour de la connexion, la même instance reçoit ces modifications ; une autre ferme le document (`closed : 'replaced'`) plutôt que de doubler son contenu.
 
-`$clear_shared()` efface toutes les copies locales de l'appareil : à appeler à la déconnexion, pour qu'un appareil partagé ne garde pas les brouillons de quelqu'un d'autre.
+`$clear_offline()` efface toutes les copies locales de l'appareil (documents et [réponses gardées](#réponses-gardées-sur-lappareil--offline)) : à appeler à la déconnexion, pour qu'un appareil partagé ne garde pas les brouillons de quelqu'un d'autre.
 

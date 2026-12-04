@@ -1,5 +1,5 @@
 @script [
-    // interdite, introuvable ou prete
+    // interdite, introuvable, hors_connexion (jamais ouverte sur l appareil) ou prete
     $etat_gestion                = 'introuvable'
     $anicroche_gestion           = null
     $type_gestion                = null
@@ -141,8 +141,9 @@
         }
 
         // Un type inconnu fait recharger les types de l API, et reste introuvable s il en est
-        // toujours absent
-        const reponse = await $charger_anicroche(id)
+        // toujours absent. L anicroche est gardée sur l appareil : sans réseau, la page s ouvre
+        // avec sa dernière copie, et l édition avec la copie locale de ses documents
+        const reponse = await $charger_anicroche(id, null, { offline: true })
 
         // Une réponse arrivée après une navigation vers une autre adresse que les onglets de
         // cette anicroche est ignorée
@@ -151,7 +152,7 @@
 
         if (reponse.code !== 200)
         {
-            $etat_gestion = 'introuvable'
+            $etat_gestion = reponse.offline ? 'hors_connexion' : 'introuvable'
             return
         }
 
@@ -247,6 +248,14 @@ page [$authentification : requise_sans_profil]
                 titre [centre]
                     "Contenu introuvable !"
 
+        @else-if [$etat_gestion = hors_connexion]
+            section [gestion-hors-connexion, centree]
+                titre [centre]
+                    "Hors connexion"
+                carte
+                    <p>
+                        "Ce contenu n'a pas encore été ouvert sur cet appareil : il s'affichera au retour de la connexion."
+
         @else
             section-versions-anicroche
             section-acces-anicroche
@@ -261,6 +270,14 @@ page [$authentification : requise_sans_profil]
             section [edition-introuvable, centree]
                 titre [centre]
                     "Contenu introuvable !"
+
+        @else-if [$etat_gestion = hors_connexion]
+            section [edition-hors-connexion, centree]
+                titre [centre]
+                    "Hors connexion"
+                carte
+                    <p>
+                        "Ce contenu n'a pas encore été ouvert sur cet appareil : il s'affichera au retour de la connexion."
 
         @else
             section-edition-anicroche

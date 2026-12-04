@@ -1,6 +1,4 @@
 Tâches :
-- documents des sources (Yjs, trame) :
-    - plus tard : ouvrir l'édition sans réseau (la copie locale des documents le permet, mais la page d'édition charge l'anicroche et son brouillon depuis l'API : les garder aussi sur l'appareil)
 - relire et compléter les premières versions des pages légales (juridique/conditions-generales-d-utilisation.md, juridique/politique-de-confidentialite.md, juridique/mentions-legales.md : passages « À compléter », adresse d'Infomaniak à vérifier), et les publier avant le lancement (les liens du pied de page y mènent déjà)
 - conserver les secrets et les certificats légaux
 - permettre de remplacer une adresse principale perdue (changement différé, avec opposition possible depuis l'adresse actuelle)

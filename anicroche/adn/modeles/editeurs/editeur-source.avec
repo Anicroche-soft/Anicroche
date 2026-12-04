@@ -83,6 +83,9 @@
                     langue       : source.langue,
                     region       : source.region
                 })
+                // Sans réseau, la source ne peut pas être créée : son document attend la connexion
+                if (reponse.offline)
+                    $etat_editeur = "Hors connexion : cette source s'ouvrira au retour de la connexion"
                 return !reponse.error || reponse.code === 409
             },
 

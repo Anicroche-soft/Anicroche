@@ -44,7 +44,7 @@ Les courriels que vous écrivez à royaume@anicroche.com, y compris vos réponse
 | Profil dont vous demandez la fermeture | Anonymisé ou supprimé, selon votre choix, 30 jours après votre demande, avec des rappels par courriel ; vous pouvez le restaurer d'ici là |
 | Paramètres | Jusqu'à leur changement, la suppression du compte (paramètres du compte) ou la fermeture du profil (paramètres du profil) |
 | Votre présence pendant l'édition (profil, curseur) | Le temps de l'édition : elle n'est jamais enregistrée |
-| Copie de vos brouillons sur votre appareil | Jusqu'à votre déconnexion, ou la fin de votre session |
+| Copie de vos brouillons et de votre compte sur votre appareil | Jusqu'à votre déconnexion, ou la fin de votre session |
 | Ancien identifiant d'un profil | Réservé 30 jours après un changement d'identifiant ou la disparition du profil : seul ce profil peut le reprendre pendant ce temps (personne, s'il a disparu) |
 | Sauvegardes | Une sauvegarde est faite chaque jour et gardée 7 jours : une donnée supprimée peut y subsister 7 jours au plus |
 
@@ -61,6 +61,7 @@ Les courriels que vous écrivez à royaume@anicroche.com, y compris vos réponse
 | Stockage local `parametres` | Garder les paramètres choisis sans être connecté (thème, fuseau horaire, langues de lecture, teinte…), jusqu'à leur reprise par votre compte à l'inscription ou par votre premier profil |
 | Cache de l'application | Conserver les fichiers du site, pour un chargement rapide et un fonctionnement hors ligne ; aucune donnée de votre compte n'y est gardée |
 | Base locale (IndexedDB) `avec-shared:…` | Garder une copie des brouillons que vous modifiez, pour ne pas perdre ce que vous écrivez pendant une coupure de réseau, même si vous fermez la page ; effacée à votre déconnexion ou à la fin de votre session |
+| Base locale (IndexedDB) `avec-responses` | Garder votre compte, vos profils et les contenus que vous gérez tels que le site les a reçus en dernier, pour ouvrir leur édition sans réseau ; effacée à votre déconnexion ou à la fin de votre session |
 
 Ces éléments sont strictement nécessaires au fonctionnement du service : ils ne demandent pas votre consentement. Aucun cookie publicitaire ou de mesure d'audience n'est utilisé.
 

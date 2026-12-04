@@ -64,7 +64,7 @@ const supprimer_base = (nom) => new Promise((resoudre) =>
     demande.onsuccess = demande.onerror = demande.onblocked = () => resoudre()
 })
 
-// $clear_shared : efface toutes les copies locales (à la déconnexion, par exemple)
+// Efface toutes les copies locales (voir $clear_offline de heraut.js)
 export const clear_shared = async () =>
 {
     if (typeof indexedDB === 'undefined')
