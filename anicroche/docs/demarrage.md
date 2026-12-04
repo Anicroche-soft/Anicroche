@@ -196,12 +196,14 @@ Quand le manifeste (`adn/app.webmanifest`) demande `"launch_handler": { "client_
 
 ## Service worker
 
-Un service worker est enregistré au chargement. Il permet l'installation de l'application et un fonctionnement partiel hors ligne :
+Un service worker est enregistré au chargement. Il permet l'installation de l'application et un fonctionnement partiel hors ligne (voir aussi les [réponses gardées](api.md#réponses-gardées-sur-lappareil--offline) et les [copies locales](api.md#copie-locale--offline) des documents) :
 
 - les scripts du moteur, les icônes, le manifeste et la page de l'application (`/`) sont mis en cache à l'installation ;
 - les pages (navigations) sont toujours demandées au réseau et jamais mises en cache, puisque le serveur peut les [construire](#rendu-côté-serveur) ; hors ligne, la page `/` du cache est affichée et l'interface est construite d'après l'adresse demandée ;
 - les autres requêtes `GET` vers le site (modèles, images, fontes…) sont servies depuis le cache s'il les contient, sinon depuis le réseau puis mises en cache ;
 - les requêtes vers une autre origine, comme l'API, ne sont pas interceptées.
+
+Son fichier est servi depuis `/systeme/scripts/service-worker.js`, avec l'en-tête `Service-Worker-Allowed: /` : il est enregistré pour tout le site (portée `/`), et pas seulement pour ce dossier.
 
 Avant l'enregistrement, tout autre service worker du domaine (resté d'un ancien contenu, avec un autre script ou une autre portée) est désinscrit, pour qu'il ne serve pas d'anciennes pages ; s'il contrôlait la page, celle-ci est rechargée une fois.
 

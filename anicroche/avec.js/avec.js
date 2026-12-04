@@ -185,6 +185,8 @@ const servir_page = async (req, rep) =>
 // La clef `pages` d'app.adn associe une adresse (/sitemap.xml…) à un modèle construit par le
 // serveur à la place d'index, envoyé en XML ou en texte, et gardé en cache `cache` (10m…)
 
+const url_service_worker = (req) => req.url.split('?')[0] === `/systeme/scripts/service-worker.js`
+
 const TYPES_PAGES = {
     xml  : `application/xml; charset=utf-8`,
     text : `text/plain; charset=utf-8`
@@ -325,7 +327,12 @@ const serveur = http.createServer(async (req, rep) =>
         if (delai > 0 && req.headers['x-ac-composant'] === `true`)
             await new Promise(r => setTimeout(r, delai * 1000))
 
-        rep.writeHead(200, {"Content-Type": reponse.type})
+        // Le service worker est servi depuis /systeme/scripts/ : sans cet en-tête, sa portée
+        // s arrêterait à ce dossier, et il ne contrôlerait aucune page du site
+        const entetes = {"Content-Type": reponse.type}
+        if (url_service_worker(req))
+            entetes["Service-Worker-Allowed"] = "/"
+        rep.writeHead(200, entetes)
         rep.end(reponse.contenu)
     }
 )
