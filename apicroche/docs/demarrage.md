@@ -27,7 +27,7 @@ Les fichiers `.sans` peuvent être rangés dans des sous-dossiers, à n'importe 
 
 ## Le fichier `app.adn`
 
-`app.adn` contient la configuration de l'application au format ADN : paires `clef : valeur`, dictionnaires entre `{ }` et listes entre `[ ]`, dont les éléments sont séparés par une virgule ou un retour à la ligne (`[ a, b ]`, `{ a : 1, b : 2 }`) ; une valeur qui contient une virgule s'écrit entre guillemets, nombres, et booléens `:)` (vrai) et `:(` (faux). Une valeur entre guillemets reste un texte (`":)"`).
+`app.adn` contient la configuration de l'application au format ADN : paires `clef : valeur`, dictionnaires entre `{ }` et listes entre `[ ]`, dont les éléments sont séparés par une virgule ou un retour à la ligne (`[ a, b ]`, `{ a : 1, b : 2 }`) ; une valeur qui contient une virgule s'écrit entre guillemets, nombres, et booléens `:)` (vrai) et `:(` (faux). Une valeur entre guillemets reste un texte (`":)"`). Une ligne dont le premier caractère (après les espaces) est `#` est un commentaire, partout dans le fichier ; il n'y a pas de commentaire en fin de ligne, une valeur pouvant contenir `#` (`#F0503D`).
 
 ```
 nom    : MonAPI

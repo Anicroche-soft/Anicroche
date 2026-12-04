@@ -98,20 +98,73 @@ types_noeuds : {
 }
 
 types_formats : {
+    # Une page a une mise en page fixe : seul son texte se modifie
     titre : {
         noeuds      : [ texte ]
         nombre      : 1-1
         contraintes : {
+            racine : {
+                direction             : { valeur : verticale }
+                alignement_principal  : { valeur : debut }
+                alignement_secondaire : { valeur : etire }
+                largeur_mode          : { valeur : contenant }
+                hauteur_mode          : { valeur : contenu }
+                marge_haut            : { valeur : 0 }
+                marge_droite          : { valeur : 0 }
+                marge_bas             : { valeur : 0 }
+                marge_gauche          : { valeur : 0 }
+                ecart_vertical        : { valeur : 12 }
+                ecart_horizontal      : { valeur : 12 }
+                rogner                : { valeur : :( }
+            }
             texte : {
                 contenu : {
                     nombre_blocs : 1-1
                 }
+                positionne       : { valeur : :( }
+                largeur_mode     : { valeur : contenant }
+                hauteur_mode     : { valeur : contenu }
+                marge_haut       : { valeur : 0 }
+                marge_droite     : { valeur : 0 }
+                marge_bas        : { valeur : 0 }
+                marge_gauche     : { valeur : 0 }
+                ecart_vertical   : { valeur : 12 }
+                ecart_horizontal : { valeur : 12 }
+                rogner           : { valeur : :( }
             }
         }
     }
     texte : {
-        noeuds : [ texte ]
-        nombre : 1-N
+        noeuds      : [ texte ]
+        nombre      : 1-N
+        contraintes : {
+            racine : {
+                direction             : { valeur : verticale }
+                alignement_principal  : { valeur : debut }
+                alignement_secondaire : { valeur : etire }
+                largeur_mode          : { valeur : contenant }
+                hauteur_mode          : { valeur : contenu }
+                marge_haut            : { valeur : 0 }
+                marge_droite          : { valeur : 0 }
+                marge_bas             : { valeur : 0 }
+                marge_gauche          : { valeur : 0 }
+                ecart_vertical        : { valeur : 12 }
+                ecart_horizontal      : { valeur : 12 }
+                rogner                : { valeur : :( }
+            }
+            texte : {
+                positionne       : { valeur : :( }
+                largeur_mode     : { valeur : contenant }
+                hauteur_mode     : { valeur : contenu }
+                marge_haut       : { valeur : 0 }
+                marge_droite     : { valeur : 0 }
+                marge_bas        : { valeur : 0 }
+                marge_gauche     : { valeur : 0 }
+                ecart_vertical   : { valeur : 12 }
+                ecart_horizontal : { valeur : 12 }
+                rogner           : { valeur : :( }
+            }
+        }
     }
 }
 

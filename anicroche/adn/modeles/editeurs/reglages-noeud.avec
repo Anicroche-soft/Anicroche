@@ -99,9 +99,13 @@
                 actuel  : n.id === noeud.id
             })
 
+        // Les réglages qui ouvrent une rubrique : sans aucun, le format impose la mise en page
+        const rubriques = [ 'direction', 'positionne', 'largeur_mode', 'hauteur_mode', 'marge_haut', 'ecart_vertical', 'rogner' ]
+
         return {
             id           : noeud.id,
             chemin,
+            impose       : !rubriques.some(nom => disponibles[nom]),
             disponibles,
             valeurs,
             libre,
@@ -263,6 +267,10 @@ $reglages_panneau = $lire_reglages($selection_edition, $version_edition)
                     @click="$choisir_dans_chemin($etape.id)"
                 >
                     "$etape.libelle"
+
+        @if [$reglages_panneau.impose]
+            information-formulaire
+                "La mise en page de cet élément est fixée par son format."
 
         @if [$reglages_panneau.disponibles.direction]
             <div .rubrique-reglages>

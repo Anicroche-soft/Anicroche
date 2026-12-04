@@ -228,9 +228,14 @@ const analyser_bloc_adn = (str, type) =>
     return (adn);
 }
 
+// Une ligne dont le premier caractère (après les espaces) est # est un commentaire, où
+// qu'elle soit. Pas de commentaire en fin de ligne : une valeur peut contenir # (#F0503D)
+const retirer_commentaires = (str) =>
+    str.split('\n').filter(ligne => !/^\s*#/.test(ligne)).join('\n')
+
 export const analyser_adn = (str) =>
 {
-    return (analyser_bloc_adn(str, "dict"))
+    return (analyser_bloc_adn(retirer_commentaires(str), "dict"))
 }
 
 export const generer_adn = () =>

@@ -22,7 +22,7 @@ Les modèles peuvent être rangés dans des sous-dossiers à la convenance de l'
 
 ## Le fichier `app.adn`
 
-`app.adn` contient la configuration de l'application au format ADN : paires `clef : valeur` (une clef contient des lettres, des chiffres et `_ - . /`, ou tout caractère entre guillemets), dictionnaires entre `{ }` et listes entre `[ ]`, dont les éléments sont séparés par une virgule ou un retour à la ligne (`[ a, b ]`, `{ a : 1, b : 2 }`) ; une valeur qui contient une virgule s'écrit entre guillemets, nombres, et booléens `:)` (vrai) et `:(` (faux). Une valeur entre guillemets reste un texte (`":)"`).
+`app.adn` contient la configuration de l'application au format ADN : paires `clef : valeur` (une clef contient des lettres, des chiffres et `_ - . /`, ou tout caractère entre guillemets), dictionnaires entre `{ }` et listes entre `[ ]`, dont les éléments sont séparés par une virgule ou un retour à la ligne (`[ a, b ]`, `{ a : 1, b : 2 }`) ; une valeur qui contient une virgule s'écrit entre guillemets, nombres, et booléens `:)` (vrai) et `:(` (faux). Une valeur entre guillemets reste un texte (`":)"`). Une ligne dont le premier caractère (après les espaces) est `#` est un commentaire, partout dans le fichier ; il n'y a pas de commentaire en fin de ligne, une valeur pouvant contenir `#` (`#F0503D`).
 
 ```
 port   : 4030
