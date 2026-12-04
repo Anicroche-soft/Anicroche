@@ -5,8 +5,8 @@
 
     const base = $app_url || location.origin
 
-    // Inverse de $lire_identifiant_anicroche (routeur.avec) : un identifiant en majuscules et
-    // chiffres est découpé en groupes de trois
+    // Comme $chemin_anicroche (routeur.avec), que cette page spéciale, construite sans le site,
+    // ne connaît pas : un identifiant en majuscules et chiffres est découpé en groupes de trois
     const chemin_anicroche = (id) =>
         id !== id.toUpperCase()
             ? `/${id}`

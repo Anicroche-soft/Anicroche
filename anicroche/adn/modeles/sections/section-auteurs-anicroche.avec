@@ -1,0 +1,133 @@
+@style [
+    .section-auteurs-anicroche .auteur {
+        align-items: center;
+        flex-wrap: nowrap;
+
+        --h-avatar: 2.5rem;
+    }
+
+    .section-auteurs-anicroche .auteur > .noms {
+        flex: 1;
+        min-width: 0;
+
+        --l-ecart: 0.25rem;
+    }
+
+    .section-auteurs-anicroche .auteur > .noms > span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+
+        white-space: nowrap;
+    }
+
+    .section-auteurs-anicroche .auteur > .noms > .pseudonyme {
+        --e-fonte: var(--e-gras);
+    }
+]
+
+@script [
+    $erreur_auteurs = false
+
+    // Auteur dont le retrait attend sa confirmation : { id, nom, soi }
+    $retrait_auteur = null
+
+    const adresse_auteurs = () => `anicroche/${encodeURIComponent($anicroche_gestion.id)}/auteurs`
+
+    $nom_auteur = (auteur) => auteur.pseudonyme ?? "Profil anonyme"
+
+    $ajouter_auteur = async () =>
+    {
+        const formulaire  = $node
+        const identifiant = new FormData(formulaire).get('identifiant_auteur')
+        const reponse     = await $create(adresse_auteurs(), { identifiant })
+
+        if (reponse.error)
+        {
+            $erreur_auteurs = reponse.error
+            return
+        }
+
+        $erreur_auteurs = false
+        formulaire.reset()
+        await $charger_gestion()
+        $notifier("Auteur ajouté")
+    }
+
+    $demander_retrait_auteur = (auteur) =>
+    {
+        $retrait_auteur = { id: auteur.id, nom: $nom_auteur(auteur), soi: auteur.id === $profil?.id }
+        $ouvrir_boite('retrait-auteur')
+    }
+
+    // Se retirer soi-même fait perdre la gestion : retour à la page de l anicroche
+    $confirmer_retrait_auteur = async () =>
+    {
+        const { id, soi } = $retrait_auteur
+        const reponse     = await $delete(`${adresse_auteurs()}/${encodeURIComponent(id)}`)
+
+        if (reponse.error)
+        {
+            await $fermer_boite()
+            $erreur_auteurs = reponse.error
+            return
+        }
+
+        $erreur_auteurs = false
+        if (soi)
+        {
+            await $fermer_boite()
+            $notifier("Auteur retiré")
+            $navigate_to($adresse_page_gestion)
+            return
+        }
+        await $fermer_et_recharger_gestion()
+        $notifier("Auteur retiré")
+    }
+]
+
+# Auteurs de l'anicroche (type avec auteurs), dans l'onglet Gestion de page-gestion-anicroche,
+# qui la charge : chacun peut être retiré, sauf le dernier, et un profil s'ajoute par son
+# identifiant
+section [auteurs-anicroche]
+    titre
+        "Auteurs"
+    carte
+        @if [$erreur_auteurs]
+            erreur-formulaire
+                "$erreur_auteurs"
+        @for-each [$auteur] of [$anicroche_gestion.auteurs]
+            ligne.auteur
+                avatar-profil [$auteur]
+                <div .noms>
+                    <span .pseudonyme>
+                        "$nom_auteur($auteur)"
+                    @if [$auteur.identifiant]
+                        <span .identifiant>
+                            "@$auteur.identifiant"
+                @if [_ $anicroche_gestion.auteurs > 1]
+                    bouton-action [$demander_retrait_auteur($auteur)]
+                        icone-gomme
+                        alt
+                            "Retirer $nom_auteur($auteur)"
+        formulaire [$ajouter_auteur]
+            champ-texte [
+                "Ajouter un auteur", identifiant_auteur
+                $prefixe : @
+                $saisie  : "abcdefghijklmnopqrstuvwxyz0123456789-."
+                $indice  : "Identifiant du profil"
+            ]
+            ligne
+                bouton-soumission
+                    "Ajouter"
+
+    boite-dialogue [retrait-auteur, "Retirer un auteur"]
+        <p>
+            @if [$retrait_auteur.soi]
+                "Vous ne serez plus auteur : vous ne pourrez plus gérer ni modifier cette anicroche."
+            @else
+                "$retrait_auteur.nom ne sera plus auteur de cette anicroche."
+        ligne
+            bouton-action [$fermer_boite()]
+                "Annuler"
+            bouton-action [$confirmer_retrait_auteur]
+                "Retirer"

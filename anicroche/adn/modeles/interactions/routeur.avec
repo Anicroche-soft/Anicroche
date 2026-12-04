@@ -13,6 +13,12 @@
         return null
     }
 
+    // Inverse : adresse d une anicroche d après son identifiant (/AB1-C2D)
+    $chemin_anicroche = (id) =>
+        id !== id.toUpperCase()
+            ? `/${id}`
+            : `/${(id.match(/.{1,3}/g) ?? []).join('-')}`
+
     // Route d une adresse, d après routes dans app.adn : la première, dans leur ordre, dont un
     // motif (path, adresse ou liste d adresses, écrites comme pour ~=) correspond ; une route
     // sans path correspond à toute adresse. Renvoie la route avec son nom (name) et ses

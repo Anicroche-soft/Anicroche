@@ -312,19 +312,25 @@
     //                date_parution, acces }) ;
     // - legale, preavis : spécificités de l anicroche ;
     // - brouillon  : pour les gérants, la dernière version si elle n est pas parue
-    //                ({ numero, date_parution, acces, sources }), ou null.
+    //                ({ numero, date_parution, acces, sources }), ou null ;
+    // - auteurs    : profils auteurs ({ id, identifiant, pseudonyme, parametres }, sans
+    //                identifiant ni pseudonyme pour un profil anonymisé, désactivé ou en cours
+    //                de fermeture), pour un type avec auteurs ;
+    // - gere       : vrai pour un gérant (profil qui administre le type, ou auteur).
     // L API ne donne que les versions visibles : les gérants les voient toutes. reglages est
     // celui de $search : { offline } garde l anicroche sur l appareil (page d édition)
     $charger_anicroche = async (id, demandee = null, reglages = {}) =>
     {
-        const reponse = await $search(adresse_anicroche(id), { projection: 'id;type;langue;region;acces;versions' }, reglages)
+        const reponse = await $search(adresse_anicroche(id), {
+            projection: 'id;type;langue;region;acces;versions;auteurs.id,identifiant,pseudonyme;auteurs.parametres.nom,portee,position,valeur'
+        }, reglages)
         const type    = reponse.code === 200 ? await $obtenir_type_anicroche(reponse.data?.type) : null
         if (!type)
             return { code: reponse.code === 200 ? 404 : reponse.code, error: reponse.error, type: null, data: null }
 
-        const { versions = [], ...anicroche } = reponse.data
+        const { versions = [], auteurs = [], ...anicroche } = reponse.data
         const rangees    = [ ...versions ].sort((a, b) => b.numero - a.numero)
-        const gere       = $administre_type(anicroche.type)
+        const gere       = $administre_type(anicroche.type) || (!!type.auteurs && !!$profil && auteurs.some(auteur => auteur.id === $profil.id))
         const en_vigueur = rangees.find(est_parue) ?? null
         const derniere   = rangees[0] ?? null
         const programmee = derniere?.date_parution && !est_parue(derniere) ? derniere : null
@@ -347,6 +353,8 @@
         anicroche.versions      = rangees.filter(est_parue).map(({ numero, date_parution, acces }) => ({ numero, date_parution, acces }))
         anicroche.legale        = $est_legale(anicroche)
         anicroche.preavis       = $soumise_au_preavis(anicroche)
+        anicroche.auteurs       = type.auteurs ? auteurs : []
+        anicroche.gere          = gere
         anicroche.brouillon     = gere && derniere && !est_parue(derniere)
             ? {
                 numero        : derniere.numero,
@@ -948,6 +956,9 @@
         const entrees = $profil ? $profil.parametres : $parametres_locaux
         return $valeurs_parametre(entrees, 'teinte')[0] ?? $types_parametres?.teinte?.defaut ?? null
     }
+
+    // Initiale d un profil (avatars), vide sans pseudonyme
+    $initiale_profil = (profil) => [ ...(profil?.pseudonyme ?? '') ][0] ?? ''
 
     // Teinte d un profil (avatars) : celle de ses paramètres (projection parametres), sinon la
     // teinte par défaut, sinon null (celle du site)

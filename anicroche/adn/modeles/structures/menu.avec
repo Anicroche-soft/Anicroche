@@ -46,7 +46,7 @@
 ]
 
 # Chaque puce mène à une page par le nom de sa route (app.adn) : la puce Compte (nommée profil)
-# ramène au dernier onglet affiché (profil ou compte). Explorer et Créer n'ont pas encore de page
+# ramène au dernier onglet affiché (profil ou compte). Explorer n'a pas encore de page
 <nav #menu>
     boite-ancre [accueil, Accueil, $actif : [$puce = accueil] ? :)]
         icone-maison
@@ -58,7 +58,7 @@
         <span>
             "Explorer"
 
-    boite-ancre [/creer, Créer, $actif : [$puce = creer] ? :)]
+    boite-ancre [creation, Créer, $actif : [$puce = creer] ? :)]
         icone-baguette
         <span>
             "Créer"

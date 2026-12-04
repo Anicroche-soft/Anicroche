@@ -22,7 +22,7 @@
     // Une version partagée se lit par son lien sans être proposée (menu des versions, lien vers
     // la version à paraître), sauf aux gérants et quand elle est affichée
     const proposee = (anicroche, version, affichee) =>
-        version.acces !== 'partage' || version.numero === affichee || $administre_type(anicroche.type)
+        version.acces !== 'partage' || version.numero === affichee || anicroche.gere
 
     // /<id> montre la version en vigueur, /<id>/<numero> une version précise : le lien mène à
     // la version en vigueur depuis une version qui ne l est pas, et sinon à la version à
@@ -140,14 +140,14 @@
         preparer_lien_version(reponse.data, apercu ? apercu.numero : reponse.data.version, chemin)
         preparer_versions(reponse.data, apercu ? apercu.numero : reponse.data.version, chemin)
 
-        // Les auteurs ne sont pas encore lisibles par la projection ; seule une version datée
-        // a une date
-        $auteurs_anicroche = []
+        // Un auteur sans pseudonyme (anonymisé, désactivé ou en cours de fermeture) reste sans
+        // nom ; seule une version datée a une date
+        $auteurs_anicroche = reponse.data.auteurs.map(auteur => ({ ...auteur, pseudonyme: auteur.pseudonyme ?? "Profil anonyme" }))
         $date_anicroche    = apercu ? apercu.date_parution : reponse.data.date_parution
 
         // La gestion et l édition (menu de la barre d informations) sont réservées aux gérants ;
         // l API le vérifie de son côté
-        $gerant_anicroche       = $administre_type(reponse.data.type)
+        $gerant_anicroche       = reponse.data.gere
         $lien_gestion_anicroche = `${chemin}/gestion`
         $lien_edition_anicroche = `${chemin}/edition`
 

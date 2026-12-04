@@ -1,7 +1,42 @@
 # Sources d une anicroche, listées par $lister_sources_anicroche : chacune affiche sa copie JSON
-# selon son format (un titre en <h1>)
+# selon son format (un titre en <h1>). Plusieurs sources d un même rôle (les contenus d un
+# document) sont des onglets numérotés, dont un seul s affiche
 @args [$sources]
 
+@script [
+    // Sources réunies par rôle, dans leur ordre : { role, libelle, nom, sources, choix }
+    $groupes_sources = $sources.reduce((groupes, source) =>
+    {
+        const dernier = groupes.at(-1)
+        if (dernier?.role === source.role)
+            dernier.sources.push(source)
+        else
+            groupes.push({ role: source.role, libelle: source.libelle, nom: `onglet-${source.role}`, sources: [ source ] })
+        return groupes
+    }, []).map(groupe => ({
+        ...groupe,
+        choix : groupe.sources.map((source, index) => ({ nom: String(index), etiquette: String(index + 1) }))
+    }))
+
+    // Onglet affiché de chaque rôle (le premier par défaut)
+    $onglets_sources = {}
+
+    $onglet_source = (groupe) => String($onglets_sources[groupe.role] ?? 0)
+
+    $source_affichee = (groupe) => groupe.sources[Number($onglet_source(groupe))] ?? groupe.sources[0]
+
+    $choisir_onglet_source = (groupe) =>
+    {
+        $onglets_sources = { ...$onglets_sources, [groupe.role]: Number($event.target.value) }
+    }
+]
+
 <div .sources-anicroche>
-    @for-each [$source] of [$sources]
-        document-source [$source.contenu, $source.format, $en_titre : [$source.format = 'titre'] ? :) : :(]
+    @for-each [$groupe] of [$groupes_sources]
+        @if [_ $groupe.sources > 1]
+            choix-unique [$groupe.libelle, $groupe.nom, $groupe.choix, $action : $choisir_onglet_source($groupe), $valeur : $onglet_source($groupe)]
+            @key [$onglet_source($groupe)]
+                document-source [$source_affichee($groupe).contenu, $source_affichee($groupe).format]
+        @else
+            @for-each [$source] of [$groupe.sources]
+                document-source [$source.contenu, $source.format, $en_titre : [$source.format = 'titre'] ? :) : :(]

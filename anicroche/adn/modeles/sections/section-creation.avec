@@ -1,0 +1,40 @@
+@script [
+    $erreur_creation = false
+
+    // Types que tout profil peut créer : ceux qui ont des auteurs (le profil devient l auteur)
+    $types_creation = Object.entries($types_anicroches)
+        .filter(([ , type ]) => type.auteurs)
+        .map(([ nom, type ]) => ({ nom, libelle: type.libelle }))
+
+    // L anicroche prend la langue et la région d écriture du profil, puis son brouillon s ouvre
+    // dans l édition
+    $creer_anicroche = async (type) =>
+    {
+        const langue  = $valeurs_parametre($profil?.parametres, 'langue_ecriture')[0]
+        const region  = langue ? $valeurs_parametre($profil?.parametres, 'region_ecriture', langue)[0] : undefined
+        const reponse = await $create('anicroche', { type, ...(langue ? { langue } : {}), ...(region !== undefined ? { region } : {}) })
+
+        if (reponse.error)
+        {
+            $erreur_creation = reponse.offline ? "Hors connexion : la création attend le retour de la connexion" : reponse.error
+            return
+        }
+
+        $erreur_creation = false
+        $notifier(`${$type_anicroche(type)?.libelle ?? type} créé`)
+        $navigate_to(`${$chemin_anicroche(reponse.data.id)}/edition`)
+    }
+]
+
+section [creation, centree]
+    titre [centre]
+        "Créer"
+    carte
+        @if [$erreur_creation]
+            erreur-formulaire
+                "$erreur_creation"
+        @for-each [$type] of [$types_creation]
+            bouton-action [$creer_anicroche($type.nom)]
+                icone-baguette
+                <span>
+                    "$type.libelle"

@@ -156,8 +156,9 @@
             return
         }
 
-        // Le droit vient de l administration du type ; l API le vérifie de son côté
-        if (!$administre_type(reponse.data.type))
+        // Le droit vient de l administration du type, ou d un auteur ; l API le vérifie de son
+        // côté
+        if (!reponse.data.gere)
         {
             $etat_gestion = 'interdite'
             return
@@ -259,6 +260,8 @@ page [$authentification : requise_sans_profil]
         @else
             section-versions-anicroche
             section-acces-anicroche
+            @if [_ $anicroche_gestion.auteurs > 0]
+                section-auteurs-anicroche
 
     onglet
         @if [$etat_gestion = interdite]

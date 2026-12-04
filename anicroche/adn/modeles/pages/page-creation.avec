@@ -1,0 +1,17 @@
+$titre = "Créer"
+$puce  = creer
+
+page [$authentification : requise]
+    navigation
+        <div .gauche>
+            fleche-retour
+
+        <div .centre>
+            <span>
+                "Créer"
+
+        <div .droite>
+            icone-horloge
+
+    onglet
+        section-creation

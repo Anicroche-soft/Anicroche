@@ -27,10 +27,13 @@
 
 $teinte_avatar = $teinte_profil($profil_avatar)
 
+# Sans pseudonyme (profil anonymisé), sans initiale
+$initiale_avatar = $initiale_profil($profil_avatar)
+
 <div
     .avatar-profil
     [$teinte_avatar] ? style="--t-avatar: $teinte_avatar"
 >
     <span>
-        "$profil_avatar.pseudonyme[0]"
+        "$initiale_avatar"
 
