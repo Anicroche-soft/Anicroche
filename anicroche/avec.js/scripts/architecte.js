@@ -1,6 +1,7 @@
 import {initialiser_navigateur} from './navigateur.js'
 import {initialiser_heraut, charger_adn_app} from './heraut.js'
 import {initialiser_batisseur} from './batisseur.js'
+import {lire_variable_racine} from './sculpteur.js'
 
 /**
  * Enregistrement du Service Worker
@@ -68,6 +69,25 @@ const afficher_banniere = (adn) =>
 ╚══════╝`)
 }
 
+// Application installée (manifeste : launch_handler focus-existing) : un lien du site ouvert
+// ailleurs arrive dans sa fenêtre déjà ouverte, qui y navigue sans se recharger ; sur la même
+// page, seul le fragment change (hashchange)
+const recevoir_liens = () =>
+{
+    window.launchQueue?.setConsumer(({ targetURL }) =>
+    {
+        if (!targetURL)
+            return
+        const adresse = new URL(targetURL)
+        if (adresse.origin !== location.origin)
+            return
+        if (adresse.pathname === location.pathname && adresse.search === location.search)
+            location.hash = adresse.hash
+        else
+            lire_variable_racine(`$navigate_to`)?.(adresse.pathname + adresse.search + adresse.hash)
+    })
+}
+
 // La configuration est chargée avant tout le reste : la bannière est le premier affichage
 const initialiser = async () => {
     const adn = await charger_adn_app()
@@ -76,6 +96,7 @@ const initialiser = async () => {
     initialiser_navigateur()
     await initialiser_heraut(adn)
     initialiser_batisseur()
+    recevoir_liens()
 }
 
 document.addEventListener("DOMContentLoaded", initialiser)

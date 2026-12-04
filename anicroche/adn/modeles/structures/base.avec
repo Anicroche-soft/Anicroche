@@ -280,6 +280,40 @@
             options.headers['X-Profil'] = $profil.id
     })
 
+    // Avec un profil déjà choisi, retour à la page quittée ; sinon, le choix ou la création du
+    // profil y ramènera (un compte dont l effacement est demandé va à son compte)
+    $terminer_connexion = async () =>
+    {
+        if (await $obtenir_compte())
+        {
+            if ($compte_actif)
+                $suivre_retour('/')
+            else
+            {
+                $oublier_retour()
+                $navigate_to('/compte')
+            }
+        }
+        else
+        {
+            $navigate_to(
+                $compte?.is_gerant_of_profils?.length === 0
+                    ? '/profil/creation'
+                    : '/profil/selection'
+            )
+        }
+    }
+
+    // Une connexion faite dans un autre onglet (par le lien du courriel) est reprise par un onglet
+    // resté sur la page de connexion, qui poursuit son propre parcours
+    const canal_connexion = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('connexion')
+    canal_connexion?.unref?.()
+    canal_connexion?.addEventListener('message', (evenement) =>
+    {
+        if (evenement.data === 'connexion' && !$connecte && location.pathname === '/connexion')
+            $terminer_connexion()
+    })
+
     $add_action('post_requested', async (data, options) =>
     {
         if (data?.data?.jeton_acces)
@@ -287,26 +321,8 @@
 
         if (options?.url?.pathname === '/connexion' && data?.code === 200)
         {
-            // Avec un profil déjà choisi, retour à la page quittée ; sinon, le choix ou la création
-            // du profil y ramènera (un compte dont l effacement est demandé va à son compte)
-            if (await $obtenir_compte())
-            {
-                if ($compte_actif)
-                    $suivre_retour('/')
-                else
-                {
-                    $oublier_retour()
-                    $navigate_to('/compte')
-                }
-            }
-            else
-            {
-                $navigate_to(
-                    $compte?.is_gerant_of_profils?.length === 0
-                        ? '/profil/creation'
-                        : '/profil/selection'
-                )
-            }
+            canal_connexion?.postMessage('connexion')
+            await $terminer_connexion()
         }
 
         if (options?.url?.pathname === '/deconnexion' && data?.code === 200)
@@ -353,6 +369,52 @@
         const adresse = sessionStorage.getItem(CLEF_RETOUR)
         $oublier_retour()
         $navigate_to(adresse ?? defaut)
+    }
+
+    // Le lien d un code de connexion s ouvre souvent dans un autre onglet, sans ce
+    // sessionStorage : l adresse de retour est aussi notée avec chaque clef demandée, dans le
+    // localStorage, le temps de sa validité (15 minutes)
+    const CLEF_RETOURS_CLEFS = 'retours_clefs'
+    const VALIDITE_CLEF      = 15 * 60 * 1000
+
+    const lire_retours_clefs = () =>
+    {
+        try
+        {
+            const retours = JSON.parse(localStorage.getItem(CLEF_RETOURS_CLEFS) ?? '{}')
+            return Object.fromEntries(Object.entries(retours).filter(([ , retour ]) => retour?.expiration > Date.now()))
+        }
+        catch
+        {
+            return {}
+        }
+    }
+
+    const ecrire_retours_clefs = (retours) =>
+    {
+        if (Object.keys(retours).length)
+            localStorage.setItem(CLEF_RETOURS_CLEFS, JSON.stringify(retours))
+        else
+            localStorage.removeItem(CLEF_RETOURS_CLEFS)
+    }
+
+    $noter_retour_clef = (id) =>
+    {
+        const adresse = sessionStorage.getItem(CLEF_RETOUR)
+        const retours = lire_retours_clefs()
+        if (adresse)
+            retours[id] = { adresse, expiration: Date.now() + VALIDITE_CLEF }
+        ecrire_retours_clefs(retours)
+    }
+
+    $reprendre_retour_clef = (id) =>
+    {
+        const retours = lire_retours_clefs()
+        const retour  = retours[id]
+        delete retours[id]
+        ecrire_retours_clefs(retours)
+        if (retour && !sessionStorage.getItem(CLEF_RETOUR))
+            sessionStorage.setItem(CLEF_RETOUR, retour.adresse)
     }
 
     $obtenir_compte = async () =>

@@ -101,8 +101,14 @@
         'modification-mot-de-passe'       : [ "Votre code de changement de mot de passe", "Il permet de changer le mot de passe de votre compte Anicroche." ]
     }
 
+    // Identifiant tiré ici (même forme que default : auto), pour que le lien du courriel envoyé
+    // par $envoyer_clef, avant l écriture de la clef, puisse le porter
+    const CARACTERES_ID = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'
+
     $preparer_clef = async ($values) =>
     {
+        $values.id = Array.from(crypto.getRandomValues(new Uint32Array(21)), n => CARACTERES_ID[n % CARACTERES_ID.length]).join('')
+
         if ($values.type === 'ajout-courriel')
         {
             await $exiger_compte()
@@ -188,10 +194,17 @@
             return
         }
 
+        // Le lien porte l identifiant de la clef, le code et l adresse après le # : le navigateur
+        // ne l envoie jamais au serveur, et la page de connexion l efface de l adresse dès sa lecture
+        const fragment = `${$values.id}.${$values.clef}.${Buffer.from(String($values.hachage_coordonnee)).toString('base64url')}`
+        const lien     = `${process.env.app_url ?? ''}/connexion#${fragment}`
+
         await $send_email({
             to      : $values.hachage_coordonnee,
             subject : coordonnee_existante ? "Votre code de connexion" : "Votre code d'inscription",
             content : `<p>Votre code : <strong>${clef_affichee}</strong></p>`
+                    + `<p>Ou suivez ce lien : <a href="${lien}">${coordonnee_existante ? 'me connecter' : 'continuer mon inscription'}</a></p>`
+                    + `<p>Le code et le lien sont valables 15 minutes.</p>`
         })
     }
 

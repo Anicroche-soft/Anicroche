@@ -57,6 +57,7 @@ Les courriels que vous écrivez à royaume@anicroche.com, y compris vos réponse
 | Cookie `jeton` | Vous garder connecté (30 jours au plus) |
 | Cookie `avec-js` | Indiquer que JavaScript est actif, pour que le serveur n'ait pas à construire les pages ; il ne contient aucune donnée personnelle (1 an) |
 | Stockage local `id_profil` | Retenir le profil que vous avez choisi |
+| Stockage de session `adresse_retour` et stockage local `retours_clefs` | Vous ramener à la page que vous quittiez pour vous connecter ou choisir un profil, y compris dans l'onglet qu'ouvre le lien de connexion d'un courriel ; effacés une fois utilisés, ou après 15 minutes |
 | Stockage local `parametres` | Garder les paramètres choisis sans être connecté (thème, fuseau horaire, langues de lecture, teinte…), jusqu'à leur reprise par votre compte à l'inscription ou par votre premier profil |
 | Cache de l'application | Conserver les fichiers du site, pour un chargement rapide et un fonctionnement hors ligne ; aucune donnée de votre compte n'y est gardée |
 | Base locale (IndexedDB) `avec-shared:…` | Garder une copie des brouillons que vous modifiez, pour ne pas perdre ce que vous écrivez pendant une coupure de réseau, même si vous fermez la page ; effacée à votre déconnexion ou à la fin de votre session |

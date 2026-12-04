@@ -21,6 +21,7 @@
                 if (reponse)
                 {
                     $ids.push(reponse.data.id)
+                    $noter_retour_clef(reponse.data.id)
                     $courriels_clefs.set($courriel_formulaire, Date.now())
                 }
                 $basculer_vers_onglet_suivant()
@@ -59,6 +60,7 @@
         if (!reponse.error)
         {
             $ids.push(reponse.data.id)
+            $noter_retour_clef(reponse.data.id)
             $courriels_clefs.set($courriel_formulaire, Date.now())
             $notifier("Nouvelle clef envoyée")
             $erreur_clef = false
@@ -192,6 +194,61 @@
         $erreur_clef = false
         $basculer_vers_onglet_precedant()
     }
+
+    // Lien du courriel : /connexion#<identifiant de la clef>.<code>.<adresse en base64url>. Le
+    // fragment n est jamais envoyé au serveur, et il est effacé de l adresse dès sa lecture.
+    // L adresse et le code remplissent le formulaire du code (deuxième onglet), qui est soumis
+    // comme par son bouton : le code s affiche, le bouton montre le chargement, et la suite est
+    // celle d une saisie (connexion, ou date de naissance pour une inscription)
+    const lire_adresse = (base64) =>
+    {
+        const texte  = atob(base64.replace(/-/g, '+').replace(/_/g, '/'))
+        const octets = Uint8Array.from(texte, caractere => caractere.charCodeAt(0))
+        return new TextDecoder().decode(octets)
+    }
+
+    const suivre_lien_clef = async (noeud) =>
+    {
+        const morceaux = location.hash.slice(1).split('.')
+        if (morceaux.length !== 3)
+            return
+        history.replaceState(history.state, '', location.pathname + location.search)
+
+        const [ id, clef ] = morceaux
+        let courriel
+        try
+        {
+            courriel = lire_adresse(morceaux[2])
+        }
+        catch
+        {
+            return
+        }
+
+        $courriel_formulaire = courriel
+        $clef_formulaire     = clef
+        $ids                 = [ id ]
+        $erreur_clef         = false
+        $mode_formulaire     = 'clef'
+        $reprendre_retour_clef(id)
+
+        await $basculer_vers_onglet(2, noeud)
+        const onglet     = noeud.closest('.page')?.querySelectorAll(':scope > .onglet')[1]
+        const formulaire = onglet?.querySelector('form')
+        formulaire?.requestSubmit(formulaire.querySelector('[type="submit"]') ?? undefined)
+    }
+
+    // Lien suivi à l arrivée sur la page, ou plus tard (application déjà ouverte qui reçoit le
+    // lien : seul le fragment change)
+    $ecouter_lien_clef = () =>
+    {
+        const noeud = $node
+        $vars.sur_lien = () => suivre_lien_clef(noeud)
+        window.addEventListener('hashchange', $vars.sur_lien)
+        suivre_lien_clef(noeud)
+    }
+
+    $oublier_lien_clef = () => window.removeEventListener('hashchange', $vars.sur_lien)
 ]
 
 @args [$etape]
@@ -200,6 +257,8 @@
     section [connexion, centree]
         titre [centre]
             "Connectez-vous ou inscrivez-vous"
+        # Élément vide qui suit le lien du courriel (voir $ecouter_lien_clef)
+        <div hidden @mount="$ecouter_lien_clef()" @unmount="$oublier_lien_clef()">
         carte
             formulaire [$envoyer_formulaire_courriel]
                 @if [$erreur_courriel]
@@ -250,7 +309,7 @@
                     $valeur : $courriel_formulaire
                     $modifiable : :(
                 ]
-                champ-clef ["Clef de validation", clef]
+                champ-clef ["Clef de validation", clef, $valeur : $clef_formulaire]
                 lien-action [$renvoyer_clef, 30, $depart_clef]
                     "Renvoyer la clef"
                 ligne

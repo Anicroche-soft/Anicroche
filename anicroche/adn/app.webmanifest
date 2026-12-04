@@ -5,6 +5,10 @@
     "start_url": "/",
     "scope": "/",
     "display": "standalone",
+    "launch_handler": {
+        "client_mode": ["focus-existing", "auto"]
+    },
+    "handle_links": "preferred",
     "background_color": "#F0503D",
     "theme_color": "#F0503D",
     "icons": [

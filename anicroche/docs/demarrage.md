@@ -190,6 +190,10 @@ Exemple de sitemap :
                 "$entree.loc"
 ```
 
+## Application installée
+
+Quand le manifeste (`adn/app.webmanifest`) demande `"launch_handler": { "client_mode": "focus-existing" }`, un lien du site ouvert hors de l'application installée (dans un courriel, par exemple) peut arriver dans sa fenêtre déjà ouverte, là où le navigateur le permet (Chrome, Edge, Android). Le moteur reçoit alors l'adresse (`launchQueue`) et y navigue sans recharger la page : l'état de l'interface est gardé. Si seul le fragment change (même chemin), il est posé dans l'adresse, et la page l'apprend par l'événement `hashchange`.
+
 ## Service worker
 
 Un service worker est enregistré au chargement. Il permet l'installation de l'application et un fonctionnement partiel hors ligne :
