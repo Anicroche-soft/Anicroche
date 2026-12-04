@@ -168,7 +168,13 @@
             return $indicate(404, "Profil introuvable")
 
         const lien = { id_anicroche: anicroche.id, id_profil: profil.id }
-        if (await $search_one('auteur_anicroche', `#id_anicroche = $id_anicroche & #id_profil = $id_profil`, lien))
+        if (await $search_one('auteur_anicroche',
+            `
+            #id_anicroche = $id_anicroche
+          & #id_profil    = $id_profil
+            `,
+            { $id_anicroche: lien.id_anicroche, $id_profil: lien.id_profil }
+        ))
             return $indicate(409, "Ce profil est déjà auteur")
 
         await $create_one('auteur_anicroche', lien)
