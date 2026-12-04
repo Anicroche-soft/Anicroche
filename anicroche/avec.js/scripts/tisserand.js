@@ -7,8 +7,20 @@ import { enregistrer_nettoyage } from './sculpteur.js'
 
 // Fermetures envoyées par l'API : le document ne se rouvre pas de lui-même
 const FERMETURES_DEFINITIVES = {
-    4409 : 'closed',
+    4410 : 'closed',
     4413 : 'too_large'
+}
+
+// Une ouverture refusée est fermée par l'API avec le code 4000 + statut. Un refus 4xx est
+// définitif, sauf 408 et 429 qui, comme un 5xx, laissent y-websocket réessayer
+const fermeture_definitive = (evenement) =>
+{
+    const code = evenement?.code
+    if (FERMETURES_DEFINITIVES[code])
+        return { closed: FERMETURES_DEFINITIVES[code], refusal: null }
+    if (code >= 4400 && code < 4500 && code !== 4408 && code !== 4429)
+        return { closed: 'refused', refusal: { status: code - 4000, message: evenement.reason ?? '' } }
+    return null
 }
 
 // Copies locales : une base IndexedDB par document, nommée d'après sa ressource, et notée dans
@@ -143,6 +155,7 @@ const ouvrir = async (construire_url, ressource, options, ouverture) =>
         synced       : false,
         ready        : false,
         closed       : null,
+        refusal      : null,
 
         resolve : ()          => trame.resolve(doc),
         to_json : ()          => trame.to_json(doc),
@@ -213,15 +226,20 @@ const ouvrir = async (construire_url, ressource, options, ouverture) =>
         document.ready ||= synchronise
         signaler()
     })
-    fournisseur.on('connection-close', (evenement) =>
+    const fermer_definitivement = (fermeture) =>
     {
-        const raison = FERMETURES_DEFINITIVES[evenement?.code]
-        if (!raison)
-            return
-        document.closed = raison
+        document.closed  = fermeture.closed
+        document.refusal = fermeture.refusal
         fournisseur.disconnect()
         document.status = 'disconnected'
         signaler()
+    }
+
+    fournisseur.on('connection-close', (evenement) =>
+    {
+        const fermeture = fermeture_definitive(evenement)
+        if (fermeture)
+            fermer_definitivement(fermeture)
     })
 
     if (options.presence)
@@ -242,21 +260,30 @@ const ouvrir = async (construire_url, ressource, options, ouverture) =>
     }
 
     // Instance du serveur, lue par une connexion à part qui ne montre aucune présence ; la
-    // promesse attend le retour de la connexion s'il le faut
+    // promesse attend le retour de la connexion s'il le faut. Un refus de l'API donne
+    // { fermeture } à la place
     const sonder = () => new Promise((resoudre) =>
     {
         const doc_sonde = new Y.Doc()
         sonde = new WebsocketProvider(base, salle, doc_sonde, { params })
         sonde.awareness.setLocalState(null)
-        sonde.on('sync', (synchronise) =>
+        const terminer = (resultat) =>
         {
-            if (!synchronise)
-                return
-            const instance = trame.instance(doc_sonde)
             sonde.destroy()
             sonde = null
             doc_sonde.destroy()
-            resoudre(instance)
+            resoudre(resultat)
+        }
+        sonde.on('sync', (synchronise) =>
+        {
+            if (synchronise)
+                terminer(trame.instance(doc_sonde))
+        })
+        sonde.on('connection-close', (evenement) =>
+        {
+            const fermeture = fermeture_definitive(evenement)
+            if (fermeture)
+                terminer({ fermeture })
         })
     })
 
@@ -271,9 +298,13 @@ const ouvrir = async (construire_url, ressource, options, ouverture) =>
             new Promise(resoudre => setTimeout(() => resoudre(undefined), DELAI_SONDE))
         ])
 
+        // Ouverture refusée : la copie ne s'affiche pas (elle reste pour une prochaine ouverture)
+        if (reponse?.fermeture)
+            fermer_definitivement(reponse.fermeture)
+
         // Le serveur a répondu : la copie ne se fusionne qu'avec la même instance (sinon, le
         // document a été reconstruit et ses éléments ne sont plus les mêmes)
-        if (reponse !== undefined)
+        else if (reponse !== undefined)
         {
             if (reponse === copie.instance)
                 Y.applyUpdate(doc, copie.etat, 'copie-locale')
@@ -295,6 +326,8 @@ const ouvrir = async (construire_url, ressource, options, ouverture) =>
             {
                 if (document.status === 'closed')
                     return
+                if (instance?.fermeture)
+                    return fermer_definitivement(instance.fermeture)
                 if (instance === copie.instance)
                     return fournisseur.connect()
                 persistance?.destroy()

@@ -19,7 +19,7 @@ const DELAI_MAXIMAL        = 10 * 1000
 const DELAI_NOUVEL_ESSAI   = 30 * 1000
 
 export const FERMETURE_TROP_GRAND = 4413
-export const FERMETURE_DOCUMENT   = 4409
+export const FERMETURE_DOCUMENT   = 4410
 
 const documents = new Map()
 const trames    = new Map()

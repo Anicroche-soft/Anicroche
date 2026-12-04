@@ -320,9 +320,11 @@ L'ouverture suit le chemin d'une requête :
 1. un chemin inconnu reçoit `404`, une ouverture au-delà des limites ou de `connections_per_ip` (voir [Démarrage](demarrage.md#le-fichier-appadn)) `429` ;
 2. l'origine est vérifiée comme pour les requêtes `POST` (voir [CORS](demarrage.md#cors)) : une WebSocket échappe à CORS, et un site tiers pourrait sinon en ouvrir une avec les cookies du visiteur ;
 3. les actions `prior_respond` sont exécutées, avec `$request.upgrade` vrai : elles authentifient la connexion par ses cookies, que le navigateur envoie seul (il ne peut pas poser d'en-tête sur une WebSocket ; une valeur qui n'est pas secrète peut passer dans l'adresse, `$request.query`) ;
-4. la fonction `open` est appelée. Si elle (ou un `prior_respond`) répond avec `$indicate`, la connexion est refusée et la réponse envoyée telle quelle ; sinon, elle est acceptée.
+4. la fonction `open` est appelée. Si elle (ou un `prior_respond`) répond avec `$indicate`, la connexion est refusée ; sinon, elle est acceptée.
 
-`$context` est celui de l'ouverture pendant toute la connexion. Les cookies posés à l'ouverture par `$set_cookie` sont envoyés avec la réponse `101`. `$indicate` ne sert plus après l'ouverture.
+Un navigateur ne lit pas le statut d'une réponse qui refuse une WebSocket : il n'y voit qu'un échec, comme une coupure du réseau. Une ouverture refusée (étapes 1 à 4, sauf un chemin inconnu, qui reçoit une vraie réponse `404`) est donc acceptée puis fermée aussitôt, avec le code `4000 + statut` (`4403` pour un `403`, `4429` pour un `429`) et le message du refus pour raison (tronqué à 123 octets). Le client distingue ainsi un refus définitif (`44xx`, sauf `4408` et `4429`) d'une erreur passagère, après laquelle il peut réessayer. Les codes `4400` à `4599` sont donc à éviter pour les fermetures propres à l'application.
+
+`$context` est celui de l'ouverture pendant toute la connexion. Les cookies posés à l'ouverture par `$set_cookie` sont envoyés avec la réponse `101`. `$indicate` ne sert plus après l'ouverture ; ses en-têtes (`Retry-After`…) ne sont pas transmis avec un refus.
 
 ### `$socket`
 
@@ -367,7 +369,7 @@ L'ouverture suit le chemin des autres WebSockets (origine, `prior_respond`), pui
 
 1. **écriture** si un `PATCH` du champ serait permis : son `can_update`, le `restrict_update` de `@rules`, et les hooks `prior_update` du modèle et du champ (appelés avec un `$values` vide ; un `$indicate` n'y répond pas, il retire seulement le droit d'écrire) ;
 2. sinon, **lecture seule** si la ligne est visible : `can_search` et `restrict_search` de `@rules` et du champ (ou, s'il n'en a pas, de sa copie). La connexion suit alors les modifications en direct, et celles qu'elle envoie sont ignorées ;
-3. sinon, refus (`403`).
+3. sinon, refus (`403`, c'est-à-dire une fermeture `4403`, voir [Ouverture](#ouverture)).
 
 Un document qui ne peut pas s'ouvrir tel qu'il est enregistré (copie qui n'est pas du JSON, document plus récent que son schéma) est refusé (`409`).
 
@@ -375,7 +377,7 @@ Le paramètre `?version=` de l'adresse, s'il est donné, doit être la version d
 
 Chaque document ouvert est tenu en mémoire. Il est enregistré (état, et copie JSON avec `copy`) 2 s après une modification, au plus 10 s après la première d'une série, à la fermeture de sa dernière connexion, et à l'arrêt du serveur (`SIGINT`, `SIGTERM`), après les corrections de l'arbre (`repair` de trame). Un document qui n'a eu que des connexions en lecture seule n'est jamais enregistré : ce qu'il corrige en s'ouvrant (document neuf, migration, réparation) reste en mémoire. Une modification qui ferait dépasser la taille maximale du champ ferme la connexion (code `4413`).
 
-`$close_shared(entrée, valeurs)` enregistre les documents d'une entrée dont la clef contient les valeurs données (`$close_shared('source', { id_anicroche, version })`), puis ferme leurs connexions (code `4409`) ; elle renvoie leur nombre. À appeler avant de figer une ligne, ou quand des droits disparaissent : une connexion garde les droits de son ouverture.
+`$close_shared(entrée, valeurs)` enregistre les documents d'une entrée dont la clef contient les valeurs données (`$close_shared('source', { id_anicroche, version })`), puis ferme leurs connexions (code `4410`) ; elle renvoie leur nombre. À appeler avant de figer une ligne, ou quand des droits disparaissent : une connexion garde les droits de son ouverture.
 
 ---
 

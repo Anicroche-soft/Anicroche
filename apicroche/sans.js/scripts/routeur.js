@@ -1144,8 +1144,7 @@ export const construire_routes = (schemas, index = null, options = {}) =>
             let message = 'Connexion refusée'
             try   { message = JSON.parse(this.corps).error ?? message }
             catch {}
-            const retry = this.getHeader('retry-after')
-            return { statut: this.statut, message, entetes: retry ? { 'Retry-After': retry } : {} }
+            return { statut: this.statut, message }
         }
     }
 
@@ -1153,7 +1152,7 @@ export const construire_routes = (schemas, index = null, options = {}) =>
 
     const attendre_reponse = (rep) => Promise.race([
         rep.fini.then(() => rep.refus()),
-        new Promise(resoudre => setTimeout(() => resoudre({ statut: 500, message: 'Aucune réponse', entetes: {} }), DELAI_REPONSE_OUVERTURE).unref())
+        new Promise(resoudre => setTimeout(() => resoudre({ statut: 500, message: 'Aucune réponse' }), DELAI_REPONSE_OUVERTURE).unref())
     ])
 
     const ajouter_sockets_modele = (table) =>
@@ -1207,7 +1206,7 @@ export const construire_routes = (schemas, index = null, options = {}) =>
                     if (!est_reponse_deja(err))
                     {
                         console.log(`/!\\ erreur ${etiquette} : ${err.message}`)
-                        return { refus: { statut: err.code === 'ARGON2_SATURE' ? 503 : 500, message: 'Erreur interne', entetes: {} } }
+                        return { refus: { statut: err.code === 'ARGON2_SATURE' ? 503 : 500, message: 'Erreur interne' } }
                     }
                 }
                 if (!requete)
@@ -1228,9 +1227,9 @@ export const construire_routes = (schemas, index = null, options = {}) =>
                     {
                         prise.retirer()
                         if (CODES_VALIDATION.has(err.code))
-                            return { refus: { statut: 422, message: err.message, entetes: {} } }
+                            return { refus: { statut: 422, message: err.message } }
                         console.log(`/!\\ erreur ${etiquette} (open) : ${err.message}`)
-                        return { refus: { statut: 500, message: 'Erreur interne', entetes: {} } }
+                        return { refus: { statut: 500, message: 'Erreur interne' } }
                     }
                 }
                 if (etat.reponse_demandee)
@@ -1628,7 +1627,7 @@ export const construire_routes = (schemas, index = null, options = {}) =>
             const action_schema = analyser_action(champ.shared.schema)
             const champ_lu      = champ.can_search ? champ : table.fields.find(f => f.name === copie)
 
-            const refus = (statut, message) => ({ refus: { statut, message, entetes: {} } })
+            const refus = (statut, message) => ({ refus: { statut, message } })
 
             // Écrire : les règles d'un PATCH du champ (can_update, restrict_update, hooks
             // prior_update du modèle et du champ) ; renvoie la ligne, ou null
@@ -1732,7 +1731,7 @@ export const construire_routes = (schemas, index = null, options = {}) =>
                     // une mise à jour, à recharger
                     const version_client = $request.query?.version
                     if (version_client !== undefined && Number(version_client) !== Number(schema.version ?? 1))
-                        return refus(409, 'Version du document différente : recharger la page')
+                        return refus(409, 'Version du document différente : rechargez la page')
 
                     const parametres_pk = Object.fromEntries(table.primary.map(clef => [ clef, $params[clef] ]))
                     prise    = creer_prise(params, $request, $context)

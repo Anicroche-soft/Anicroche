@@ -1,6 +1,5 @@
 Tâches :
 - documents des sources (Yjs, trame) :
-    - mises en forme du texte (à faire rapidement, pour des pages plus riches) : marques (gras, italique…) et blocs (titres, listes…), déclarés dans types_noeuds (blocs, marques) et les contraintes des formats d'apicroche/adn/app.adn, édités par ProseMirror (schéma, raccourcis, barre d'outils) et affichés par texte-riche
     - signaler une ouverture refusée par l'API (403, 409 : page à recharger ou copie illisible), aujourd'hui indiscernable d'une coupure pour le navigateur, qui affiche « Connexion… » sans fin (par exemple, un message de refus envoyé par la WebSocket avant sa fermeture, ou un nombre d'échecs à l'ouverture)
     - plus tard : ouvrir l'édition sans réseau (la copie locale des documents le permet, mais la page d'édition charge l'anicroche et son brouillon depuis l'API : les garder aussi sur l'appareil)
     - variantes traduites d'une version terminée

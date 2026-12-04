@@ -109,7 +109,9 @@
                     $adresse_document_editeur = document.provider.url
                 // Une fois le document affiché, chaque tentative de reconnexion (connecting) est
                 // encore une absence de connexion
-                $etat_editeur = document.closed ? ETATS[document.closed]
+                // Un refus de l API donne son message (accès refusé, page à recharger…)
+                $etat_editeur = document.closed === 'refused' ? document.refusal.message || "Ouverture du document refusée"
+                    : document.closed ? ETATS[document.closed]
                     : document.synced && document.status === 'connected' ? null
                     : document.ready ? ETATS.disconnected
                     : ETATS.connecting

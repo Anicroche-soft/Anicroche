@@ -133,7 +133,7 @@ export const fonctions_sockets = {
 
 // ─── Poignée de main ──────────────────────────────────────────────────────────
 
-const refuser = (socket, statut, message, entetes = {}) =>
+const refuser = (socket, statut, message) =>
 {
     if (socket.destroyed)
         return
@@ -142,14 +142,38 @@ const refuser = (socket, statut, message, entetes = {}) =>
         `HTTP/1.1 ${statut} ${http.STATUS_CODES[statut] ?? ''}`,
         'Content-Type: application/json; charset=utf-8',
         `Content-Length: ${Buffer.byteLength(corps)}`,
-        'Connection: close',
-        ...Object.entries(entetes).flatMap(([nom, valeur]) => [].concat(valeur).map(v => `${nom}: ${v}`))
+        'Connection: close'
     ]
     socket.end(`${lignes.join('\r\n')}\r\n\r\n${corps}`)
 }
 
+// Longueur maximale de la raison d'une fermeture, en octets
+const RAISON_MAX = 123
+
+const tronquer_raison = (raison) =>
+{
+    let resultat = ''
+    for (const caractere of String(raison ?? ''))
+    {
+        if (Buffer.byteLength(resultat + caractere) > RAISON_MAX)
+            break
+        resultat += caractere
+    }
+    return resultat
+}
+
+// Un navigateur ne lit pas le statut d'une réponse qui refuse une WebSocket (il ne voit qu'un
+// échec, comme une coupure) : la connexion est acceptée puis fermée aussitôt, avec le code
+// 4000 + statut et le message pour raison
+const refuser_ouverte = (wss, req, socket, tete, statut, message) =>
+{
+    if (socket.destroyed)
+        return
+    wss.handleUpgrade(req, socket, tete, (ws) => ws.close(4000 + statut, tronquer_raison(message)))
+}
+
 // entrees : [{ chemin, compile, accueillir(req, params) }], accueillir renvoyant
-// { refus: { statut, message, entetes } } ou { prise, entetes, recevoir(message), fermer(code) }
+// { refus: { statut, message } } ou { prise, entetes, recevoir(message), fermer(code) }
 export const brancher_sockets = (serveur, entrees, limiter, options) =>
 {
     const wss         = new WebSocketServer({ noServer: true, maxPayload: options.taille_message })
@@ -176,12 +200,12 @@ export const brancher_sockets = (serveur, entrees, limiter, options) =>
 
         const attente = limiter(req, entree)
         if (attente)
-            return refuser(socket, 429, 'Trop de requêtes', { 'Retry-After': String(attente) })
+            return refuser_ouverte(wss, req, socket, tete, 429, 'Trop de requêtes')
 
         // La place est prise avant open, qui est asynchrone
         const groupe = regrouper_ip(lire_ip(req))
         if ((par_ip.get(groupe) ?? 0) >= options.connexions_par_ip)
-            return refuser(socket, 429, 'Trop de connexions')
+            return refuser_ouverte(wss, req, socket, tete, 429, 'Trop de connexions')
         par_ip.set(groupe, (par_ip.get(groupe) ?? 0) + 1)
         const liberer = () =>
         {
@@ -196,7 +220,7 @@ export const brancher_sockets = (serveur, entrees, limiter, options) =>
         if (accueil.refus)
         {
             liberer()
-            return refuser(socket, accueil.refus.statut, accueil.refus.message, accueil.refus.entetes)
+            return refuser_ouverte(wss, req, socket, tete, accueil.refus.statut, accueil.refus.message)
         }
         if (socket.destroyed)
         {

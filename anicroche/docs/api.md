@@ -90,7 +90,8 @@ La fonction renvoie une promesse du document (Yjs est chargé à la première ou
 | `status` | `connecting`, `connected`, `disconnected` ou `closed` |
 | `synced` | Vrai tant que le document est synchronisé avec l'API |
 | `ready` | Vrai dès que le document peut s'afficher : reçu de l'API, ou repris de sa copie locale hors connexion |
-| `closed` | Raison d'une fermeture, après laquelle le document ne se reconnecte plus : `closed` (fermé par l'API, par exemple à la parution de sa version), `too_large` (trop volumineux) ou `replaced` (reconstruit par l'API pendant un travail hors connexion, voir ci-dessous) ; `null` sinon |
+| `closed` | Raison d'une fermeture, après laquelle le document ne se reconnecte plus : `closed` (fermé par l'API, par exemple à la parution de sa version), `too_large` (trop volumineux), `refused` (ouverture refusée, voir `refusal`) ou `replaced` (reconstruit par l'API pendant un travail hors connexion, voir ci-dessous) ; `null` sinon |
+| `refusal` | Refus de l'ouverture par l'API (`closed : 'refused'`) : `{ status, message }`, par exemple `{ status: 403, message: 'Accès refusé' }` ou un `409` pour une page à recharger ; `null` sinon. Un refus `408`, `429` ou `5xx` n'en est pas un : la connexion se retente |
 | `resolve()`, `to_json()`, `add(noeud)`, `move(id, parent, index)`, `remove(id)` | Fonctions de trame, appliquées au document |
 | `undo()`, `redo()`, `can_undo()`, `can_redo()` | Annuler ou rétablir les modifications locales seulement (celles des autres restent) |
 | `track_origin(origine)` | Faire aussi annuler les modifications d'un autre outil, qui écrit avec sa propre origine de transaction (l'éditeur de texte, par exemple) |
@@ -123,6 +124,7 @@ Une copie ne se fusionne qu'avec le même document : l'API donne à chaque docum
 
 - même instance : la copie se fusionne au document, et ce qui n'avait pas été envoyé part à l'API ;
 - autre instance : la copie est effacée, et le document vient de l'API ;
+- ouverture refusée : le document est fermé (`closed : 'refused'`) sans afficher la copie, qui reste sur l'appareil ;
 - pas de réponse en 1,5 s (hors connexion) : la copie s'affiche (`ready`), et ses modifications restent sur l'appareil. Au retour de la connexion, la même instance reçoit ces modifications ; une autre ferme le document (`closed : 'replaced'`) plutôt que de doubler son contenu.
 
 `$clear_shared()` efface toutes les copies locales de l'appareil : à appeler à la déconnexion, pour qu'un appareil partagé ne garde pas les brouillons de quelqu'un d'autre.
