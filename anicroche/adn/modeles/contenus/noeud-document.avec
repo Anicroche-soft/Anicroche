@@ -44,8 +44,46 @@
         overflow-wrap: break-word;
     }
 
+    /* Le style global du site met un interligne de 1 à chaque élément : celui du texte (et
+       d une portion, marque interligne) passe par --interligne */
+    .texte-riche, .texte-riche * {
+        line-height: var(--interligne, 1.5);
+    }
+
+    .texte-riche a {
+        text-decoration-line: underline;
+    }
+
+    /* Listes : leurs éléments espacés comme les blocs, et les blocs d un élément aussi */
+    .texte-riche ul, .texte-riche ol {
+        display: flex;
+        flex-direction: column;
+        gap: var(--ecart-vertical, 0.75rem);
+        padding-left: 1.5em;
+    }
+
+    .texte-riche ul {
+        list-style-type: disc;
+    }
+
+    .texte-riche ul ul {
+        list-style-type: circle;
+    }
+
+    .texte-riche ol {
+        list-style-type: decimal;
+    }
+
+    .texte-riche li {
+        display: list-item;
+    }
+
+    .texte-riche li > * + * {
+        margin-top: var(--ecart-vertical, 0.75rem);
+    }
+
     /* Un bloc vide garde la hauteur d une ligne, comme dans ProseMirror */
-    .texte-riche > :empty::before {
+    .texte-riche p:empty::before {
         content: "\200b";
     }
 ]

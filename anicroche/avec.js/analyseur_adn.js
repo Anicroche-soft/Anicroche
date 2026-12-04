@@ -56,7 +56,7 @@ const analyser_valeur_adn = (str) =>
         pos++
     }
 
-    if (/^[+-]?[0-9](?:_?[0-9]+)*$/.test(valeur))
+    if (/^[+-]?[0-9](?:_?[0-9]+)*(?:\.[0-9](?:_?[0-9]+)*)?$/.test(valeur))
     {
         valeur = Number(valeur.replace(/_/g, ""))
     }

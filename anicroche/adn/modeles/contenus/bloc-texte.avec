@@ -1,0 +1,26 @@
+# Bloc d un texte riche (voir texte-riche), à la lecture : un paragraphe et ses morceaux, ou une
+# liste et ses éléments, qui contiennent eux-mêmes des blocs. Le modèle s appelle lui-même et ne
+# garde donc rien dans des variables (voir noeud-document)
+@args [$bloc]
+
+@if [$bloc.type = liste_puces]
+    <ul>
+        @for-each [$enfant] of [$bloc.content]
+            bloc-texte [$enfant]
+@else-if [$bloc.type = liste_numerotee]
+    <ol>
+        @for-each [$enfant] of [$bloc.content]
+            bloc-texte [$enfant]
+@else-if [$bloc.type = element_liste]
+    <li>
+        @for-each [$enfant] of [$bloc.content]
+            bloc-texte [$enfant]
+@else
+    <p>
+        @for-each [$morceau] of [$bloc.content]
+            @if [$lien_morceau($morceau)]
+                <a href="$lien_morceau($morceau)" style="$style_morceau($morceau)">
+                    "$morceau.text"
+            @else
+                <span style="$style_morceau($morceau)">
+                    "$morceau.text"

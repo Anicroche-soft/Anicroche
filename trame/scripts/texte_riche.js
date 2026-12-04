@@ -1,10 +1,13 @@
 // Texte riche : un Y.XmlFragment (celui de y-prosemirror : un Y.XmlElement par bloc, nommé
 // par son type, et des Y.XmlText dont les attributs de mise en forme sont les marques). Sa
 // copie JSON suit le format de ProseMirror :
-// [ { type: 'paragraphe', attrs?, content: [ { type: 'text', text, marks?: [ { type, attrs? } ] } ] } ]
-// La lecture respecte la propriété du schéma, quel que soit le contenu reçu : un bloc d'un
-// autre type devient un bloc du premier type permis, une marque non permise disparaît, et les
-// blocs au-delà de max_blocks rejoignent le dernier bloc permis
+// [ { type: 'paragraphe', attrs?, content: [ { type: 'text', text, marks?: [ { type, attrs? } ] } ] },
+//   { type: 'liste_puces', content: [ { type: 'element_liste', content: [ { type: 'paragraphe', … } ] } ] } ]
+// Un bloc de containers contient d'autres blocs (ceux que containers lui permet), les autres un
+// contenu en ligne. La lecture respecte la propriété du schéma, quel que soit le contenu reçu :
+// un bloc qui n'est pas permis à son niveau devient un bloc en ligne permis (ou, s'il contient
+// des blocs, laisse ses blocs à sa place), une marque non permise disparaît, et les blocs au-delà
+// de max_blocks rejoignent le dernier bloc permis
 
 const lire_marques = (attributs, permises) =>
     Object.entries(attributs ?? {})
@@ -32,7 +35,28 @@ const fusionner = (contenu) =>
     return resultat
 }
 
-const lire_texte = (Y, texte, propriete) =>
+const est_conteneur = (propriete, type) => Object.hasOwn(propriete.containers, type)
+
+// Premier type de bloc en ligne parmi des types permis (celui que prend un bloc converti)
+export const premier_en_ligne = (propriete, permis) => permis.find(type => !est_conteneur(propriete, type))
+
+// Bloc d'un contenu en ligne à un niveau : du premier type en ligne permis, sinon enveloppé dans
+// le premier conteneur permis qui y mène (un texte égaré dans une liste devient un élément)
+const bloc_en_ligne = (propriete, permis, contenu, vus = new Set()) =>
+{
+    const en_ligne = premier_en_ligne(propriete, permis)
+    if (en_ligne)
+        return { type: en_ligne, content: contenu }
+    for (const type of permis.filter(type => !vus.has(type)))
+    {
+        const interieur = bloc_en_ligne(propriete, propriete.containers[type], contenu, new Set([ ...vus, type ]))
+        if (interieur)
+            return { type, content: [ interieur ] }
+    }
+    return null
+}
+
+const lire_texte = (texte, propriete) =>
     texte.toDelta()
         .filter(operation => typeof operation.insert === 'string')
         .map(operation =>
@@ -44,70 +68,105 @@ const lire_texte = (Y, texte, propriete) =>
 // Contenu en ligne d'un élément : ses textes, et ceux des éléments qu'il contient
 const lire_en_ligne = (Y, element, propriete) =>
     element.toArray().flatMap(enfant =>
-        enfant instanceof Y.XmlText ? lire_texte(Y, enfant, propriete)
+        enfant instanceof Y.XmlText ? lire_texte(enfant, propriete)
       : enfant instanceof Y.XmlElement ? lire_en_ligne(Y, enfant, propriete)
       : [])
+
+const avec_attributs = (bloc, element) =>
+{
+    const attributs = element.getAttributes()
+    return Object.keys(attributs).length ? { type: bloc.type, attrs: attributs, content: bloc.content } : bloc
+}
+
+// Blocs d'un niveau, d'après les types qui y sont permis
+const lire_niveau = (Y, enfants, permis, propriete) =>
+{
+    const blocs = []
+
+    for (const enfant of enfants)
+    {
+        if (enfant instanceof Y.XmlText)
+        {
+            blocs.push(bloc_en_ligne(propriete, permis, fusionner(lire_texte(enfant, propriete))))
+            continue
+        }
+        if (!(enfant instanceof Y.XmlElement))
+            continue
+
+        const type = enfant.nodeName
+        if (permis.includes(type) && est_conteneur(propriete, type))
+        {
+            const contenu = lire_niveau(Y, enfant.toArray(), propriete.containers[type], propriete)
+            if (contenu.length)
+                blocs.push(avec_attributs({ type, content: contenu }, enfant))
+        }
+        else if (permis.includes(type))
+            blocs.push(avec_attributs({ type, content: fusionner(lire_en_ligne(Y, enfant, propriete)) }, enfant))
+
+        // Un bloc qui n'est pas permis ici laisse à sa place les blocs qu'il contient (une liste
+        // dans un titre donne ses paragraphes), sinon devient un bloc en ligne
+        else if (enfant.toArray().some(petit => petit instanceof Y.XmlElement))
+            blocs.push(...lire_niveau(Y, enfant.toArray(), permis, propriete))
+        else
+            blocs.push(bloc_en_ligne(propriete, permis, fusionner(lire_en_ligne(Y, enfant, propriete))))
+    }
+
+    return blocs
+}
+
+// Contenu en ligne d'un bloc lu, blocs imbriqués compris
+const en_ligne_profond = (bloc) =>
+    (bloc.content ?? []).flatMap(morceau => morceau.type === 'text' ? [ morceau ] : en_ligne_profond(morceau))
 
 export const lire_texte_riche = (Y, fragment, propriete) =>
 {
     if (!(fragment instanceof Y.XmlFragment))
         return []
 
-    const premier = propriete.blocks[0]
-    const blocs   = []
-
-    for (const enfant of fragment.toArray())
-    {
-        if (enfant instanceof Y.XmlText)
-        {
-            blocs.push({ type: premier, content: lire_texte(Y, enfant, propriete) })
-            continue
-        }
-        if (!(enfant instanceof Y.XmlElement))
-            continue
-
-        const permis   = propriete.blocks.includes(enfant.nodeName)
-        const attributs = permis ? enfant.getAttributes() : {}
-        const bloc     = { type: permis ? enfant.nodeName : premier }
-        if (Object.keys(attributs).length)
-            bloc.attrs = attributs
-        bloc.content = lire_en_ligne(Y, enfant, propriete)
-        blocs.push(bloc)
-    }
+    const blocs = lire_niveau(Y, fragment.toArray(), propriete.blocks, propriete)
 
     if (propriete.max_blocks !== null && blocs.length > propriete.max_blocks)
     {
         const gardes  = blocs.slice(0, propriete.max_blocks)
         const dernier = gardes.at(-1)
+        const contenu = en_ligne_profond(dernier)
         for (const bloc of blocs.slice(propriete.max_blocks))
         {
-            if (dernier.content.length && bloc.content.length)
-                dernier.content.push({ type: 'text', text: ' ' })
-            dernier.content.push(...bloc.content)
+            const suite = en_ligne_profond(bloc)
+            if (contenu.length && suite.length)
+                contenu.push({ type: 'text', text: ' ' })
+            contenu.push(...suite)
         }
-        blocs.splice(0, blocs.length, ...gardes)
+        gardes[gardes.length - 1] = bloc_en_ligne(propriete, propriete.blocks, fusionner(contenu))
+        return gardes
     }
-
-    for (const bloc of blocs)
-        bloc.content = fusionner(bloc.content)
     return blocs
 }
 
-// Remplit un fragment déjà intégré au document (les types de Yjs se remplissent une fois insérés)
-export const ecrire_texte_riche = (Y, fragment, blocs, propriete) =>
+// Remplit un fragment (ou un élément) déjà intégré au document : les types de Yjs se
+// remplissent une fois insérés
+const ecrire_niveau = (Y, parent, blocs, permis, propriete) =>
 {
-    const premier = propriete.blocks[0]
-    for (const bloc of Array.isArray(blocs) ? blocs : [])
+    for (const recu of Array.isArray(blocs) ? blocs : [])
     {
-        const element = new Y.XmlElement(propriete.blocks.includes(bloc?.type) ? bloc.type : premier)
-        fragment.push([ element ])
+        const bloc      = permis.includes(recu?.type) ? recu : bloc_en_ligne(propriete, permis, en_ligne_profond(recu ?? {}))
+        const conteneur = est_conteneur(propriete, bloc.type)
+        const type      = bloc.type
+        const element   = new Y.XmlElement(type)
+        parent.push([ element ])
         for (const [ nom, valeur ] of Object.entries(bloc?.attrs ?? {}))
             element.setAttribute(nom, valeur)
+
+        if (conteneur)
+        {
+            ecrire_niveau(Y, element, bloc.content, propriete.containers[type], propriete)
+            continue
+        }
 
         element.push([ new Y.XmlText() ])
         const texte = element.get(0)
         let position = 0
-        for (const morceau of bloc?.content ?? [])
+        for (const morceau of en_ligne_profond(bloc ?? {}))
         {
             if (typeof morceau?.text !== 'string' || !morceau.text)
                 continue
@@ -119,3 +178,6 @@ export const ecrire_texte_riche = (Y, fragment, blocs, propriete) =>
         }
     }
 }
+
+export const ecrire_texte_riche = (Y, fragment, blocs, propriete) =>
+    ecrire_niveau(Y, fragment, blocs, propriete.blocks, propriete)

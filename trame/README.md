@@ -55,7 +55,7 @@ Une propriété est d'un de ces types :
 
 | Type | Options | Valeur |
 |---|---|---|
-| `rich_text` | `blocks` (types de blocs permis, le premier par défaut ; au moins un), `max_blocks`, `marks` (types de marques permis ; aucun par défaut) | Texte riche : un `Y.XmlFragment` |
+| `rich_text` | `blocks` (types de blocs permis au premier niveau, le premier bloc en ligne par défaut ; au moins un), `containers` (blocs qui contiennent d'autres blocs, avec les types qu'ils permettent : `{ liste_puces: [ 'element_liste' ], element_liste: [ 'paragraphe', 'liste_puces' ] }` ; les autres ont un contenu en ligne), `max_blocks`, `marks` (types de marques permis ; aucun par défaut) | Texte riche : un `Y.XmlFragment` |
 | `text`, `number`, `boolean` | `default` ; `fixed` (valeur imposée, quelle que soit la valeur stockée) ; `values` (valeurs permises d'un texte) ; `min` et `max` (bornes d'un nombre) | Valeur simple |
 
 Les nombres peuvent être écrits en texte, et une liste d'un seul élément sans crochets : le schéma peut venir d'un fichier adn. Un schéma invalide fait échouer `create_trame` avec un message qui désigne la clef fautive. Les noms `id`, `type`, `parent`, `order`, `hidden`, `locked` et `children` sont réservés.
@@ -105,7 +105,12 @@ Une propriété `rich_text` est un `Y.XmlFragment`, celui qu'utilise y-prosemirr
 
 Une propriété simple se lit de même : sa valeur imposée (`fixed`) si elle en a une, sinon la valeur stockée si elle est du bon type et permise (ramenée entre `min` et `max` pour un nombre), sinon sa valeur par défaut.
 
-La lecture d'un texte riche respecte la propriété, quel que soit le contenu reçu : un bloc d'un type non permis devient un bloc du premier type permis (son texte est gardé), une marque non permise disparaît, et les blocs au-delà de `max_blocks` rejoignent le dernier bloc permis, séparés par une espace.
+La lecture d'un texte riche respecte la propriété, quel que soit le contenu reçu :
+
+- un bloc qui n'est pas permis à son niveau devient un bloc en ligne permis, son texte gardé ; s'il contient des blocs, ce sont eux qui prennent sa place (une liste lue là où seuls des paragraphes sont permis donne ses paragraphes) ;
+- à un niveau sans bloc en ligne (une liste, qui ne contient que des éléments), un contenu en ligne est enveloppé dans le premier conteneur qui y mène (un élément, puis un paragraphe) : depuis chaque niveau, un bloc en ligne doit être atteignable ;
+- une marque non permise disparaît ; une marque peut avoir des attributs (`{ type: 'lien', attrs: { href } }`) ;
+- les blocs au-delà de `max_blocks` rejoignent le dernier bloc permis, avec le texte des blocs qu'ils contiennent, séparés par une espace.
 
 ---
 

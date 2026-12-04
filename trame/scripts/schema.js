@@ -4,7 +4,8 @@
 //     nodes      : { <type> : { children: [types], min_children: n, max_children: n, properties: { <nom> : propriété } } },
 //     migrations : { <version> : (doc, Y) => … }
 // }
-// Une propriété est rich_text ({ type: rich_text, blocks: [types], max_blocks: n, marks: [types] }),
+// Une propriété est rich_text ({ type: rich_text, blocks: [types], containers: { <type> : [types] },
+// max_blocks: n, marks: [types] }, les blocs de containers contenant d'autres blocs),
 // text, number ou boolean ({ type, default, fixed }, avec values pour un texte, min et max pour un
 // nombre). Le schéma peut venir d'un fichier adn : les nombres y sont acceptés sous forme de texte
 
@@ -61,9 +62,27 @@ const lire_propriete = (brute, contexte) =>
     const blocks = liste(propriete.blocks)
     if (!blocks.length)
         throw new Error(`${contexte} : au moins un type de bloc attendu (blocks)`)
+
+    const containers = {}
+    for (const [ type, enfants ] of Object.entries(propriete.containers ?? {}))
+    {
+        containers[type] = liste(enfants)
+        if (!containers[type].length)
+            throw new Error(`${contexte}.containers.${type} : au moins un type de bloc attendu`)
+    }
+
+    // Depuis chaque niveau, un bloc en ligne doit être atteignable : un contenu converti y va,
+    // enveloppé au besoin dans des conteneurs (du texte égaré dans une liste devient un élément)
+    const atteint_en_ligne = (permis, vus = new Set()) => permis.some(type =>
+        !Object.hasOwn(containers, type) || (!vus.has(type) && atteint_en_ligne(containers[type], new Set([ ...vus, type ]))))
+    for (const [ niveau, permis ] of [ [ 'blocks', blocks ], ...Object.entries(containers).map(([ type, enfants ]) => [ `containers.${type}`, enfants ]) ])
+        if (!atteint_en_ligne(permis))
+            throw new Error(`${contexte}.${niveau} : aucun bloc en ligne (hors de containers) n'y est atteignable`)
+
     return {
         type       : 'rich_text',
         blocks,
+        containers,
         max_blocks : nombre(propriete.max_blocks, `${contexte}.max_blocks`),
         marks      : liste(propriete.marks)
     }

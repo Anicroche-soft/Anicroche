@@ -175,6 +175,44 @@
     const JUSTIFICATIONS = { debut: 'flex-start', centre: 'center', fin: 'flex-end', reparti: 'space-between' }
     const ALIGNEMENTS    = { debut: 'flex-start', centre: 'center', fin: 'flex-end', etire: 'stretch' }
 
+    const POLICES = { sans: 'var(--p-texte)', serif: 'var(--p-titre)', mono: 'monospace' }
+
+    // Style d une marque d un texte riche, pour la lecture (voir $style_morceau) comme pour
+    // l éditeur (une marque par élément dans ProseMirror) : par les variables du site
+    $style_marque = (marque) =>
+    {
+        const valeur = marque?.attrs?.valeur
+        switch (marque?.type)
+        {
+            case 'gras'       : return '--e-fonte: 700'
+            case 'italique'   : return 'font-style: italic'
+            case 'souligne'   : return 'text-decoration-line: underline'
+            case 'barre'      : return 'text-decoration-line: line-through'
+            case 'police'     : return `--p-fonte: ${POLICES[valeur] ?? POLICES.sans}`
+            case 'taille'     : return Number(valeur) > 0 ? `--l-fonte: ${rem(valeur)}` : ''
+            case 'interligne' : return Number(valeur) > 0 ? `--interligne: ${Number(valeur)}` : ''
+            default           : return ''
+        }
+    }
+
+    // Style d un morceau de texte : ses marques réunies (souligné et barré ensemble)
+    $style_morceau = (morceau) =>
+    {
+        const marques    = morceau?.marks ?? []
+        const types      = new Set(marques.map(marque => marque.type))
+        const decoration = [ types.has('souligne') && 'underline', types.has('barre') && 'line-through' ].filter(Boolean)
+        return [
+            ...marques.filter(marque => ![ 'souligne', 'barre' ].includes(marque.type)).map($style_marque),
+            decoration.length ? `text-decoration-line: ${decoration.join(' ')}` : ''
+        ].filter(Boolean).join('; ')
+    }
+
+    // Adresse d un lien, si elle est sûre (web, courriel ou adresse du site), sinon null
+    $lien_sur = (href) =>
+        typeof href === 'string' && /^(https?:\/\/|mailto:|\/(?!\/))/i.test(href.trim()) ? href.trim() : null
+
+    $lien_morceau = (morceau) => $lien_sur(morceau?.marks?.find(marque => marque.type === 'lien')?.attrs?.href)
+
     $style_noeud = (noeud, parent = null) =>
     {
         const styles = {}
@@ -193,6 +231,14 @@
             styles.padding = [ 'haut', 'droite', 'bas', 'gauche' ].map(cote => rem(noeud[`marge_${cote}`])).join(' ')
         if (noeud.rogner)
             styles.overflow = 'hidden'
+
+        // Typographie (le style global du site impose ses variables à chaque élément)
+        if (noeud.police)
+            styles['--p-fonte'] = POLICES[noeud.police] ?? POLICES.sans
+        if (noeud.taille_texte !== undefined)
+            styles['--l-fonte'] = rem(noeud.taille_texte)
+        if (noeud.interligne !== undefined)
+            styles['--interligne'] = String(noeud.interligne)
 
         // Positionné : hors du flux, depuis le bord du parent ; le premier enfant passe au-dessus
         const positionne = !!parent && noeud.positionne === true

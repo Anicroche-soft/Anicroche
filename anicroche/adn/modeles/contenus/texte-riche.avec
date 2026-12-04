@@ -1,10 +1,8 @@
-# Texte riche d une copie JSON (format de ProseMirror, voir trame), à la lecture : un élément
-# par bloc, selon son type. Ses styles sont ceux de noeud-document, communs avec l éditeur. Les
-# marques (gras, italique…) s afficheront ici avec leur arrivée
+# Texte riche d une copie JSON (format de ProseMirror, voir trame), à la lecture : ses blocs
+# (paragraphes et listes, voir bloc-texte). Ses styles sont ceux de noeud-document, communs avec
+# l éditeur
 @args [$blocs]
 
 <div .texte-riche>
     @for-each [$bloc] of [$blocs]
-        <p>
-            @for-each [$morceau] of [$bloc.content]
-                "$morceau.text"
+        bloc-texte [$bloc]

@@ -20,7 +20,7 @@
 
 @script [
     const TYPES_PROPRIETES = { texte_riche: 'rich_text', texte: 'text', nombre: 'number', booleen: 'boolean' }
-    const OPTIONS_TEXTE    = [ 'blocs', 'nombre_blocs', 'marques' ]
+    const OPTIONS_TEXTE    = [ 'blocs', 'conteneurs', 'nombre_blocs', 'marques' ]
     const NOMS_RESERVES    = [ 'id', 'type', 'parent', 'order', 'hidden', 'locked', 'children' ]
     const RACINE           = 'root'
 
@@ -76,9 +76,25 @@
 
         const options = { ...propriete, ...dictionnaire(contrainte) }
         const nombre  = lire_nombre(options.nombre_blocs, '1-N')
+        const blocs   = liste(options.blocs).length ? liste(options.blocs) : [ 'paragraphe' ]
+
+        // Seuls les conteneurs atteignables depuis les blocs permis comptent (un titre sans
+        // listes n en garde aucun)
+        const conteneurs = {}
+        const a_voir     = [ ...blocs ]
+        while (a_voir.length)
+        {
+            const type = a_voir.shift()
+            if (type in conteneurs || !(type in dictionnaire(options.conteneurs)))
+                continue
+            conteneurs[type] = liste(options.conteneurs[type])
+            a_voir.push(...conteneurs[type])
+        }
+
         return {
             type       : 'rich_text',
-            blocks     : liste(options.blocs).length ? liste(options.blocs) : [ 'paragraphe' ],
+            blocks     : blocs,
+            containers : conteneurs,
             max_blocks : Number.isFinite(nombre.max) ? nombre.max : null,
             marks      : liste(options.marques)
         }
@@ -219,6 +235,9 @@
             avertir(`blocs doit être une liste d'au moins un type de bloc`)
         if (options.marques !== undefined && !Array.isArray(options.marques))
             avertir(`marques doit être une liste`)
+        if (options.conteneurs !== undefined && (!est_dictionnaire(options.conteneurs)
+         || Object.values(options.conteneurs).some(enfants => !Array.isArray(enfants) || !enfants.length)))
+            avertir(`conteneurs doit associer à chaque bloc conteneur la liste des blocs qu'il contient`)
         if (options.nombre_blocs !== undefined && !nombre_valide(options.nombre_blocs))
             avertir(`nombre_blocs invalide (${options.nombre_blocs})`)
     }

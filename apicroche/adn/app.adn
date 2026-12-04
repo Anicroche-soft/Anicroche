@@ -78,20 +78,31 @@ groupes_proprietes : {
     debordement : {
         rogner : { type : booleen, defaut : :( }
     }
+    # Typographie d un texte, que ses portions peuvent remplacer (marques police, taille, interligne)
+    typographie : {
+        police       : { type : texte, valeurs : [ sans, serif, mono ], defaut : sans }
+        taille_texte : { type : nombre, min : 1, defaut : 16 }
+        interligne   : { type : nombre, min : 0.5, defaut : 1.5 }
+    }
 }
 
 types_noeuds : {
     texte : {
         libelle    : Texte
-        groupes    : [ position, taille, espacements, debordement ]
+        groupes    : [ position, taille, espacements, debordement, typographie ]
         defauts    : {
             ecart_vertical : 12
         }
         proprietes : {
             contenu : {
-                type    : texte_riche
-                blocs   : [ paragraphe ]
-                marques : []
+                type       : texte_riche
+                blocs      : [ paragraphe, liste_puces, liste_numerotee ]
+                conteneurs : {
+                    liste_puces     : [ element_liste ]
+                    liste_numerotee : [ element_liste ]
+                    element_liste   : [ paragraphe, liste_puces, liste_numerotee ]
+                }
+                marques    : [ gras, italique, souligne, barre, lien, police, taille, interligne ]
             }
         }
     }
@@ -119,8 +130,11 @@ types_formats : {
             }
             texte : {
                 contenu : {
+                    blocs        : [ paragraphe ]
                     nombre_blocs : 1-1
+                    marques      : []
                 }
+                taille_texte     : { valeur : 32 }
                 positionne       : { valeur : :( }
                 largeur_mode     : { valeur : contenant }
                 hauteur_mode     : { valeur : contenu }

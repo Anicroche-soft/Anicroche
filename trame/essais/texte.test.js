@@ -122,3 +122,55 @@ test('propriétés simples : valeurs permises, bornes et valeur imposée', () =>
     assert.deepEqual([ t.read(doc, id, 'direction'), t.read(doc, id, 'ecart') ], [ 'horizontale', 0 ])
     assert.throws(() => create_trame(Y, { nodes: { root: { properties: { n: { type: 'number', min: 5, max: 1 } } } } }), /min/)
 })
+
+const PROPRIETE_LISTES = {
+    type       : 'rich_text',
+    blocks     : [ 'paragraphe', 'liste_puces', 'liste_numerotee' ],
+    containers : {
+        liste_puces     : [ 'element_liste' ],
+        liste_numerotee : [ 'element_liste' ],
+        element_liste   : [ 'paragraphe', 'liste_puces', 'liste_numerotee' ]
+    },
+    marks      : [ 'gras', 'lien', 'taille' ]
+}
+
+const trame_listes = create_trame(Y, { nodes: { root: { children: [ 'texte' ] }, texte: { properties: { contenu: PROPRIETE_LISTES } } } })
+
+const DOC_LISTES = { version: 1, root: { id: 'root', type: 'root', children: [ { id: 'T', type: 'texte', contenu: [
+    { type: 'paragraphe', content: [ { type: 'text', text: 'Avant ' }, { type: 'text', text: 'grand', marks: [ { type: 'taille', attrs: { valeur: 24 } } ] } ] },
+    { type: 'liste_puces', content: [
+        { type: 'element_liste', content: [
+            { type: 'paragraphe', content: [ { type: 'text', text: 'Un', marks: [ { type: 'lien', attrs: { href: 'https://exemple.fr' } } ] } ] },
+            { type: 'liste_numerotee', content: [
+                { type: 'element_liste', content: [ { type: 'paragraphe', content: [ { type: 'text', text: 'Un point un' } ] } ] } ] } ] },
+        { type: 'element_liste', content: [ { type: 'paragraphe', content: [ { type: 'text', text: 'Deux', marks: [ { type: 'gras' } ] } ] } ] } ] }
+] } ] } }
+
+test('listes imbriquées et marques à valeur : aller-retour', () =>
+{
+    const doc = new Y.Doc()
+    trame_listes.from_json(doc, DOC_LISTES)
+    assert.deepEqual(trame_listes.to_json(doc), DOC_LISTES)
+})
+
+test('une liste lue par un titre donne ses paragraphes, réunis', () =>
+{
+    const titre = create_trame(Y, { nodes: { root: { children: [ 'texte' ] }, texte: { properties: { contenu: { type: 'rich_text', blocks: [ 'paragraphe' ], max_blocks: 1 } } } } })
+    const doc = new Y.Doc()
+    trame_listes.from_json(doc, DOC_LISTES)
+    assert.deepEqual(titre.to_json(doc).root.children[0].contenu, [ { type: 'paragraphe', content: [ { type: 'text', text: 'Avant grand Un Un point un Deux' } ] } ])
+})
+
+test('un bloc inconnu dans un élément de liste devient un paragraphe', () =>
+{
+    const doc = new Y.Doc()
+    trame_listes.from_json(doc, DOC_LISTES)
+    const liste   = doc.getMap('nodes').get('T').get('contenu').get(1)
+    const element = liste.get(0)
+    const inconnu = new Y.XmlElement('titre')
+    element.push([ inconnu ])
+    inconnu.push([ new Y.XmlText('Ajout') ])
+    const lu = trame_listes.to_json(doc).root.children[0].contenu[1].content[0].content
+    assert.deepEqual(lu.at(-1), { type: 'paragraphe', content: [ { type: 'text', text: 'Ajout' } ] })
+    assert.throws(() => create_trame(Y, { nodes: { root: { properties: { c: { type: 'rich_text', blocks: [ 'l' ], containers: { l: [ 'l' ] } } } } } }), /atteignable/)
+})
