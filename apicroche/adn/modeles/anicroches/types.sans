@@ -4,7 +4,9 @@
 # - libelle        : nom du type affiché par le site (« Page ») ; par défaut, le nom du type ;
 # - identifiant    : libre (choisi à la création, en minuscules) ou un nombre (clef
 #                    automatique de ce nombre de caractères A-Z0-9) ; par défaut 15 ;
-# - auteurs        : :) si les anicroches du type ont des profils auteurs ; par défaut :) ;
+# - auteurs        : :) si les anicroches du type ont des profils auteurs (tout profil en crée,
+#                    et en devient l auteur ; ses auteurs la gèrent, voir anicroches.sans) ;
+#                    par défaut :) ;
 # - administration : rôles de profil qui ont tous les droits sur les anicroches du type ; par
 #                    défaut aucun ;
 # - sources        : rôles des sources, chacun avec son libellé (par défaut, le rôle), son
@@ -221,8 +223,34 @@
             return $indicate(403, 'Accès refusé')
     }
 
-    // Renvoie l anicroche, après avoir vérifié que le profil administre son type
-    $exiger_administration_anicroche = async (id_anicroche) =>
+    // Création : par un profil qui administre le type, ou, pour un type avec auteurs, par tout
+    // profil, qui en devient l auteur (voir $ouvrir_premier_brouillon)
+    $exiger_creation = async (type) =>
+    {
+        await $exiger_compte()
+
+        if (!$administre_type(type) && !($a_des_auteurs(type) && $context.profil))
+            return $indicate(403, 'Accès refusé')
+    }
+
+    // Gérants d une anicroche : les profils qui administrent son type, et ses auteurs
+    $gere_anicroche = async (anicroche) =>
+    {
+        if ($administre_type(anicroche.type))
+            return true
+        if (!$context.profil || !$a_des_auteurs(anicroche.type))
+            return false
+        return !!await $search_one('auteur_anicroche',
+            `
+            #id_anicroche = $id
+          & #id_profil    = $id_profil
+            `,
+            { $id: anicroche.id, $id_profil: $context.profil.id }
+        )
+    }
+
+    // Renvoie l anicroche, après avoir vérifié que le profil en est un gérant
+    $exiger_gestion_anicroche = async (id_anicroche) =>
     {
         await $exiger_compte()
 
@@ -230,7 +258,8 @@
         if (!anicroche)
             return $indicate(404, "Anicroche introuvable")
 
-        await $exiger_administration(anicroche.type)
+        if (!await $gere_anicroche(anicroche))
+            return $indicate(403, 'Accès refusé')
         return anicroche
     }
 

@@ -135,7 +135,7 @@
 
     $verifier_source = async ($values) =>
     {
-        const anicroche = await $exiger_administration_anicroche($values.id_anicroche)
+        const anicroche = await $exiger_gestion_anicroche($values.id_anicroche)
 
         await $verifier_role_source(anicroche, $values.role, $values.position)
 
@@ -207,7 +207,7 @@
 
     $verifier_modification_source = async ($request) =>
     {
-        await $exiger_administration_anicroche($request.params.id_anicroche)
+        await $exiger_gestion_anicroche($request.params.id_anicroche)
 
         await exiger_version_modifiable($request.params.id_anicroche, $request.params.version, "Seule une source du brouillon peut être modifiée")
     }

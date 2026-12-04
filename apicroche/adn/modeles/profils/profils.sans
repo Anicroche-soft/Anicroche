@@ -24,6 +24,9 @@
         count : 0-1
         rule : "$identifiant ~= /^(?=.{1,32}(?:\.|$))(?=[a-z0-9-]*[a-z])[a-z0-9]+(?:-[a-z0-9]+)*(?:\.(?=.{1,32}$)(?=[a-z0-9-]*[a-z])[a-z0-9]+(?:-[a-z0-9]+)*)?$/"
 
+        can_search      : ':)'
+        restrict_search : "#gerants.id = $context.compte.id | ( #desactive = :( & #date_fermeture = null )"
+
         can_create   : ':)'
         prior_create : $valider_creation_profil($values)
         post_create  : $lier_createur_au_profil($values)
@@ -38,6 +41,9 @@
         type  : char
         size  : 1-64
         count : 0-1
+
+        can_search      : ':)'
+        restrict_search : "#gerants.id = $context.compte.id | ( #desactive = :( & #date_fermeture = null )"
 
         can_create : ':)'
         can_update : "$context.compte"
@@ -119,7 +125,11 @@
     }
 ]
 
+# Un profil se lit par ses gérants, et comme auteur de l anicroche demandée (projection
+# auteurs de GET /anicroche/<id>, voir anicroches.sans) : son identifiant et son pseudonyme,
+# sauf s il est désactivé ou en cours de fermeture (anonymisé, il n en a plus)
 @rules [
+    restrict_search : "#gerants.id = $context.compte.id | #is_auteur_of_anicroches.id = $request.params.id"
     restrict_update : "#gerants.id = $context.compte.id"
 ]
 

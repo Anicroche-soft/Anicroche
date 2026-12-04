@@ -44,6 +44,25 @@ types_anicroches : {
             }
         ]
     }
+
+    # Espace libre : ses contenus (toile) sont des onglets, sans mise en page imposée ; plutôt
+    # privés, d où une clef longue
+    carton : {
+        libelle     : Carton
+        identifiant : 21
+        sources     : {
+            titre : {
+                libelle : Titre
+                format  : titre
+                nombre  : 1-1
+            }
+            contenu : {
+                libelle : Contenu
+                format  : toile
+                nombre  : 1-N
+            }
+        }
+    }
 }
 
 groupes_proprietes : {
@@ -188,6 +207,12 @@ types_formats : {
                 interligne       : { valeur : 1.25 }
             }
         }
+    }
+
+    # Sans contraintes : toutes les propriétés des nœuds se règlent
+    toile : {
+        noeuds : [ texte ]
+        nombre : 1-N
     }
 }
 

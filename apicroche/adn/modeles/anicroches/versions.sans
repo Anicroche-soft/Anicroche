@@ -101,7 +101,7 @@
 
     $preparer_brouillon = async ($values) =>
     {
-        await $exiger_administration_anicroche($values.id_anicroche)
+        await $exiger_gestion_anicroche($values.id_anicroche)
 
         const derniere = await $search_one('version',
             `#id_anicroche = $id`,
@@ -117,7 +117,7 @@
 
     $supprimer_sources_brouillon = async ($values) =>
     {
-        await $exiger_administration_anicroche($values.id_anicroche)
+        await $exiger_gestion_anicroche($values.id_anicroche)
 
         await $delete_all('sources',
             `
@@ -154,7 +154,7 @@
     // L état de la version après la modification est vérifié
     $verifier_modification_version = async ($values, $request) =>
     {
-        const anicroche = await $exiger_administration_anicroche($request.params.id_anicroche)
+        const anicroche = await $exiger_gestion_anicroche($request.params.id_anicroche)
         const version   = await $search_one('version',
             `
             #id_anicroche = $id
@@ -193,7 +193,7 @@
 
     $verifier_parution = async ($values, $request) =>
     {
-        const anicroche = await $exiger_administration_anicroche($request.params.id_anicroche)
+        const anicroche = await $exiger_gestion_anicroche($request.params.id_anicroche)
         const numero    = Number($request.params.numero)
         const version   = await $search_one('version',
             `
