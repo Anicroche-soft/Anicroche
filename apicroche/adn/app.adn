@@ -209,10 +209,31 @@ types_formats : {
         }
     }
 
-    # Sans contraintes : toutes les propriétés des nœuds se règlent
+    # Plan infini : la racine n a pas de taille, et ses textes y sont placés librement (toujours
+    # positionnés), larges d une taille fixe ou de leur contenu ; tout le reste se règle
     toile : {
-        noeuds : [ texte ]
-        nombre : 1-N
+        noeuds      : [ texte ]
+        nombre      : 1-N
+        contraintes : {
+            racine : {
+                direction    : { valeur : verticale }
+                largeur_mode : { valeur : fixe }
+                largeur      : { valeur : 0 }
+                hauteur_mode : { valeur : fixe }
+                hauteur      : { valeur : 0 }
+                marge_haut   : { valeur : 0 }
+                marge_droite : { valeur : 0 }
+                marge_bas    : { valeur : 0 }
+                marge_gauche : { valeur : 0 }
+                rogner       : { valeur : :( }
+            }
+            texte : {
+                positionne   : { valeur : :) }
+                largeur_mode : { valeurs : [ fixe, contenu ], defaut : fixe }
+                largeur      : { defaut : 320 }
+                hauteur_mode : { valeurs : [ fixe, contenu ], defaut : contenu }
+            }
+        }
     }
 }
 

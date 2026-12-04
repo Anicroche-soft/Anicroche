@@ -9,7 +9,9 @@
 # - types_formats : formats de source, chacun avec les types de nœuds acceptés à sa racine
 #                   (noeuds), leur nombre (nombre, par défaut 1-N) et des contraintes propres
 #                   au format, qui remplacent les options de propriétés des nœuds
-#                   (contraintes : { <nœud> : { <propriété> : { blocs, nombre_blocs, marques } } }).
+#                   (contraintes : { <nœud> : { <propriété> : { blocs, nombre_blocs, marques } } }
+#                   pour un texte riche, et { valeur, defaut, min, max, valeurs } sinon : valeur
+#                   l impose, defaut remplace la valeur par défaut du nœud dans ce format).
 # Le format titre donne le titre de chaque version (voir types.sans).
 
 @actions [
@@ -38,7 +40,7 @@
 
     // Réglages de la racine de tout format (la position n a de sens que pour un enfant)
     const GROUPES_RACINE    = [ 'disposition', 'taille', 'espacements', 'debordement' ]
-    const OPTIONS_REGLAGE   = [ 'valeur', 'min', 'max', 'valeurs' ]
+    const OPTIONS_REGLAGE   = [ 'valeur', 'defaut', 'min', 'max', 'valeurs' ]
     const NOM_RACINE_ADN    = 'racine'
 
     // « 1-N » donne { min: 1, max: Infinity }, et null pour une valeur invalide (types.sans, qui a
@@ -66,7 +68,7 @@
             const regle = dictionnaire(contrainte)
             return {
                 type,
-                default : defaut ?? propriete.defaut ?? null,
+                default : regle.defaut ?? defaut ?? propriete.defaut ?? null,
                 fixed   : regle.valeur ?? null,
                 values  : type === 'text' ? (regle.valeurs ?? propriete.valeurs ?? null) : null,
                 min     : type === 'number' ? (regle.min ?? propriete.min ?? null) : null,
