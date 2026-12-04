@@ -33,21 +33,6 @@
     // Une valeur vide s écrit - dans une adresse de l API
     const segment = (valeur) => valeur === '' ? '-' : encodeURIComponent(valeur)
 
-    // Couleur de la teinte du profil, au format des curseurs de y-prosemirror (#rrggbb)
-    const couleur_teinte = (teinte) =>
-    {
-        const h = ((Number(teinte) || 0) % 360 + 360) % 360
-        const s = 0.65
-        const l = 0.45
-        const canal = (n) =>
-        {
-            const k = (n + h / 30) % 12
-            const valeur = l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1))
-            return Math.round(valeur * 255).toString(16).padStart(2, '0')
-        }
-        return `#${canal(0)}${canal(8)}${canal(4)}`
-    }
-
     const source    = $source
     const anicroche = $anicroche_gestion
     const numero    = anicroche.brouillon.numero
@@ -82,7 +67,8 @@
             schema,
             params   : { profil: $profil?.id },
             offline  : true,
-            presence : { user: { name: $profil?.pseudonyme ?? $profil?.identifiant ?? '', color: couleur_teinte($teinte_site()) } },
+            // Teinte du profil : ses curseurs prennent ses couleurs (voir editeur-texte)
+            presence : { user: { name: $profil?.pseudonyme ?? $profil?.identifiant ?? '', teinte: $teinte_profil($profil) } },
 
             // Source héritée : la créer dans le brouillon (l API y copie la précédente)
             prepare  : async () =>

@@ -23,7 +23,7 @@
         padding: 0 0.25rem;
         border-radius: 0.25rem 0.25rem 0.25rem 0;
 
-        color: white;
+        color: var(--c-blanc);
         font-size: 0.75rem;
         line-height: 1.25em;
         white-space: nowrap;
@@ -89,6 +89,14 @@
         return new Schema({ nodes, marks })
     }
 
+    // Couleur vive de la teinte d un autre profil (celle de --c-vif pour sa teinte), aux couleurs
+    // du site plutôt qu au format #rrggbb de y-prosemirror
+    const couleur_presence = (user, opacite = '') =>
+    {
+        const teinte = Number(user?.teinte)
+        return `oklch(0.65 var(--s-theme) ${Number.isFinite(teinte) ? teinte : 'var(--t-theme)'}${opacite})`
+    }
+
     // État de la sélection résumé : il ne fait relire le panneau (voir reglages-noeud) que s il
     // change, pas à chaque frappe
     const signature = (etat) =>
@@ -132,7 +140,10 @@
             schema,
             plugins : [
                 yp.ySyncPlugin(fragment),
-                yp.yCursorPlugin(document.awareness),
+                yp.yCursorPlugin(document.awareness, {
+                    cursorBuilder    : (user) => yp.defaultCursorBuilder({ ...user, color: couleur_presence(user) }),
+                    selectionBuilder : (user) => ({ style: `background-color: ${couleur_presence(user, ' / 30%')}`, class: 'ProseMirror-yjs-selection' })
+                }),
                 yp.yUndoPlugin({ undoManager: document.undo_manager }),
                 keymap(raccourcis),
                 keymap(baseKeymap)
