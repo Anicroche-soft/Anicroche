@@ -176,8 +176,8 @@ types_formats : {
                 marge_droite     : { valeur : 0 }
                 marge_bas        : { valeur : 0 }
                 marge_gauche     : { valeur : 0 }
-                ecart_vertical   : { valeur : 16 }
-                ecart_horizontal : { valeur : 16 }
+                ecart_vertical   : { valeur : 8 }
+                ecart_horizontal : { valeur : 8 }
                 rogner           : { valeur : :( }
                 police           : { valeur : sans }
                 taille_texte     : { valeur : 16 }
