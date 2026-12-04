@@ -1,0 +1,20 @@
+@style [
+    /* Plein écran, au-dessus du fond : ni tête, ni menu */
+    #atelier {
+        position: fixed;
+        z-index: 2;
+        inset: 0;
+
+        overflow: hidden;
+
+        --f-fond: var(--c-theme);
+        --c-fond: var(--c-theme);
+        background: var(--c-theme);
+    }
+]
+
+# Enveloppe des pages de mise en page atelier (layout des routes, dans app.adn), à la place de
+# la tête et du corps (voir base) : la page occupe tout l'écran, et son chargement aussi (voir
+# routeur-atelier)
+<main #atelier>
+    routeur-atelier

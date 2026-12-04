@@ -62,6 +62,7 @@ Les courriels que vous écrivez à royaume@anicroche.com, y compris vos réponse
 | Cache de l'application | Conserver les fichiers du site, pour un chargement rapide et un fonctionnement hors ligne ; aucune donnée de votre compte n'y est gardée |
 | Base locale (IndexedDB) `avec-shared:…` | Garder une copie des brouillons que vous modifiez, pour ne pas perdre ce que vous écrivez pendant une coupure de réseau, même si vous fermez la page ; effacée à votre déconnexion ou à la fin de votre session |
 | Base locale (IndexedDB) `avec-responses` | Garder votre compte, vos profils et les contenus que vous gérez tels que le site les a reçus en dernier, pour ouvrir leur édition sans réseau ; effacée à votre déconnexion ou à la fin de votre session |
+| Stockage local `plan-infini:…` | Retrouver chaque toile de l'atelier à la position et au zoom où vous l'avez laissée ; effacé à votre déconnexion ou à la fin de votre session |
 
 Ces éléments sont strictement nécessaires au fonctionnement du service : ils ne demandent pas votre consentement. Aucun cookie publicitaire ou de mesure d'audience n'est utilisé.
 

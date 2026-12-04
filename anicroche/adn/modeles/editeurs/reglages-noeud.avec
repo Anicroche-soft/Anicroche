@@ -104,6 +104,33 @@
     // Pixels de réglage par pixel affiché (16 par rem, quelle que soit la taille du texte)
     const echelle = () => 16 / parseFloat(getComputedStyle(window.document.documentElement).fontSize)
 
+    // Rectangle d un élément sans le zoom du plan infini qui le contient (data-zoom, voir
+    // plan-infini) : les réglages sont en pixels du document
+    const mesurer = (element) =>
+    {
+        const rect = element?.getBoundingClientRect()
+        if (!rect)
+            return null
+        const zoom = Number(element.closest('[data-zoom]')?.dataset.zoom) || 1
+        return { left: rect.left / zoom, top: rect.top / zoom, width: rect.width / zoom, height: rect.height / zoom }
+    }
+
+    // Choix d un mode de taille : sans selon le contenu pour un nœud libre (ses enfants
+    // positionnés ne lui donnent pas de taille), et limités aux valeurs que le format permet ;
+    // une liste filtrée est gardée, pour rester la même d une lecture à l autre
+    const listes_filtrees = new Map()
+    $choix_taille = (reglages, nom) =>
+    {
+        const permises = reglages?.permises?.[nom]
+        const base     = reglages?.libre ? $choix_reglages.taille_libre : $choix_reglages.taille
+        if (!permises)
+            return base
+        const clef = JSON.stringify(permises)
+        if (!listes_filtrees.has(clef))
+            listes_filtrees.set(clef, base.filter(choix => permises.includes(choix.nom)))
+        return listes_filtrees.get(clef)
+    }
+
     // Un parent est libre quand tous ses enfants sont positionnés (direction Libre)
     const est_libre = (document, noeud) =>
         noeud.children.length > 0 && noeud.children.every(enfant => document.trame.read(document.doc, enfant.id, 'positionne') === true)
@@ -122,14 +149,21 @@
         const disponibles = Object.fromEntries(Object.entries(proprietes)
             .filter(([ , propriete ]) => propriete.type !== 'rich_text' && propriete.fixed === null)
             .map(([ nom ]) => [ nom, true ]))
-        // Une propriété sans valeur ni défaut (minimum, maximum) est vide : null, et non
-        // undefined, qui serait une erreur (:x) dans le gabarit
         const valeurs = Object.fromEntries(Object.keys(disponibles)
-            .map(nom => [ nom, document.trame.read(document.doc, noeud.id, nom) ?? null ]))
+            .map(nom => [ nom, document.trame.read(document.doc, noeud.id, nom) ]))
 
         const libre = est_libre(document, noeud)
         if (libre)
             valeurs.direction = 'libre'
+
+        // Un nœud que le format positionne d office garde ses coordonnées réglables
+        if (proprietes.positionne)
+            valeurs.positionne = document.trame.read(document.doc, noeud.id, 'positionne')
+
+        // Valeurs permises par le format, pour les réglages qui en ont
+        const permises = Object.fromEntries(Object.entries(proprietes)
+            .filter(([ , propriete ]) => Array.isArray(propriete.values))
+            .map(([ nom, propriete ]) => [ nom, propriete.values ]))
 
         const chemin = []
         for (let n = noeud; n; n = n.parent)
@@ -140,7 +174,7 @@
             })
 
         // Les réglages qui ouvrent une rubrique : sans aucun, le format impose la mise en page
-        const rubriques = [ 'direction', 'positionne', 'largeur_mode', 'hauteur_mode', 'marge_haut', 'ecart_vertical', 'rogner' ]
+        const rubriques = [ 'direction', 'positionne', 'x', 'largeur_mode', 'hauteur_mode', 'marge_haut', 'ecart_vertical', 'rogner' ]
 
         return {
             id           : noeud.id,
@@ -148,6 +182,7 @@
             impose       : !rubriques.some(nom => disponibles[nom]),
             disponibles,
             valeurs,
+            permises,
             libre,
             parent_libre : !!noeud.parent && est_libre(document, noeud.parent)
         }
@@ -190,12 +225,12 @@
     {
         const { document, id } = $selection_edition
         const noeud = document.resolve().nodes.get(id)
-        const boite = element_noeud(document, id)?.getBoundingClientRect()
+        const boite = mesurer(element_noeud(document, id))
         if (direction === 'libre')
         {
             const changements = Object.fromEntries(noeud.children.map(enfant =>
             {
-                const rect = element_noeud(document, enfant.id)?.getBoundingClientRect()
+                const rect = mesurer(element_noeud(document, enfant.id))
                 return [ enfant.id, {
                     positionne : true,
                     x          : rect && boite ? Math.round((rect.left - boite.left) * echelle()) : 0,
@@ -231,7 +266,7 @@
         if (axe && valeur === 'fixe')
         {
             const { document, id } = $selection_edition
-            const rect = element_noeud(document, id)?.getBoundingClientRect()
+            const rect = mesurer(element_noeud(document, id))
             return regler({ [nom]: valeur, [axe]: Math.round((axe === 'largeur' ? rect?.width : rect?.height) * echelle()) || 0 })
         }
         regler({ [nom]: valeur })
@@ -539,11 +574,11 @@ $texte_panneau    = $lire_texte($texte_actif, $version_texte, $selection_edition
                     choix-unique ["Alignement principal", reglage-alignement_principal, $choix_reglages.alignement_principal, $action : $regler_choix, $valeur : $reglages_panneau.valeurs.alignement_principal]
                     choix-unique ["Alignement secondaire", reglage-alignement_secondaire, $choix_reglages.alignement_secondaire, $action : $regler_choix, $valeur : $reglages_panneau.valeurs.alignement_secondaire]
 
-        @if [$reglages_panneau.disponibles.positionne]
+        @if [$reglages_panneau.disponibles.positionne | $reglages_panneau.disponibles.x]
             <div .rubrique-reglages>
                 <h3>
                     "Position"
-                @if [! $reglages_panneau.parent_libre]
+                @if [$reglages_panneau.disponibles.positionne & ! $reglages_panneau.parent_libre]
                     case-a-cocher ["Positionné", reglage-positionne, $coche : $reglages_panneau.valeurs.positionne, $action : $regler_case]
                 @if [$reglages_panneau.valeurs.positionne]
                     <div .rangee-reglages>
@@ -555,20 +590,14 @@ $texte_panneau    = $lire_texte($texte_actif, $version_texte, $selection_edition
                 <h3>
                     "Taille"
                 @if [$reglages_panneau.disponibles.largeur_mode]
-                    @if [$reglages_panneau.libre]
-                        choix-unique ["Largeur", reglage-largeur_mode, $choix_reglages.taille_libre, $action : $regler_choix, $valeur : $reglages_panneau.valeurs.largeur_mode]
-                    @else
-                        choix-unique ["Largeur", reglage-largeur_mode, $choix_reglages.taille, $action : $regler_choix, $valeur : $reglages_panneau.valeurs.largeur_mode]
+                    choix-unique ["Largeur", reglage-largeur_mode, $choix_taille($reglages_panneau, largeur_mode), $action : $regler_choix, $valeur : $reglages_panneau.valeurs.largeur_mode]
                     <div .rangee-reglages>
                         @if [$reglages_panneau.valeurs.largeur_mode = fixe]
                             champ-nombre ["Largeur", reglage-largeur, $valeur : $reglages_panneau.valeurs.largeur, $min : 0, $action : $regler_nombre]
                         champ-nombre ["Minimum", reglage-largeur_min, $valeur : $reglages_panneau.valeurs.largeur_min, $min : 0, $vide : "Aucun", $action : $regler_nombre]
                         champ-nombre ["Maximum", reglage-largeur_max, $valeur : $reglages_panneau.valeurs.largeur_max, $min : 0, $vide : "Aucun", $action : $regler_nombre]
                 @if [$reglages_panneau.disponibles.hauteur_mode]
-                    @if [$reglages_panneau.libre]
-                        choix-unique ["Hauteur", reglage-hauteur_mode, $choix_reglages.taille_libre, $action : $regler_choix, $valeur : $reglages_panneau.valeurs.hauteur_mode]
-                    @else
-                        choix-unique ["Hauteur", reglage-hauteur_mode, $choix_reglages.taille, $action : $regler_choix, $valeur : $reglages_panneau.valeurs.hauteur_mode]
+                    choix-unique ["Hauteur", reglage-hauteur_mode, $choix_taille($reglages_panneau, hauteur_mode), $action : $regler_choix, $valeur : $reglages_panneau.valeurs.hauteur_mode]
                     <div .rangee-reglages>
                         @if [$reglages_panneau.valeurs.hauteur_mode = fixe]
                             champ-nombre ["Hauteur", reglage-hauteur, $valeur : $reglages_panneau.valeurs.hauteur, $min : 0, $action : $regler_nombre]

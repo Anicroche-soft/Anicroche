@@ -1,0 +1,12 @@
+@script [
+    // Comme le routeur, la page n est choisie qu une fois le démarrage terminé
+    await $demarrage
+]
+
+# Routeur des pages de mise en page atelier (voir corps-atelier) : le même que routeur, avec
+# l'écran de chargement plein écran pour modèle d'attente
+@key [[$route.name, $route.params]]
+    @model ["-$route.model"]
+
+?chargement
+!page-404

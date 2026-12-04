@@ -30,6 +30,11 @@ routes : {
     restauration_compte : { path : /compte/restauration,  model : page-restauration-compte }
     chargement          : { path : /chargement,           model : page-chargement }
     creation            : { path : /creation,             model : page-creation }
+    atelier_anicroche   : {
+        path   : "/<$anicroche :+ abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789->/atelier"
+        model  : page-atelier
+        layout : atelier
+    }
     gestion_anicroche   : {
         path  : [
             "/<$anicroche :+ abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789->/gestion"

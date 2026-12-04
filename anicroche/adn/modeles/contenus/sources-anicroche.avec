@@ -1,6 +1,15 @@
+@style [
+    /* Une toile (plan infini) se lit dans un cadre de la page, qu on déplace et zoome */
+    .sources-anicroche .plan-infini {
+        height: 70dvh;
+        border-radius: 1rem;
+    }
+]
+
 # Sources d une anicroche, listées par $lister_sources_anicroche : chacune affiche sa copie JSON
 # selon son format (un titre en <h1>). Plusieurs sources d un même rôle (les contenus d un
-# document) sont des onglets numérotés, dont un seul s affiche
+# document) sont des onglets numérotés, dont un seul s affiche ; une toile s affiche sur un plan
+# infini
 @args [$sources]
 
 @script [
@@ -36,7 +45,15 @@
         @if [_ $groupe.sources > 1]
             choix-unique [$groupe.libelle, $groupe.nom, $groupe.choix, $action : $choisir_onglet_source($groupe), $valeur : $onglet_source($groupe)]
             @key [$onglet_source($groupe)]
-                document-source [$source_affichee($groupe).contenu, $source_affichee($groupe).format]
+                @if [$source_affichee($groupe).format = toile]
+                    plan-infini
+                        document-source [$source_affichee($groupe).contenu, $source_affichee($groupe).format]
+                @else
+                    document-source [$source_affichee($groupe).contenu, $source_affichee($groupe).format]
         @else
             @for-each [$source] of [$groupe.sources]
-                document-source [$source.contenu, $source.format, $en_titre : [$source.format = 'titre'] ? :) : :(]
+                @if [$source.format = toile]
+                    plan-infini
+                        document-source [$source.contenu, $source.format]
+                @else
+                    document-source [$source.contenu, $source.format, $en_titre : [$source.format = 'titre'] ? :) : :(]

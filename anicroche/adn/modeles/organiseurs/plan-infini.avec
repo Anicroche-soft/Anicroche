@@ -1,0 +1,318 @@
+@style [
+    .plan-infini {
+        position: relative;
+        overflow: hidden;
+        touch-action: none;
+
+        background-color: var(--c-theme);
+        background-image: radial-gradient(circle, var(--c-moins) 0.0625rem, transparent 0.09375rem);
+
+        --l-ecart: 0;
+    }
+
+    .plan-infini.deplacement,
+    .plan-infini.deplacement * {
+        cursor: grabbing;
+        user-select: none;
+    }
+
+    .plan-infini.espace {
+        cursor: grab;
+    }
+
+    /* Le calque n a pas de taille : son origine est le point (0, 0) du plan, et son contenu
+       déborde de tous côtés */
+    .plan-infini > .calque-plan {
+        position: absolute;
+        top: 0;
+        left: 0;
+
+        width: 0;
+        height: 0;
+        overflow: visible;
+
+        transform-origin: 0 0;
+    }
+
+    .plan-infini > .commandes-plan {
+        position: absolute;
+        z-index: 1;
+        right: 0.75rem;
+        bottom: 0.75rem;
+
+        flex-direction: row;
+        align-items: center;
+        gap: 0.25rem;
+
+        padding: 0.25rem;
+        border-radius: 0.75rem;
+
+        --f-fond: var(--c-creme);
+        background: var(--f-fond);
+        box-shadow: 0 0.125rem 0.5rem var(--c-noir-trans);
+    }
+
+    .plan-infini > .commandes-plan > button {
+        min-width: 2rem;
+        height: 2rem;
+        padding: 0 0.5rem;
+        border-radius: 0.5rem;
+
+        font-variant-numeric: tabular-nums;
+        cursor: pointer;
+    }
+]
+
+# Plan infini : son contenu (@stud), placé à l'origine du plan, se déplace (molette, deux doigts
+# sur le pavé tactile, glissement sur le fond, du clic du milieu ou avec Espace enfoncé, d'un
+# doigt sur un écran tactile) et se zoome (Ctrl et molette, pincement), sans limite de place ;
+# il s'affiche d'abord cadré sur son contenu. $clef : nom sous lequel la vue est gardée sur
+# l'appareil (localStorage plan-infini:<clef>, effacé à la déconnexion), sinon elle ne l'est pas
+@args [$clef : :o]
+
+@script [
+    const ZOOM_MIN   = 0.1
+    const ZOOM_MAX   = 8
+    const PAS_POINTS = 24
+    const MARGE      = 48
+    const PREFIXE    = 'plan-infini:'
+
+    // Zoom affiché par les commandes, en pour cent
+    $pourcentage_plan = 100
+
+    // Vue de cette instance : décalage du calque (x, y, en pixels de l écran) et zoom
+    const vue = { x: 0, y: 0, zoom: 1 }
+    let element      = null
+    let calque       = null
+    let observateur  = null
+    let enregistreur = null
+    let espace       = false
+    const pointeurs  = new Map()
+    let geste        = null
+
+    const clef_vue = $clef === null || $clef === undefined ? null : `${PREFIXE}${$clef}`
+
+    const appliquer = () =>
+    {
+        if (!calque)
+            return
+        calque.style.transform = `translate(${vue.x}px, ${vue.y}px) scale(${vue.zoom})`
+        calque.dataset.zoom    = String(vue.zoom)
+        element.style.backgroundSize     = `${PAS_POINTS * vue.zoom}px ${PAS_POINTS * vue.zoom}px`
+        element.style.backgroundPosition = `${vue.x}px ${vue.y}px`
+        $pourcentage_plan = Math.round(vue.zoom * 100)
+
+        if (!clef_vue)
+            return
+        clearTimeout(enregistreur)
+        enregistreur = setTimeout(() =>
+        {
+            try { localStorage.setItem(clef_vue, JSON.stringify(vue)) }
+            catch {}
+        }, 300)
+    }
+
+    // Zoom autour d un point de l écran, qui reste sous le pointeur
+    const zoomer_autour = (facteur, client_x, client_y) =>
+    {
+        const boite  = element.getBoundingClientRect()
+        const px     = client_x - boite.left
+        const py     = client_y - boite.top
+        const zoom   = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, vue.zoom * facteur))
+        const reel   = zoom / vue.zoom
+        vue.x        = px - (px - vue.x) * reel
+        vue.y        = py - (py - vue.y) * reel
+        vue.zoom     = zoom
+        appliquer()
+    }
+
+    $zoomer_plan = (facteur) =>
+    {
+        const boite = element?.getBoundingClientRect()
+        if (boite)
+            zoomer_autour(facteur, boite.left + boite.width / 2, boite.top + boite.height / 2)
+    }
+
+    // Cadre la vue sur le contenu (sans l agrandir au-delà de 100 %), ou place l origine au
+    // centre d un plan vide
+    $cadrer_plan = () =>
+    {
+        if (!element)
+            return
+        const boite    = element.getBoundingClientRect()
+        const elements = [ ...calque.querySelectorAll('.noeud:not([data-id="root"])') ]
+            .map(noeud => noeud.getBoundingClientRect())
+            .filter(rect => rect.width > 0 || rect.height > 0)
+        if (!elements.length)
+        {
+            Object.assign(vue, { x: boite.width / 2, y: boite.height / 2, zoom: 1 })
+            return appliquer()
+        }
+
+        // Rectangles de l écran ramenés au plan
+        const vers_plan = (x, y) => [ (x - boite.left - vue.x) / vue.zoom, (y - boite.top - vue.y) / vue.zoom ]
+        const [ gauche, haut ]   = vers_plan(Math.min(...elements.map(rect => rect.left)), Math.min(...elements.map(rect => rect.top)))
+        const [ droite, bas ]    = vers_plan(Math.max(...elements.map(rect => rect.right)), Math.max(...elements.map(rect => rect.bottom)))
+        const largeur = Math.max(1, droite - gauche)
+        const hauteur = Math.max(1, bas - haut)
+        const zoom    = Math.max(ZOOM_MIN, Math.min(1, (boite.width - 2 * MARGE) / largeur, (boite.height - 2 * MARGE) / hauteur))
+
+        vue.zoom = zoom
+        vue.x    = boite.width / 2 - (gauche + largeur / 2) * zoom
+        vue.y    = boite.height / 2 - (haut + hauteur / 2) * zoom
+        appliquer()
+    }
+
+    // Vue gardée, sinon cadrage dès que le contenu s affiche (ou au bout d une seconde)
+    const vue_initiale = () =>
+    {
+        try
+        {
+            const gardee = clef_vue ? JSON.parse(localStorage.getItem(clef_vue) ?? 'null') : null
+            if ([ gardee?.x, gardee?.y, gardee?.zoom ].every(Number.isFinite))
+            {
+                Object.assign(vue, gardee)
+                return appliquer()
+            }
+        }
+        catch {}
+
+        $cadrer_plan()
+        const essayer = () =>
+        {
+            if (!calque.querySelector('.noeud:not([data-id="root"])'))
+                return
+            observateur?.disconnect()
+            observateur = null
+            requestAnimationFrame(() => $cadrer_plan())
+        }
+        observateur = new MutationObserver(essayer)
+        observateur.observe(calque, { childList: true, subtree: true })
+        setTimeout(() => { observateur?.disconnect(); observateur = null }, 1000)
+        essayer()
+    }
+
+    // ─── Gestes ──────────────────────────────────────────────────────────────
+
+    const sur_molette = (evenement) =>
+    {
+        evenement.preventDefault()
+        const ligne = evenement.deltaMode === 1 ? 16 : evenement.deltaMode === 2 ? element.clientHeight : 1
+        if (evenement.ctrlKey || evenement.metaKey)
+            return zoomer_autour(Math.exp(-evenement.deltaY * ligne * 0.01), evenement.clientX, evenement.clientY)
+        // Maj et molette : défilement horizontal, que certains navigateurs laissent vertical
+        const horizontal = evenement.shiftKey && !evenement.deltaX
+        vue.x -= (horizontal ? evenement.deltaY : evenement.deltaX) * ligne
+        vue.y -= (horizontal ? 0 : evenement.deltaY) * ligne
+        appliquer()
+    }
+
+    // Le fond (ou le calque, sans taille) déplace la vue ; un nœud garde ses clics (sélection,
+    // texte), sauf avec le clic du milieu ou Espace enfoncé
+    const sur_le_fond = (cible) => !cible.closest?.('.noeud:not([data-id="root"]), .commandes-plan')
+
+    const sur_appui = (evenement) =>
+    {
+        const tactile = evenement.pointerType === 'touch'
+        if (!tactile && !(evenement.button === 1 || espace || (evenement.button === 0 && sur_le_fond(evenement.target))))
+            return
+        if (tactile && pointeurs.size === 0 && !sur_le_fond(evenement.target))
+            return
+
+        pointeurs.set(evenement.pointerId, { x: evenement.clientX, y: evenement.clientY })
+        element.setPointerCapture?.(evenement.pointerId)
+        element.classList.add('deplacement')
+        // Ni sélection de texte, ni défilement automatique du clic du milieu
+        evenement.preventDefault()
+        geste = null
+    }
+
+    const sur_mouvement = (evenement) =>
+    {
+        const precedent = pointeurs.get(evenement.pointerId)
+        if (!precedent)
+            return
+        const actuel = { x: evenement.clientX, y: evenement.clientY }
+
+        if (pointeurs.size === 1)
+        {
+            vue.x += actuel.x - precedent.x
+            vue.y += actuel.y - precedent.y
+            pointeurs.set(evenement.pointerId, actuel)
+            return appliquer()
+        }
+
+        // Pincement : zoom selon l écart des deux doigts, déplacement selon leur milieu
+        pointeurs.set(evenement.pointerId, actuel)
+        const [ a, b ] = [ ...pointeurs.values() ]
+        const ecart    = Math.hypot(a.x - b.x, a.y - b.y)
+        const milieu   = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
+        if (geste)
+        {
+            vue.x += milieu.x - geste.milieu.x
+            vue.y += milieu.y - geste.milieu.y
+            zoomer_autour(ecart / geste.ecart, milieu.x, milieu.y)
+        }
+        geste = { ecart: Math.max(1, ecart), milieu }
+    }
+
+    const sur_relache = (evenement) =>
+    {
+        pointeurs.delete(evenement.pointerId)
+        geste = null
+        if (!pointeurs.size)
+            element?.classList.remove('deplacement')
+    }
+
+    // Espace enfoncé (hors d un texte en cours d édition) : glisser déplace la vue
+    const edite = (cible) => cible?.isContentEditable || [ 'INPUT', 'TEXTAREA', 'SELECT' ].includes(cible?.tagName)
+
+    const sur_touche = (evenement) =>
+    {
+        if (evenement.code !== 'Space' || edite(evenement.target))
+            return
+        espace = evenement.type === 'keydown'
+        element?.classList.toggle('espace', espace)
+        if (espace)
+            evenement.preventDefault()
+    }
+
+    // Le glisser-déposer natif (d un texte sélectionné, d un lien) prendrait le pointeur : le
+    // navigateur afficherait un curseur d interdiction, et la vue ne suivrait plus
+    const sans_glisser = (evenement) => evenement.preventDefault()
+
+    $monter_plan = () =>
+    {
+        element = $node
+        calque  = element.querySelector(':scope > .calque-plan')
+        element.addEventListener('wheel', sur_molette, { passive: false })
+        element.addEventListener('dragstart', sans_glisser)
+        element.addEventListener('pointerdown', sur_appui)
+        element.addEventListener('pointermove', sur_mouvement)
+        element.addEventListener('pointerup', sur_relache)
+        element.addEventListener('pointercancel', sur_relache)
+        window.addEventListener('keydown', sur_touche)
+        window.addEventListener('keyup', sur_touche)
+        vue_initiale()
+    }
+
+    $demonter_plan = () =>
+    {
+        observateur?.disconnect()
+        window.removeEventListener('keydown', sur_touche)
+        window.removeEventListener('keyup', sur_touche)
+        element = null
+        calque  = null
+    }
+]
+
+<div .plan-infini @mount="$monter_plan()" @unmount="$demonter_plan()">
+    <div .calque-plan data-zoom="1">
+        @stud
+    <div .commandes-plan data-garder-selection>
+        <button type="button" title="Dézoomer" @click="$zoomer_plan(0.8)">
+            "−"
+        <button type="button" title="Cadrer sur le contenu" @click="$cadrer_plan()">
+            "$pourcentage_plan %"
+        <button type="button" title="Zoomer" @click="$zoomer_plan(1.25)">
+            "+"

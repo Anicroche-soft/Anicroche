@@ -37,56 +37,15 @@
 @script [
     $erreur_edition = false
 
-    // Nœud sélectionné dans l un des documents (ses réglages s affichent dans le panneau ou le
-    // tiroir) : { document, id }. $version_edition change avec la structure ou les réglages d un
-    // document (voir editeur-source), pour que le panneau se relise
-    $selection_edition = null
-    $version_edition   = 0
-
-    // Éditeur de texte qui a (ou avait) le curseur : { document, id_noeud, vue, propriete }, dont
-    // le panneau montre et règle la mise en forme ; $version_texte change avec sa sélection
-    $texte_actif   = null
-    $version_texte = 0
-
-    let element_selectionne = null
-
-    $selectionner_noeud = (document, id) =>
-    {
-        if ($selection_edition?.document === document && $selection_edition?.id === id)
-            return
-        // Plusieurs documents ont une racine root : l élément est cherché dans celui du document
-        element_selectionne?.classList.remove('selectionne')
-        element_selectionne = [ ...window.document.querySelectorAll(`.noeud.en-edition[data-id="${CSS.escape(id)}"]`) ]
-            .find(element => element.closest('.editeur-source')?.dataset.document === document.provider.url) ?? null
-        element_selectionne?.classList.add('selectionne')
-        $selection_edition = { document, id }
-    }
-
     $ouvrir_reglages = () => $ouvrir_tiroir('reglages')
 
-    // Un clic ou le focus hors des nœuds désélectionne, sauf dans les réglages (panneau, tiroir,
-    // et bouton qui l ouvre) ; dans un nœud, c est lui qui choisit la sélection
-    const garder_selection = (cible) => !!cible?.closest?.('.noeud.en-edition, .panneau-reglages, [data-tiroir="reglages"], .ouvrir-reglages')
+    // Les sources de format toile (espace libre) se modifient dans l atelier, en plein écran
+    $nombre_toiles = (sources) => sources.filter(source => source.format === 'toile').length
 
-    const sur_evenement_hors = (evenement) =>
+    $texte_toiles = (sources) =>
     {
-        if (!$selection_edition || garder_selection(evenement.target))
-            return
-        element_selectionne?.classList.remove('selectionne')
-        element_selectionne = null
-        $selection_edition  = null
-    }
-
-    $ecouter_selection = () =>
-    {
-        window.document.addEventListener('pointerdown', sur_evenement_hors)
-        window.document.addEventListener('focusin', sur_evenement_hors)
-    }
-
-    $oublier_selection = () =>
-    {
-        window.document.removeEventListener('pointerdown', sur_evenement_hors)
-        window.document.removeEventListener('focusin', sur_evenement_hors)
+        const nombre = $nombre_toiles(sources)
+        return nombre > 1 ? `${nombre} toiles, à modifier dans l'atelier` : "Une toile, à modifier dans l'atelier"
     }
 
     // Une source vide est ajoutée à la suite de son rôle, dans la langue d origine de
@@ -140,7 +99,17 @@
                         erreur-formulaire
                             "$erreur_edition"
                     @for-each [$source] of [$sources_brouillon]
-                        editeur-source [$source]
+                        @if [$source.format != toile]
+                            editeur-source [$source]
+                    @if [$nombre_toiles($sources_brouillon) > 0]
+                        <div .champ>
+                            <span .etiquette>
+                                "Toiles"
+                            <p>
+                                "$texte_toiles($sources_brouillon)"
+                            ligne
+                                bouton-ancre [$adresse_atelier_anicroche]
+                                    "Ouvrir l'atelier"
                     @if [_ $ajouts_edition > 0]
                         ligne
                             @for-each [$ajout] of [$ajouts_edition]
@@ -152,7 +121,7 @@
                         bouton-ancre [$adresse_gestion_anicroche]
                             "Gérer"
                         @if [$format != grand]
-                            <div .ouvrir-reglages>
+                            <div .ouvrir-reglages data-garder-selection>
                                 bouton-action [$ouvrir_reglages]
                                     "Réglages"
             @if [$format = grand]

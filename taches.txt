@@ -4,6 +4,10 @@ Tâches :
 - anicroches d'utilisateurs (cartons, publiables par leurs auteurs) :
     - masquer aux autres que leurs gérants les publications des profils désactivés et des comptes dont l'effacement est en cours (le nom de ces profils est déjà caché dans les auteurs, voir le restrict_search de profils.sans ; champ desactive de profils.sans encore sans autre effet)
     - ajouter un moyen de signaler un contenu (lien dans page-anicroche.avec ou dans le pied de page), et compléter en conséquence le § « Signaler un contenu » de juridique/mentions-legales.md et l'article des contenus illicites de juridique/conditions-generales-d-utilisation.md
+- atelier des cartons (/<id>/atelier, page-atelier) :
+    - barre d'outils (en bas) : ajouter un nœud (texte pour commencer), le supprimer, le dupliquer (add, remove de trame)
+    - arborescence des nœuds dans la zone de gauche, sous le choix de la toile : sélection, déplacement par glisser-déposer (move de trame)
+    - toile (plan infini, organiseurs/plan-infini.avec, en place) : déplacement direct des nœuds à la souris ou au doigt, poignées de taille
 - permettre de remplacer une adresse principale perdue (changement différé, avec opposition possible depuis l'adresse actuelle)
 - ajout des comptes sous contrôle parental
 

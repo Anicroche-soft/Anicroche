@@ -445,6 +445,15 @@
             $terminer_connexion()
     })
 
+    // À la déconnexion ou à la perte de la session : copies des documents et réponses gardées
+    // (voir $clear_offline), et vues des plans infinis (voir plan-infini)
+    const oublier_appareil = () =>
+    {
+        $clear_offline()
+        for (const clef of Object.keys(localStorage).filter(clef => clef.startsWith('plan-infini:')))
+            localStorage.removeItem(clef)
+    }
+
     $add_action('post_requested', async (data, options) =>
     {
         if (data?.data?.jeton_acces)
@@ -461,7 +470,7 @@
             $jeton_acces = null
             localStorage.removeItem('id_profil')
             $oublier_onglets()
-            $clear_offline()
+            oublier_appareil()
             $notifier("Déconnecté")
         }
 
@@ -479,7 +488,7 @@
             // Session perdue (expirée, fermée depuis un autre appareil) : les brouillons gardés
             // sur l appareil ne doivent pas rester
             if (etait_connecte && !$connecte)
-                $clear_offline()
+                oublier_appareil()
         }
     })
 
@@ -1150,6 +1159,66 @@
         }
     }
 
+    // ─── Édition ─────────────────────────────────────────────────────────────
+
+    // Sélection d un nœud dans les documents ouverts (voir editeur-source), et ses réglages :
+    // communes à l édition (section-edition-anicroche) et à l atelier (page-atelier), qui
+    // appellent $ecouter_selection et $oublier_selection. Un clic ou le focus hors des nœuds
+    // désélectionne, sauf dans les réglages et les zones marquées data-garder-selection (zones
+    // de l atelier, boutons qui ouvrent les tiroirs)
+
+    // Nœud sélectionné dans l un des documents (ses réglages s affichent dans le panneau ou le
+    // tiroir) : { document, id }. $version_edition change avec la structure ou les réglages d un
+    // document (voir editeur-source), pour que le panneau se relise
+    $selection_edition = null
+    $version_edition   = 0
+
+    // Éditeur de texte qui a (ou avait) le curseur : { document, id_noeud, vue, propriete }, dont
+    // le panneau montre et règle la mise en forme ; $version_texte change avec sa sélection
+    $texte_actif   = null
+    $version_texte = 0
+
+    let element_selectionne = null
+
+    $selectionner_noeud = (document, id) =>
+    {
+        if ($selection_edition?.document === document && $selection_edition?.id === id)
+            return
+        // Plusieurs documents ont une racine root : l élément est cherché dans celui du document
+        element_selectionne?.classList.remove('selectionne')
+        element_selectionne = [ ...window.document.querySelectorAll(`.noeud.en-edition[data-id="${CSS.escape(id)}"]`) ]
+            .find(element => element.closest('.editeur-source')?.dataset.document === document.provider.url) ?? null
+        element_selectionne?.classList.add('selectionne')
+        $selection_edition = { document, id }
+    }
+
+    const garder_selection = (cible) => !!cible?.closest?.('.noeud.en-edition, .panneau-reglages, [data-tiroir="reglages"], [data-garder-selection]')
+
+    const sur_evenement_hors = (evenement) =>
+    {
+        if (!$selection_edition || garder_selection(evenement.target))
+            return
+        element_selectionne?.classList.remove('selectionne')
+        element_selectionne = null
+        $selection_edition  = null
+    }
+
+    $ecouter_selection = () =>
+    {
+        window.document.addEventListener('pointerdown', sur_evenement_hors)
+        window.document.addEventListener('focusin', sur_evenement_hors)
+    }
+
+    // En quittant l édition, la sélection est oubliée
+    $oublier_selection = () =>
+    {
+        window.document.removeEventListener('pointerdown', sur_evenement_hors)
+        window.document.removeEventListener('focusin', sur_evenement_hors)
+        element_selectionne = null
+        $selection_edition  = null
+        $texte_actif        = null
+    }
+
     // ─── Notifications ───────────────────────────────────────────────────────
 
     // Affiche un message dans le flux (modèle flux), sous la forme d un nom suivi d un participe
@@ -1167,13 +1236,21 @@
     $demarrage = Promise.all([ $obtenir_compte(), $charger_types_anicroches() ])
 ]
 
-tete
+# Le premier nœud construit porte les styles et scripts d index et de base : il ne doit jamais
+# être retiré. Le fond (en position fixe, sous tout le reste) vient donc avant l enveloppe, qui
+# change avec la mise en page
+fond
 
-corps
+# Une route de mise en page atelier (layout, dans app.adn) remplace la tête et le corps par une
+# enveloppe plein écran
+@if [$route.layout = atelier]
+    corps-atelier
+@else
+    tete
+
+    corps
 
 flux
-
-fond
 
 # Reconstruits à chaque changement de teinte ou de thème, pour les appliquer
 @key [$teinte_site()]

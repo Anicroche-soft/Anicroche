@@ -11,6 +11,7 @@
     $ajouts_edition              = []
     $adresse_gestion_anicroche   = ''
     $adresse_edition_anicroche   = ''
+    $adresse_atelier_anicroche   = ''
     $adresse_brouillon_anicroche = ''
 
     // Page de l anicroche, repli de la flèche de retour (arrivée directe sur la gestion)
@@ -108,7 +109,9 @@
                 nom       : `source-${source.role}-${source.position}`,
                 etiquette : source.max === 1 ? source.libelle : `${source.libelle} ${source.position}`
             }))
+        // Les toiles s ajoutent dans l atelier
         $ajouts_edition    = type.sources
+            .filter(source => source.format !== 'toile')
             .filter(source => source.max === null || $sources_brouillon.filter(element => element.role === source.role).length < source.max)
             .map(source => ({ role: source.role, etiquette: `Ajouter : ${source.libelle}` }))
     }
@@ -125,6 +128,7 @@
         $adresse_page_gestion      = racine
         $adresse_gestion_anicroche = `${racine}/gestion`
         $adresse_edition_anicroche = `${racine}/edition`
+        $adresse_atelier_anicroche = `${racine}/atelier`
 
         // Sans profil, aucun type ne peut être administré
         if (!$profil)
