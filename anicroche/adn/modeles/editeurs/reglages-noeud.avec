@@ -35,6 +35,42 @@
         flex-flow: row wrap;
         gap: 0.5rem;
     }
+
+    .reglages-noeud .bascules-texte {
+        flex-direction: row;
+        gap: 0.25rem;
+    }
+
+    .reglages-noeud .bascule-texte {
+        width: 2rem;
+        height: 2rem;
+
+        border: 0.125rem solid var(--c-vif);
+        border-radius: 0.5rem;
+
+        cursor: pointer;
+    }
+
+    .reglages-noeud .bascule-texte.active {
+        --f-fond: var(--c-vif);
+        --c-fond: var(--c-vif);
+        --c-flux: var(--c-creme);
+        background: var(--c-vif);
+    }
+
+    .reglages-noeud .marque-gras     { --e-fonte: 700; }
+    .reglages-noeud .marque-italique { font-style: italic; }
+    .reglages-noeud .marque-souligne { text-decoration-line: underline; }
+    .reglages-noeud .marque-barre    { text-decoration-line: line-through; }
+
+    .reglages-noeud .champ-lien > input {
+        height: 2rem;
+        border: 0.125rem solid var(--c-vif);
+        border-radius: 0.5rem;
+        padding: 0.375rem;
+
+        --p-fonte: var(--p-champ);
+    }
 ]
 
 # Réglages du nœud sélectionné dans l éditeur ($selection_edition et $version_edition, voir
@@ -52,6 +88,8 @@
         taille                : liste_choix([ [ 'fixe', "Fixe" ], [ 'contenu', "Contenu" ], [ 'contenant', "Contenant" ] ]),
         taille_libre          : liste_choix([ [ 'fixe', "Fixe" ], [ 'contenant', "Contenant" ] ]),
         marges                : liste_choix([ [ 'une', "Une" ], [ 'axes', "Par axe" ], [ 'cotes', "Par côté" ] ]),
+        police                : liste_choix([ [ 'sans', "Sans" ], [ 'serif', "Serif" ], [ 'mono', "Mono" ] ]),
+        liste                 : liste_choix([ [ 'aucune', "Aucune" ], [ 'puces', "Puces" ], [ 'numerotee', "Numérotée" ] ]),
         ecart                 : liste_choix([ [ 'une', "Une" ], [ 'axes', "Par axe" ] ])
     }
 
@@ -240,6 +278,155 @@
             regler({ [nom_reglage()]: valeur })
     }
 
+    // ─── Mise en forme du texte ─────────────────────────────────────────────
+
+    $marques_texte = [
+        { nom: 'gras', etiquette: "G", titre: "Gras (ctrl + B)" },
+        { nom: 'italique', etiquette: "I", titre: "Italique (ctrl + I)" },
+        { nom: 'souligne', etiquette: "S", titre: "Souligné (ctrl + U)" },
+        { nom: 'barre', etiquette: "B", titre: "Barré (ctrl + maj + X)" }
+    ]
+
+    // Réglage du nœud qui porte la typographie de tout le texte, pour chaque marque à valeur
+    const TYPOGRAPHIE = { police: 'police', taille: 'taille_texte', interligne: 'interligne' }
+
+    // Mise en forme de la sélection de l éditeur actif, s il est celui du nœud sélectionné : ses
+    // marques, sa liste, et police, taille et interligne (ceux de la sélection, sinon du texte)
+    $lire_texte = (texte, version, selection) =>
+    {
+        if (!texte?.vue || !selection || texte.document !== selection.document || texte.id_noeud !== selection.id)
+            return null
+        const etat   = texte.vue.state
+        const schema = etat.schema
+        const { from, to, empty, $from } = etat.selection
+
+        const marque = (type) =>
+        {
+            const genre = schema.marks[type]
+            if (!genre)
+                return null
+            if (empty)
+                return genre.isInSet(etat.storedMarks ?? $from.marks()) ?? null
+            let trouvee = null
+            etat.doc.nodesBetween(from, to, (noeud) => { trouvee ??= noeud.isText ? genre.isInSet(noeud.marks) ?? null : null })
+            return trouvee
+        }
+
+        let liste = 'aucune'
+        for (let profondeur = $from.depth; profondeur > 0 && liste === 'aucune'; profondeur--)
+            liste = { liste_puces: 'puces', liste_numerotee: 'numerotee' }[$from.node(profondeur).type.name] ?? 'aucune'
+
+        const document   = selection.document
+        const proprietes = document.trame.schema.nodes[document.resolve().nodes.get(selection.id)?.type]?.properties ?? {}
+        const typographie = {}
+        const champs      = {}
+        for (const [ type, reglage ] of Object.entries(TYPOGRAPHIE))
+        {
+            const libre_noeud = !!proprietes[reglage] && proprietes[reglage].fixed === null
+            champs[type]      = (!!schema.marks[type] && !empty) || libre_noeud
+            champs.noeud    ||= libre_noeud
+            typographie[type] = marque(type)?.attrs.valeur ?? document.trame.read(document.doc, selection.id, reglage) ?? null
+        }
+
+        return {
+            vide        : empty,
+            marques     : $marques_texte.filter(marque => schema.marks[marque.nom]).map(marque => marque.nom),
+            actives     : Object.fromEntries($marques_texte.map(({ nom }) => [ nom, !!marque(nom) ])),
+            listes      : !!schema.nodes.element_liste,
+            liste,
+            champs,
+            typographie,
+            a_lien      : !!schema.marks.lien,
+            lien        : marque('lien')?.attrs.href ?? ''
+        }
+    }
+
+    $texte_panneau = null
+    $erreur_lien   = false
+
+    const modules_texte = () => Promise.all([ import('prosemirror-commands'), import('prosemirror-schema-list') ])
+
+    // Une commande ProseMirror sur l éditeur actif, qui reprend ensuite le curseur
+    const commander = async (fabriquer) =>
+    {
+        const vue = $texte_actif?.vue
+        if (!vue)
+            return
+        const [ commandes, listes ] = await modules_texte()
+        fabriquer(vue, commandes, listes)
+        vue.focus()
+    }
+
+    $basculer_marque = (type) => commander((vue, commandes) =>
+        commandes.toggleMark(vue.state.schema.marks[type])(vue.state, vue.dispatch))
+
+    // Police, taille et interligne : sur la sélection (une marque, retirée sans valeur), ou sur
+    // tout le texte sans sélection (le réglage du nœud)
+    $regler_typographie = () =>
+    {
+        const type   = $event.target.name.replace(/^texte-/, '')
+        const brute  = $event.target.value.trim()
+        const valeur = type === 'police' ? brute : (brute === '' ? null : Number(brute))
+        const vue    = $texte_actif?.vue
+        if (!vue)
+            return
+        const { from, to, empty } = vue.state.selection
+        const genre = vue.state.schema.marks[type]
+        if (empty || !genre)
+            return regler({ [TYPOGRAPHIE[type]]: valeur })
+        let transaction = vue.state.tr.removeMark(from, to, genre)
+        if (valeur !== null && valeur !== '' && !Number.isNaN(valeur))
+            transaction = transaction.addMark(from, to, genre.create({ valeur }))
+        vue.dispatch(transaction)
+        vue.focus()
+    }
+
+    // Liste : aucune (le texte sort de ses listes), à puces ou numérotée (une liste autour du
+    // curseur change de sorte, sinon le texte y entre)
+    $choisir_liste = () =>
+    {
+        const cible = $event.target.value
+        commander((vue, commandes, listes) =>
+        {
+            const noeuds = vue.state.schema.nodes
+            if (cible === 'aucune')
+            {
+                while (listes.liftListItem(noeuds.element_liste)(vue.state, vue.dispatch))
+                    ;
+                return
+            }
+            const genre = cible === 'puces' ? noeuds.liste_puces : noeuds.liste_numerotee
+            const $from = vue.state.selection.$from
+            for (let profondeur = $from.depth; profondeur > 0; profondeur--)
+                if ([ noeuds.liste_puces, noeuds.liste_numerotee ].includes($from.node(profondeur).type))
+                    return vue.dispatch(vue.state.tr.setNodeMarkup($from.before(profondeur), genre))
+            listes.wrapInList(genre)(vue.state, vue.dispatch)
+        })
+    }
+
+    // Lien de la sélection : une adresse sûre (web, courriel ou du site), vide pour le retirer
+    $regler_lien = () =>
+    {
+        const adresse = $event.target.value.trim()
+        const vue     = $texte_actif?.vue
+        if (!vue || vue.state.selection.empty)
+            return
+        const href = adresse === '' ? null : $lien_sur(adresse)
+        if (adresse !== '' && !href)
+        {
+            $erreur_lien = "Adresse refusée : elle doit commencer par https://, mailto: ou /"
+            return
+        }
+        $erreur_lien = false
+        const { from, to } = vue.state.selection
+        const genre = vue.state.schema.marks.lien
+        let transaction = vue.state.tr.removeMark(from, to, genre)
+        if (href)
+            transaction = transaction.addMark(from, to, genre.create({ href }))
+        vue.dispatch(transaction)
+        vue.focus()
+    }
+
     // Un nœud du chemin (un parent) devient la sélection
     $choisir_dans_chemin = (id) =>
     {
@@ -250,6 +437,7 @@
 ]
 
 $reglages_panneau = $lire_reglages($selection_edition, $version_edition)
+$texte_panneau    = $lire_texte($texte_actif, $version_texte, $selection_edition)
 
 <div .reglages-noeud>
     @if [! $reglages_panneau]
@@ -268,7 +456,45 @@ $reglages_panneau = $lire_reglages($selection_edition, $version_edition)
                 >
                     "$etape.libelle"
 
-        @if [$reglages_panneau.impose]
+        @if [$texte_panneau]
+            <div .rubrique-reglages>
+                <h3>
+                    "Texte"
+                @if [_ $texte_panneau.marques > 0]
+                    <div .bascules-texte>
+                        @for-each [$marque] of [$marques_texte]
+                            @if [$marque.nom -{ $texte_panneau.marques]
+                                <button
+                                    type="button"
+                                    .bascule-texte
+                                    .marque-$marque.nom
+                                    [$texte_panneau.actives[$marque.nom]] ? .active
+                                    title="$marque.titre"
+                                    @click="$basculer_marque($marque.nom)"
+                                >
+                                    "$marque.etiquette"
+                @if [$texte_panneau.listes]
+                    choix-unique ["Liste", texte-liste, $choix_reglages.liste, $action : $choisir_liste, $valeur : $texte_panneau.liste]
+                @if [$texte_panneau.champs.police]
+                    choix-unique ["Police", texte-police, $choix_reglages.police, $action : $regler_typographie, $valeur : $texte_panneau.typographie.police]
+                <div .rangee-reglages>
+                    @if [$texte_panneau.champs.taille]
+                        champ-nombre ["Taille", texte-taille, $valeur : $texte_panneau.typographie.taille, $min : 1, $action : $regler_typographie]
+                    @if [$texte_panneau.champs.interligne]
+                        champ-nombre ["Interligne", texte-interligne, $valeur : $texte_panneau.typographie.interligne, $min : 0.5, $pas : 0.1, $unite : '', $action : $regler_typographie]
+                @if [$texte_panneau.a_lien & ! $texte_panneau.vide]
+                    <label .champ .champ-lien>
+                        <span .etiquette>
+                            "Lien"
+                        <input name="texte-lien" type="url" value="$texte_panneau.lien" placeholder="https://…" @change="$regler_lien()">
+                    @if [$erreur_lien]
+                        erreur-formulaire
+                            "$erreur_lien"
+                @if [$texte_panneau.vide & $texte_panneau.champs.noeud]
+                    indication
+                        "Sans texte sélectionné, la police, la taille et l'interligne s'appliquent à tout le texte."
+
+        @if [$reglages_panneau.impose & ! $texte_panneau]
             information-formulaire
                 "La mise en page de cet élément est fixée par son format."
 

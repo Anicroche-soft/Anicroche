@@ -70,14 +70,16 @@ export const create_trame = (Y, schema_brut) =>
 
     // ─── Écriture ────────────────────────────────────────────────────────────
 
+    // Seules les valeurs choisies sont enregistrées : une valeur imposée, ou égale à la valeur
+    // par défaut, ne l'est pas, pour qu'un changement du schéma s'applique aux documents existants
     const remplir_proprietes = (carte, type, valeurs = {}) =>
     {
         for (const [ nom, propriete ] of Object.entries(schema.nodes[type].properties))
         {
             if (propriete.type !== 'rich_text')
             {
-                if (valeurs[nom] !== undefined || propriete.default !== null)
-                    carte.set(nom, valeurs[nom] ?? propriete.default)
+                if (valeurs[nom] !== undefined && valeurs[nom] !== null && propriete.fixed === null && valeurs[nom] !== propriete.default)
+                    carte.set(nom, valeurs[nom])
                 continue
             }
             carte.set(nom, valeur_initiale(propriete))

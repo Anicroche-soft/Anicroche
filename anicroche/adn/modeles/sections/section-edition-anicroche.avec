@@ -43,6 +43,11 @@
     $selection_edition = null
     $version_edition   = 0
 
+    // Éditeur de texte qui a (ou avait) le curseur : { document, id_noeud, vue, propriete }, dont
+    // le panneau montre et règle la mise en forme ; $version_texte change avec sa sélection
+    $texte_actif   = null
+    $version_texte = 0
+
     let element_selectionne = null
 
     $selectionner_noeud = (document, id) =>

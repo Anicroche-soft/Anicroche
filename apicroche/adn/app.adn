@@ -134,7 +134,9 @@ types_formats : {
                     nombre_blocs : 1-1
                     marques      : []
                 }
-                taille_texte     : { valeur : 32 }
+                police           : { valeur : serif }
+                taille_texte     : { valeur : 24 }
+                interligne       : { valeur : 1 }
                 positionne       : { valeur : :( }
                 largeur_mode     : { valeur : contenant }
                 hauteur_mode     : { valeur : contenu }
@@ -174,9 +176,12 @@ types_formats : {
                 marge_droite     : { valeur : 0 }
                 marge_bas        : { valeur : 0 }
                 marge_gauche     : { valeur : 0 }
-                ecart_vertical   : { valeur : 12 }
-                ecart_horizontal : { valeur : 12 }
+                ecart_vertical   : { valeur : 16 }
+                ecart_horizontal : { valeur : 16 }
                 rogner           : { valeur : :( }
+                police           : { valeur : sans }
+                taille_texte     : { valeur : 16 }
+                interligne       : { valeur : 1.25 }
             }
         }
     }

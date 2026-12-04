@@ -103,7 +103,7 @@ Une propriété `rich_text` est un `Y.XmlFragment`, celui qu'utilise y-prosemirr
 ]
 ```
 
-Une propriété simple se lit de même : sa valeur imposée (`fixed`) si elle en a une, sinon la valeur stockée si elle est du bon type et permise (ramenée entre `min` et `max` pour un nombre), sinon sa valeur par défaut.
+Une propriété simple se lit de même : sa valeur imposée (`fixed`) si elle en a une, sinon la valeur stockée si elle est du bon type et permise (ramenée entre `min` et `max` pour un nombre), sinon sa valeur par défaut. À la création d'un nœud (`add`, `from_json`), seules les valeurs choisies sont enregistrées, jamais une valeur imposée ni une valeur égale à la valeur par défaut : un changement du schéma (valeur par défaut, contrainte levée) s'applique ainsi aux documents existants.
 
 La lecture d'un texte riche respecte la propriété, quel que soit le contenu reçu :
 

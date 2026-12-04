@@ -36,8 +36,12 @@
 @args [$document, $id_noeud, $nom_propriete, $propriete]
 
 @script [
-    // Balise HTML de chaque type de bloc (une div pour un type sans balise connue)
-    const BALISES = { paragraphe: 'p' }
+    // Balise HTML de chaque type de bloc (une div pour un type sans balise connue), les mêmes
+    // qu à la lecture (bloc-texte)
+    const BALISES = { paragraphe: 'p', liste_puces: 'ul', liste_numerotee: 'ol', element_liste: 'li' }
+
+    // Marques à valeur (attribut) : un lien a une adresse, les autres une valeur
+    const ATTRIBUTS = { lien: 'href', police: 'valeur', taille: 'valeur', interligne: 'valeur' }
 
     const charger = () => Promise.all([
         import('prosemirror-model'),
@@ -45,23 +49,53 @@
         import('prosemirror-view'),
         import('prosemirror-keymap'),
         import('prosemirror-commands'),
+        import('prosemirror-schema-list'),
         import('y-prosemirror')
     ])
 
-    // Schéma ProseMirror tiré de la propriété : ses blocs, leur nombre (un titre n en a qu un)
+    // Schéma ProseMirror tiré de la propriété : ses blocs (en ligne, ou conteneurs d autres
+    // blocs), leur nombre (un titre n en a qu un), ses marques, rendues comme à la lecture
     const creer_schema = (Schema, propriete) =>
     {
+        const conteneurs = propriete.containers ?? {}
         const nodes = {
             doc  : { content: `(${propriete.blocks.join(' | ')})${propriete.max_blocks ? `{1,${propriete.max_blocks}}` : '+'}` },
             text : { group: 'inline' }
         }
-        for (const bloc of propriete.blocks)
+        const types = new Set([ ...propriete.blocks, ...Object.keys(conteneurs), ...Object.values(conteneurs).flat() ])
+        for (const bloc of types)
         {
             const balise = BALISES[bloc] ?? 'div'
-            nodes[bloc] = { content: 'inline*', parseDOM: [ { tag: balise } ], toDOM: () => [ balise, 0 ] }
+            nodes[bloc] = {
+                content  : conteneurs[bloc] ? `(${conteneurs[bloc].join(' | ')})+` : 'inline*',
+                defining : !!conteneurs[bloc],
+                parseDOM : [ { tag: balise } ],
+                toDOM    : () => [ balise, 0 ]
+            }
         }
-        return new Schema({ nodes, marks: {} })
+
+        const marks = {}
+        for (const type of propriete.marks)
+        {
+            const attribut = ATTRIBUTS[type]
+            marks[type] = {
+                attrs     : attribut ? { [attribut]: {} } : {},
+                inclusive : type !== 'lien',
+                toDOM     : (marque) => type === 'lien'
+                    ? [ 'a', { href: $lien_sur(marque.attrs.href) ?? undefined }, 0 ]
+                    : [ 'span', { style: $style_marque({ type, attrs: marque.attrs }) }, 0 ]
+            }
+        }
+        return new Schema({ nodes, marks })
     }
+
+    // État de la sélection résumé : il ne fait relire le panneau (voir reglages-noeud) que s il
+    // change, pas à chaque frappe
+    const signature = (etat) =>
+        JSON.stringify([ etat.selection.empty, etat.selection.$from.marks().map(marque => [ marque.type.name, marque.attrs ]),
+            etat.storedMarks?.map(marque => [ marque.type.name, marque.attrs ]),
+            etat.selection.empty ? null : [ etat.selection.from, etat.selection.to ],
+            [ ...Array(etat.selection.$from.depth + 1).keys() ].map(profondeur => etat.selection.$from.node(profondeur).type.name) ])
 
     $monter_editeur_texte = async () =>
     {
@@ -69,22 +103,33 @@
         const zone      = $node
         const vars      = $vars
         const document  = $document
+        const id_noeud  = $id_noeud
         const propriete = $propriete
-        const fragment  = document.doc.getMap('nodes').get($id_noeud)?.get($nom_propriete)
+        const fragment  = document.doc.getMap('nodes').get(id_noeud)?.get($nom_propriete)
         if (!fragment)
             return
 
-        const [ { Schema }, { EditorState }, { EditorView }, { keymap }, { baseKeymap }, yp ] = await charger()
+        const [ { Schema }, { EditorState }, { EditorView }, { keymap }, { baseKeymap, toggleMark }, listes, yp ] = await charger()
 
         // Les modifications de l éditeur s annulent avec celles du document
         document.track_origin(yp.ySyncPluginKey)
 
+        const schema     = creer_schema(Schema, propriete)
         const raccourcis = { 'Mod-z': yp.undo, 'Mod-y': yp.redo, 'Mod-Shift-z': yp.redo }
+        for (const [ touche, marque ] of [ [ 'Mod-b', 'gras' ], [ 'Mod-i', 'italique' ], [ 'Mod-u', 'souligne' ], [ 'Mod-Shift-x', 'barre' ] ])
+            if (schema.marks[marque])
+                raccourcis[touche] = toggleMark(schema.marks[marque])
         if (propriete.max_blocks === 1)
             raccourcis.Enter = () => true
+        else if (schema.nodes.element_liste)
+        {
+            raccourcis.Enter       = listes.splitListItem(schema.nodes.element_liste)
+            raccourcis.Tab         = listes.sinkListItem(schema.nodes.element_liste)
+            raccourcis['Shift-Tab'] = listes.liftListItem(schema.nodes.element_liste)
+        }
 
         const etat = EditorState.create({
-            schema  : creer_schema(Schema, propriete),
+            schema,
             plugins : [
                 yp.ySyncPlugin(fragment),
                 yp.yCursorPlugin(document.awareness),
@@ -95,12 +140,38 @@
         })
         if (!zone.isConnected)
             return
+
+        // L éditeur qui a le curseur est celui du panneau (voir section-edition-anicroche)
+        const signaler = (vue) =>
+        {
+            if ($texte_actif?.vue !== vue)
+                $texte_actif = { document, id_noeud, vue, propriete }
+            const suivante = signature(vue.state)
+            if (suivante !== vars.signature)
+            {
+                vars.signature  = suivante
+                $version_texte += 1
+            }
+        }
+
         // Même classe que le texte à la lecture (texte-riche) : mêmes styles
-        vars.vue = new EditorView(zone, { state: etat, attributes: { class: 'texte-riche' } })
+        vars.vue = new EditorView(zone, {
+            state               : etat,
+            attributes          : { class: 'texte-riche' },
+            dispatchTransaction : function (transaction)
+            {
+                this.updateState(this.state.apply(transaction))
+                if (this.hasFocus() || $texte_actif?.vue === this)
+                    signaler(this)
+            },
+            handleDOMEvents     : { focus: (vue) => { signaler(vue); return false } }
+        })
     }
 
     $demonter_editeur_texte = () =>
     {
+        if ($texte_actif?.vue === $vars.vue)
+            $texte_actif = null
         $vars.vue?.destroy()
         $vars.vue = null
     }
