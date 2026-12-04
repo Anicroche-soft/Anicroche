@@ -58,6 +58,10 @@
         $vars.sur_changement_choix_unique = sur_changement
         $vars.sur_clic_choix_unique = sur_clic
 
+        // L option choisie peut changer sans clic (valeur venue d ailleurs) : le fond suit
+        $vars.observateur_coche_choix_unique = new MutationObserver(() => actualiser())
+        inputs.forEach(input => $vars.observateur_coche_choix_unique.observe(input, { attributes: true, attributeFilter: [ 'checked' ] }))
+
         $vars.observateur_choix_unique.observe(conteneur)
         labels.forEach(label => $vars.observateur_choix_unique.observe(label))
         inputs.forEach(input => input.addEventListener('change', sur_changement))
@@ -82,6 +86,8 @@
 
         if ($vars.observateur_choix_unique)
             $vars.observateur_choix_unique.disconnect()
+
+        $vars.observateur_coche_choix_unique?.disconnect()
     }
 ]
 

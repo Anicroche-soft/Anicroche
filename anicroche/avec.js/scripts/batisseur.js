@@ -557,7 +557,14 @@ const appliquer_attribut_brut = (noeud, attribut, donnees) =>
     if (!attribut.includes(`=`))
     {
         noeud.setAttribute(attribut, ``)
-        return () => noeud.removeAttribute(attribut)
+        if (PROPRIETES_SUIVIES.has(attribut))
+            noeud[attribut] = true
+        return () =>
+        {
+            noeud.removeAttribute(attribut)
+            if (PROPRIETES_SUIVIES.has(attribut))
+                noeud[attribut] = false
+        }
     }
 
     if (attribut.startsWith('on') || attribut[0] == '@')
@@ -1598,8 +1605,15 @@ const appliquer_attribut = (noeud, clef, valeur) =>
         break
     default:
         noeud.setAttribute(clef, valeur)
+        // Un champ déjà modifié ne suit plus son attribut value : sa valeur suit aussi, sauf
+        // pendant la saisie
+        if (clef === `value` && `value` in noeud && noeud.ownerDocument?.activeElement !== noeud)
+            noeud.value = valeur
     }
 }
+
+// Une case ou une option déjà cochée à la main ne suit plus son attribut : sa propriété suit aussi
+const PROPRIETES_SUIVIES = new Set([`checked`, `selected`])
 
 const extraire_appel_fonction = (str) =>
 {

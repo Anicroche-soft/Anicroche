@@ -381,8 +381,32 @@
         vue.focus()
     }
 
+    // La liste autour du curseur rejoint les listes voisines de même sorte (un paragraphe remis
+    // en liste retrouve la sienne)
+    const fusionner_listes = (vue) =>
+    {
+        const noeuds = vue.state.schema.nodes
+        const $from  = vue.state.selection.$from
+        for (let profondeur = $from.depth; profondeur > 0; profondeur--)
+        {
+            const liste = $from.node(profondeur)
+            if (![ noeuds.liste_puces, noeuds.liste_numerotee ].includes(liste.type))
+                continue
+            const debut       = $from.before(profondeur)
+            const fin         = debut + liste.nodeSize
+            let   transaction = vue.state.tr
+            if (vue.state.doc.resolve(fin).nodeAfter?.type === liste.type)
+                transaction = transaction.join(fin)
+            if (vue.state.doc.resolve(debut).nodeBefore?.type === liste.type)
+                transaction = transaction.join(debut)
+            if (transaction.docChanged)
+                vue.dispatch(transaction)
+            return
+        }
+    }
+
     // Liste : aucune (le texte sort de ses listes), à puces ou numérotée (une liste autour du
-    // curseur change de sorte, sinon le texte y entre)
+    // curseur change de sorte, sinon le texte y entre), puis jointe à ses voisines de même sorte
     $choisir_liste = () =>
     {
         const cible = $event.target.value
@@ -397,10 +421,16 @@
             }
             const genre = cible === 'puces' ? noeuds.liste_puces : noeuds.liste_numerotee
             const $from = vue.state.selection.$from
-            for (let profondeur = $from.depth; profondeur > 0; profondeur--)
+            let dans_liste = false
+            for (let profondeur = $from.depth; profondeur > 0 && !dans_liste; profondeur--)
                 if ([ noeuds.liste_puces, noeuds.liste_numerotee ].includes($from.node(profondeur).type))
-                    return vue.dispatch(vue.state.tr.setNodeMarkup($from.before(profondeur), genre))
-            listes.wrapInList(genre)(vue.state, vue.dispatch)
+                {
+                    vue.dispatch(vue.state.tr.setNodeMarkup($from.before(profondeur), genre))
+                    dans_liste = true
+                }
+            if (!dans_liste)
+                listes.wrapInList(genre)(vue.state, vue.dispatch)
+            fusionner_listes(vue)
         })
     }
 

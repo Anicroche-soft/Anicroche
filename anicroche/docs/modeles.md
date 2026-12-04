@@ -390,6 +390,8 @@ Une balise s'écrit avec les chevrons HTML, suivie d'attributs optionnels :
 | `attr="valeur"` | Attribut avec valeur (supporte l'interpolation de variables `$var`) |
 | `class="a b"` | Définit les classes CSS (remplace les précédentes) |
 
+Un champ modifié à la main ne suit plus ses attributs dans le navigateur : quand `checked` ou `selected` (case, bouton radio, option) et `value` (champ de saisie) changent, avec.js met aussi à jour la propriété correspondante. Seul un champ qui a le focus garde sa valeur, pour ne pas écraser une saisie en cours.
+
 ### Attributs conditionnels
 
 Un attribut peut être appliqué conditionnellement avec la syntaxe :
