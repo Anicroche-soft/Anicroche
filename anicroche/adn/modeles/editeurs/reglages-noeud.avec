@@ -122,8 +122,10 @@
         const disponibles = Object.fromEntries(Object.entries(proprietes)
             .filter(([ , propriete ]) => propriete.type !== 'rich_text' && propriete.fixed === null)
             .map(([ nom ]) => [ nom, true ]))
+        // Une propriété sans valeur ni défaut (minimum, maximum) est vide : null, et non
+        // undefined, qui serait une erreur (:x) dans le gabarit
         const valeurs = Object.fromEntries(Object.keys(disponibles)
-            .map(nom => [ nom, document.trame.read(document.doc, noeud.id, nom) ]))
+            .map(nom => [ nom, document.trame.read(document.doc, noeud.id, nom) ?? null ]))
 
         const libre = est_libre(document, noeud)
         if (libre)
