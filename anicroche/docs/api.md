@@ -101,7 +101,7 @@ La fonction renvoie une promesse du document (Yjs est chargé à la première ou
 
 | Propriété | Description |
 |---|---|
-| `doc`, `trame`, `provider`, `awareness`, `undo_manager` | Le `Y.Doc`, la trame du schéma, le fournisseur y-websocket, la présence et le `Y.UndoManager` |
+| `doc`, `trame`, `provider`, `awareness`, `undo_manager` | Le `Y.Doc`, la trame du schéma, le fournisseur y-websocket, la présence et le `Y.UndoManager` (celui de tout le document : son `destroy()` ne fait rien, seul `close()` l'arrête, pour qu'un outil qui le reçoit, comme `yUndoPlugin` de y-prosemirror, ne l'arrête pas en se fermant) |
 | `status` | `connecting`, `connected`, `disconnected` ou `closed` |
 | `synced` | Vrai tant que le document est synchronisé avec l'API |
 | `ready` | Vrai dès que le document peut s'afficher : reçu de l'API, ou repris de sa copie locale hors connexion |

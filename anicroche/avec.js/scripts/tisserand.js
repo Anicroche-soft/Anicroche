@@ -142,6 +142,12 @@ const ouvrir = async (construire_url, ressource, options, ouverture) =>
     const doc         = new Y.Doc()
     const fournisseur = new WebsocketProvider(base, salle, doc, { params, connect: !copie })
     const annulation  = new Y.UndoManager([ doc.getMap('nodes') ], { captureTimeout: 500 })
+
+    // Le gestionnaire d annulation est celui du document entier : un outil qui le reçoit
+    // (yUndoPlugin de y-prosemirror le détruit avec son éditeur) ne doit pas l arrêter. Seule la
+    // fermeture du document le détruit
+    const detruire_annulation = annulation.destroy.bind(annulation)
+    annulation.destroy = () => {}
     let persistance   = null
     let sonde         = null
 
@@ -187,7 +193,7 @@ const ouvrir = async (construire_url, ressource, options, ouverture) =>
             document.status = 'closed'
             sonde?.destroy()
             persistance?.destroy()
-            annulation.destroy()
+            detruire_annulation()
             fournisseur.destroy()
             doc.destroy()
             signaler()

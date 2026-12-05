@@ -173,7 +173,23 @@
             attributes          : { class: 'texte-riche' },
             dispatchTransaction : function (transaction)
             {
-                this.updateState(this.state.apply(transaction))
+                // y-prosemirror peut encore écrire dans un éditeur détruit (nœud supprimé), même
+                // pendant cette transaction : son erreur est alors sans objet
+                if (this.isDestroyed)
+                    return
+                const etat = this.state.apply(transaction)
+                try
+                {
+                    if (!this.isDestroyed)
+                        this.updateState(etat)
+                }
+                catch (erreur)
+                {
+                    if (!this.isDestroyed)
+                        throw erreur
+                }
+                if (this.isDestroyed)
+                    return
                 if (this.hasFocus() || $texte_actif?.vue === this)
                     signaler(this)
             },

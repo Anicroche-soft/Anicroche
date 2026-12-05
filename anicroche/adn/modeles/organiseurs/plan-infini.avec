@@ -47,9 +47,11 @@
         padding: 0.25rem;
         border-radius: 0.75rem;
 
-        --f-fond: var(--c-creme);
+        backdrop-filter: blur(var(--l-blur));
         background: var(--f-fond);
-        box-shadow: 0 0.125rem 0.5rem var(--c-noir-trans);
+
+        --f-fond: var(--c-analogue-trans);
+        --c-fond: var(--c-analogue);
     }
 
     .plan-infini > .commandes-plan > button {
@@ -66,9 +68,13 @@
 # Plan infini : son contenu (@stud), placé à l'origine du plan, se déplace (molette, deux doigts
 # sur le pavé tactile, glissement sur le fond, du clic du milieu ou avec Espace enfoncé, d'un
 # doigt sur un écran tactile) et se zoome (Ctrl et molette, pincement), sans limite de place ;
-# il s'affiche d'abord cadré sur son contenu. $clef : nom sous lequel la vue est gardée sur
+# il s'affiche d'abord cadré sur son contenu. Le calque expose sa vue (data-x, data-y, data-zoom),
+# pour placer un nœud au centre de l'écran, ou mesurer sans le zoom. $clef : nom sous lequel la vue est gardée sur
 # l'appareil (localStorage plan-infini:<clef>, effacé à la déconnexion), sinon elle ne l'est pas
-@args [$clef : :o]
+# Sans $commandes, ses commandes de zoom ne s'affichent pas : la page les place elle-même, et le
+# plan reçoit ses ordres par l'événement commande-plan ({ facteur } ou { cadrer }), et annonce
+# son zoom par l'événement vue-plan ({ pourcentage }), qui remonte jusqu'à elle
+@args [$clef : :o, $commandes : :)]
 
 @script [
     const ZOOM_MIN   = 0.1
@@ -98,9 +104,12 @@
             return
         calque.style.transform = `translate(${vue.x}px, ${vue.y}px) scale(${vue.zoom})`
         calque.dataset.zoom    = String(vue.zoom)
+        calque.dataset.x       = String(vue.x)
+        calque.dataset.y       = String(vue.y)
         element.style.backgroundSize     = `${PAS_POINTS * vue.zoom}px ${PAS_POINTS * vue.zoom}px`
         element.style.backgroundPosition = `${vue.x}px ${vue.y}px`
         $pourcentage_plan = Math.round(vue.zoom * 100)
+        element.dispatchEvent(new CustomEvent('vue-plan', { bubbles: true, detail: { pourcentage: $pourcentage_plan } }))
 
         if (!clef_vue)
             return
@@ -222,8 +231,11 @@
         pointeurs.set(evenement.pointerId, { x: evenement.clientX, y: evenement.clientY })
         element.setPointerCapture?.(evenement.pointerId)
         element.classList.add('deplacement')
-        // Ni sélection de texte, ni défilement automatique du clic du milieu
+        // Ni sélection de texte, ni défilement automatique du clic du milieu ; le navigateur ne
+        // retire alors plus le focus : un appui sur le fond quitte le texte en cours d édition
         evenement.preventDefault()
+        if (sur_le_fond(evenement.target) && element.contains(window.document.activeElement))
+            window.document.activeElement.blur()
         geste = null
     }
 
@@ -281,10 +293,19 @@
     // navigateur afficherait un curseur d interdiction, et la vue ne suivrait plus
     const sans_glisser = (evenement) => evenement.preventDefault()
 
+    const sur_commande = (evenement) =>
+    {
+        if (evenement.detail?.cadrer)
+            return $cadrer_plan()
+        if (Number.isFinite(evenement.detail?.facteur))
+            $zoomer_plan(evenement.detail.facteur)
+    }
+
     $monter_plan = () =>
     {
         element = $node
         calque  = element.querySelector(':scope > .calque-plan')
+        element.addEventListener('commande-plan', sur_commande)
         element.addEventListener('wheel', sur_molette, { passive: false })
         element.addEventListener('dragstart', sans_glisser)
         element.addEventListener('pointerdown', sur_appui)
@@ -309,10 +330,11 @@
 <div .plan-infini @mount="$monter_plan()" @unmount="$demonter_plan()">
     <div .calque-plan data-zoom="1">
         @stud
-    <div .commandes-plan data-garder-selection>
-        <button type="button" title="Dézoomer" @click="$zoomer_plan(0.8)">
-            "−"
-        <button type="button" title="Cadrer sur le contenu" @click="$cadrer_plan()">
-            "$pourcentage_plan %"
-        <button type="button" title="Zoomer" @click="$zoomer_plan(1.25)">
-            "+"
+    @if [$commandes]
+        <div .commandes-plan data-garder-selection>
+            <button type="button" title="Dézoomer" @click="$zoomer_plan(0.8)">
+                "−"
+            <button type="button" title="Cadrer sur le contenu" @click="$cadrer_plan()">
+                "$pourcentage_plan %"
+            <button type="button" title="Zoomer" @click="$zoomer_plan(1.25)">
+                "+"

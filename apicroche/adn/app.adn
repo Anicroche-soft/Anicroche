@@ -209,11 +209,12 @@ types_formats : {
         }
     }
 
-    # Plan infini : la racine n a pas de taille, et ses textes y sont placés librement (toujours
-    # positionnés), larges d une taille fixe ou de leur contenu ; tout le reste se règle
+    # Plan infini, qui peut être vide : la racine n a pas de taille, et ses textes y sont placés
+    # librement (toujours positionnés), larges d une taille fixe ou de leur contenu ; tout le
+    # reste se règle
     toile : {
         noeuds      : [ texte ]
-        nombre      : 1-N
+        nombre      : 0-N
         contraintes : {
             racine : {
                 direction    : { valeur : verticale }

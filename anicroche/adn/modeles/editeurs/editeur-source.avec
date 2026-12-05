@@ -8,14 +8,6 @@
         opacity: 0.75;
     }
 
-    /* Dans l atelier, l état de la connexion passe en bas à gauche, au-dessus de la toile */
-    .editeur-source.dans-atelier > .etat-editeur {
-        position: fixed;
-        z-index: 3;
-        left: 1rem;
-        bottom: 1rem;
-        pointer-events: none;
-    }
 ]
 
 # Document partagé d une source du brouillon ($anicroche_gestion, voir page-gestion-anicroche),
@@ -149,6 +141,9 @@
                     : document.ready ? ETATS.disconnected
                     : ETATS.connecting
 
+                // Dans l atelier, l état de la connexion s affiche dans sa carte de gauche
+                if ($atelier)
+                    $connexion_atelier = $etat_editeur ?? ''
                 if (!document.ready)
                     return
                 if ($atelier)
@@ -184,6 +179,6 @@
             "$source.etiquette"
     @if [$racine_editeur]
         noeud-document [$racine_editeur, $schema_editeur, $document_editeur]
-    @if [$etat_editeur]
+    @if [$etat_editeur & ! $atelier]
         <span .etat-editeur>
             "$etat_editeur"

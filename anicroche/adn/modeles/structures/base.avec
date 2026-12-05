@@ -1165,7 +1165,7 @@
     // communes à l édition (section-edition-anicroche) et à l atelier (page-atelier), qui
     // appellent $ecouter_selection et $oublier_selection. Un clic ou le focus hors des nœuds
     // désélectionne, sauf dans les réglages et les zones marquées data-garder-selection (zones
-    // de l atelier, boutons qui ouvrent les tiroirs)
+    // de l atelier, boutons qui ouvrent les tiroirs), ainsi qu Échap
 
     // Nœud sélectionné dans l un des documents (ses réglages s affichent dans le panneau ou le
     // tiroir) : { document, id }. $version_edition change avec la structure ou les réglages d un
@@ -1180,10 +1180,34 @@
 
     let element_selectionne = null
 
+    // Un nœud de texte quitté vide (sélection d un autre nœud, clic ailleurs, sortie de
+    // l édition) est supprimé, sauf si son parent descendrait sous son minimum d enfants (la
+    // structure de la source l impose). Un texte qui ne contient que des espaces est vide. La
+    // suppression passe par le document : elle s annule comme les autres modifications
+    const retirer_si_vide = (selection) =>
+    {
+        const { document, id } = selection ?? {}
+        if (!document || document.status === 'closed' || id === 'root')
+            return
+        const noeud = document.resolve().nodes.get(id)
+        if (!noeud || noeud.children.length || !noeud.parent)
+            return
+        const chercher = (json) => json.id === id ? json : (json.children ?? []).map(chercher).find(Boolean)
+        const json     = chercher(document.to_json().root)
+        const textes   = $textes_riches(json)
+        const lire     = (blocs) => blocs.map(bloc => (bloc.content ?? []).map(morceau => morceau.text ?? lire([ morceau ])).join('')).join('')
+        if (!textes.length || textes.some(blocs => lire(blocs).trim() !== ''))
+            return
+        const minimum = document.trame.schema.nodes[noeud.parent.type]?.min_children ?? 0
+        if (noeud.parent.children.length > minimum)
+            document.remove(id)
+    }
+
     $selectionner_noeud = (document, id) =>
     {
         if ($selection_edition?.document === document && $selection_edition?.id === id)
             return
+        retirer_si_vide($selection_edition)
         // Plusieurs documents ont une racine root : l élément est cherché dans celui du document
         element_selectionne?.classList.remove('selectionne')
         element_selectionne = [ ...window.document.querySelectorAll(`.noeud.en-edition[data-id="${CSS.escape(id)}"]`) ]
@@ -1194,19 +1218,38 @@
 
     const garder_selection = (cible) => !!cible?.closest?.('.noeud.en-edition, .panneau-reglages, [data-tiroir="reglages"], [data-garder-selection]')
 
+    const deselectionner = () =>
+    {
+        retirer_si_vide($selection_edition)
+        element_selectionne?.classList.remove('selectionne')
+        element_selectionne = null
+        $selection_edition  = null
+    }
+
     const sur_evenement_hors = (evenement) =>
     {
         if (!$selection_edition || garder_selection(evenement.target))
             return
-        element_selectionne?.classList.remove('selectionne')
-        element_selectionne = null
-        $selection_edition  = null
+        deselectionner()
+    }
+
+    // Échap quitte le nœud sélectionné (et le texte en cours d édition), sauf quand une
+    // fenêtre ouverte (tiroir, boîte de dialogue) le reçoit pour se fermer
+    const sur_echap = (evenement) =>
+    {
+        if (evenement.key !== 'Escape' || !$selection_edition || window.document.querySelector('dialog[open]'))
+            return
+        const actif = window.document.activeElement
+        if (actif?.closest?.('.noeud.en-edition'))
+            actif.blur()
+        deselectionner()
     }
 
     $ecouter_selection = () =>
     {
         window.document.addEventListener('pointerdown', sur_evenement_hors)
         window.document.addEventListener('focusin', sur_evenement_hors)
+        window.document.addEventListener('keydown', sur_echap)
     }
 
     // En quittant l édition, la sélection est oubliée
@@ -1214,6 +1257,8 @@
     {
         window.document.removeEventListener('pointerdown', sur_evenement_hors)
         window.document.removeEventListener('focusin', sur_evenement_hors)
+        window.document.removeEventListener('keydown', sur_echap)
+        retirer_si_vide($selection_edition)
         element_selectionne = null
         $selection_edition  = null
         $texte_actif        = null

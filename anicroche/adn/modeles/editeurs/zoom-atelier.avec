@@ -1,0 +1,9 @@
+# Zoom du plan de la toile dans l'atelier ($zoom_atelier, voir page-atelier) : dézoomer, cadrer
+# sur le contenu (le pourcentage) et zoomer
+<div .zoom-atelier>
+    <button .outil type="button" title="Dézoomer" @click="$dezoomer_atelier()">
+        "−"
+    <button .outil type="button" title="Cadrer sur le contenu" @click="$cadrer_atelier()">
+        "$zoom_atelier %"
+    <button .outil type="button" title="Zoomer" @click="$zoomer_atelier()">
+        "+"
