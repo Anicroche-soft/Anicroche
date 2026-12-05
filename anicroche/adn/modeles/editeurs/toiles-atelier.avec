@@ -1,6 +1,7 @@
 # Toiles de l'anicroche ouverte dans l'atelier ($toiles_atelier, voir page-atelier) : la toile
 # affichée se choisit ici, et une toile s'ajoute à la suite. Dessous, l'arborescence de la toile
-# affichée ($arbre_atelier) : un nœud s'y sélectionne comme d'un clic dans la toile
+# affichée ($arbre_atelier) : un nœud s'y sélectionne comme d'un clic dans la toile, et s'y
+# déplace en le glissant (voir page-atelier)
 <div .liste-toiles>
     @if [$erreur_atelier]
         erreur-formulaire
@@ -27,7 +28,9 @@
                 [$selection_edition.id = $entree.id] ? .active
                 type="button"
                 style="--profondeur: $entree.profondeur"
+                data-id="$entree.id"
                 @click="$choisir_noeud_arbre($entree.id)"
+                @pointerdown="$saisir_entree_arbre($event, $entree.id)"
             >
                 <span>
                     "$entree.libelle"

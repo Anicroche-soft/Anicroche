@@ -20,6 +20,116 @@
         height: 100%;
     }
 
+    /* Outils de tracé (texte, boîte) : la toile vise (sauf pendant un déplacement de la vue), et la zone tracée en
+       glissant s affiche à l échelle de l écran */
+    .page-atelier .toile-atelier.outil-trace .plan-infini:not(.espace, .deplacement),
+    .page-atelier .toile-atelier.outil-trace .plan-infini:not(.espace, .deplacement) * {
+        cursor: crosshair;
+    }
+
+    /* Poignées du nœud sélectionné, à l échelle de l écran (placées à chaque image, voir
+       placer_poignees) : un carré à chaque coin pour la taille, et autour de chacun, à
+       l extérieur, une zone pour la rotation */
+    .page-atelier .poignees-atelier {
+        position: absolute;
+        z-index: 1;
+        pointer-events: none;
+    }
+
+    .page-atelier .toile-atelier.outil-trace .poignees-atelier {
+        display: none;
+    }
+
+    .page-atelier .poignees-atelier > span {
+        position: absolute;
+        left: 0;
+        top: 0;
+        pointer-events: auto;
+        translate: -50% -50%;
+    }
+
+    .page-atelier .poignees-atelier > [data-coin="ne"],
+    .page-atelier .poignees-atelier > [data-coin="se"] {
+        left: 100%;
+    }
+
+    .page-atelier .poignees-atelier > [data-coin="se"],
+    .page-atelier .poignees-atelier > [data-coin="sw"] {
+        top: 100%;
+    }
+
+    .page-atelier .poignee-taille {
+        width: 0.625rem;
+        height: 0.625rem;
+        border: 0.125rem solid var(--c-vif);
+        border-radius: 0.125rem;
+        background: var(--c-theme);
+    }
+
+    .page-atelier .poignee-taille:is([data-coin="nw"], [data-coin="se"]) {
+        cursor: nwse-resize;
+    }
+
+    .page-atelier .poignee-taille:is([data-coin="ne"], [data-coin="sw"]) {
+        cursor: nesw-resize;
+    }
+
+    /* Pas de curseur de rotation standard : un arc à deux pointes (SVG), tourné vers le coin,
+       la main sinon */
+    .page-atelier .poignee-rotation {
+        width: 1.5rem;
+        height: 1.5rem;
+    }
+
+    .page-atelier .poignee-rotation[data-coin="nw"] { cursor: url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%2724%27 height=%2724%27 viewBox=%270 0 24 24%27%3E%3Cg transform=%27rotate%28-90 12 12%29%27 fill=%27none%27 stroke-linecap=%27round%27 stroke-linejoin=%27round%27%3E%3Cpath d=%27M6 9 A9 9 0 0 1 15 18 M8.5 6.75 L6 9 L8.5 11.25 M12.75 15.5 L15 18 L17.25 15.5%27 stroke=%27white%27 stroke-width=%274%27/%3E%3Cpath d=%27M6 9 A9 9 0 0 1 15 18 M8.5 6.75 L6 9 L8.5 11.25 M12.75 15.5 L15 18 L17.25 15.5%27 stroke=%27black%27 stroke-width=%271.75%27/%3E%3C/g%3E%3C/svg%3E") 12 12, grab; }
+    .page-atelier .poignee-rotation[data-coin="ne"] { cursor: url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%2724%27 height=%2724%27 viewBox=%270 0 24 24%27%3E%3Cg transform=%27rotate%280 12 12%29%27 fill=%27none%27 stroke-linecap=%27round%27 stroke-linejoin=%27round%27%3E%3Cpath d=%27M6 9 A9 9 0 0 1 15 18 M8.5 6.75 L6 9 L8.5 11.25 M12.75 15.5 L15 18 L17.25 15.5%27 stroke=%27white%27 stroke-width=%274%27/%3E%3Cpath d=%27M6 9 A9 9 0 0 1 15 18 M8.5 6.75 L6 9 L8.5 11.25 M12.75 15.5 L15 18 L17.25 15.5%27 stroke=%27black%27 stroke-width=%271.75%27/%3E%3C/g%3E%3C/svg%3E") 12 12, grab; }
+    .page-atelier .poignee-rotation[data-coin="se"] { cursor: url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%2724%27 height=%2724%27 viewBox=%270 0 24 24%27%3E%3Cg transform=%27rotate%2890 12 12%29%27 fill=%27none%27 stroke-linecap=%27round%27 stroke-linejoin=%27round%27%3E%3Cpath d=%27M6 9 A9 9 0 0 1 15 18 M8.5 6.75 L6 9 L8.5 11.25 M12.75 15.5 L15 18 L17.25 15.5%27 stroke=%27white%27 stroke-width=%274%27/%3E%3Cpath d=%27M6 9 A9 9 0 0 1 15 18 M8.5 6.75 L6 9 L8.5 11.25 M12.75 15.5 L15 18 L17.25 15.5%27 stroke=%27black%27 stroke-width=%271.75%27/%3E%3C/g%3E%3C/svg%3E") 12 12, grab; }
+    .page-atelier .poignee-rotation[data-coin="sw"] { cursor: url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%2724%27 height=%2724%27 viewBox=%270 0 24 24%27%3E%3Cg transform=%27rotate%28180 12 12%29%27 fill=%27none%27 stroke-linecap=%27round%27 stroke-linejoin=%27round%27%3E%3Cpath d=%27M6 9 A9 9 0 0 1 15 18 M8.5 6.75 L6 9 L8.5 11.25 M12.75 15.5 L15 18 L17.25 15.5%27 stroke=%27white%27 stroke-width=%274%27/%3E%3Cpath d=%27M6 9 A9 9 0 0 1 15 18 M8.5 6.75 L6 9 L8.5 11.25 M12.75 15.5 L15 18 L17.25 15.5%27 stroke=%27black%27 stroke-width=%271.75%27/%3E%3C/g%3E%3C/svg%3E") 12 12, grab; }
+
+    .page-atelier .poignee-rotation[data-coin="nw"] { transform: translate(-0.5rem, -0.5rem); }
+    .page-atelier .poignee-rotation[data-coin="ne"] { transform: translate(0.5rem, -0.5rem); }
+    .page-atelier .poignee-rotation[data-coin="se"] { transform: translate(0.5rem, 0.5rem); }
+    .page-atelier .poignee-rotation[data-coin="sw"] { transform: translate(-0.5rem, 0.5rem); }
+
+    /* Boîte où irait le nœud déplacé, s il était lâché */
+    .page-atelier .toile-atelier .noeud.en-edition.cible-depot::after {
+        color: var(--c-vif);
+    }
+
+    /* Place visée dans l arborescence : avant, après ou dans l entrée */
+    .page-atelier .arbre-atelier.glisser-arbre,
+    .page-atelier .arbre-atelier.glisser-arbre * {
+        cursor: grabbing;
+        user-select: none;
+    }
+
+    .page-atelier .entree-arbre.depot-avant {
+        box-shadow: inset 0 0.125rem 0 var(--c-vif);
+    }
+
+    .page-atelier .entree-arbre.depot-apres {
+        box-shadow: inset 0 -0.125rem 0 var(--c-vif);
+    }
+
+    .page-atelier .entree-arbre.depot-dans {
+        box-shadow: inset 0 0 0 0.125rem var(--c-vif);
+    }
+
+    /* Curseur d un nœud déplacé, une fois qu il bouge */
+    .page-atelier .toile-atelier.deplacement-noeud,
+    .page-atelier .toile-atelier.deplacement-noeud * {
+        cursor: grabbing !important;
+        user-select: none;
+    }
+
+    .page-atelier .trace-outil {
+        position: absolute;
+        z-index: 1;
+        pointer-events: none;
+
+        border: 0.125rem solid var(--c-vif);
+    }
+
     /* Trois cartes flottent sur la toile, à 1rem des bords, au fond translucide et flou
        (comme le menu et les notifications) : à gauche le retour, les toiles, l arborescence et
        l état de la connexion ; à droite les réglages et le zoom ; en bas les outils */
@@ -94,50 +204,15 @@
         opacity: 0.75;
     }
 
+    /* Carte des outils : le rayon et la marge des cartes (celui des boutons plus la marge) */
     .page-atelier .carte-bas {
         bottom: 1rem;
         left: 50%;
         transform: translateX(-50%);
         max-width: calc(100% - 2rem);
 
-        flex-direction: row;
-        align-items: center;
-        gap: 0.25rem;
-        padding: 0.5rem;
+        padding: var(--l-marge);
         overflow-x: auto;
-    }
-
-    /* Un trait sépare les groupes d outils */
-    .page-atelier .separateur-outils {
-        flex-shrink: 0;
-        align-self: stretch;
-        width: 0.0625rem;
-        margin: 0.25rem 0.25rem;
-
-        background: var(--c-flux);
-        opacity: 0.2;
-    }
-
-    .page-atelier .outil {
-        flex-shrink: 0;
-        height: 2rem;
-        min-width: 2rem;
-        padding: 0 0.75rem;
-        border-radius: 0.75rem;
-
-        white-space: nowrap;
-        font-variant-numeric: tabular-nums;
-        cursor: pointer;
-    }
-
-    .page-atelier .outil:hover:not(:disabled) {
-        --f-fond: var(--c-analogue);
-        background: var(--f-fond);
-    }
-
-    .page-atelier .outil:disabled {
-        opacity: 0.4;
-        cursor: default;
     }
 
     .page-atelier .zoom-atelier {
@@ -362,9 +437,8 @@
 
     // ─── Outils ──────────────────────────────────────────────────────────────
 
-    // Nœud sélectionné dans la toile affichée, s il peut être dupliqué ou supprimé (pas la
-    // racine, ni un nœud dont le parent descendrait sous son minimum d enfants). Le gabarit
-    // passe la sélection et $version_edition, pour être relu quand la structure change
+    // Nœud sélectionné dans la toile affichée, pour le dupliquer ou le supprimer (Ctrl + D,
+    // Suppr) : pas la racine, ni un nœud dont le parent descendrait sous son minimum d enfants
     const noeud_selectionne = () =>
     {
         const document = $document_atelier
@@ -372,8 +446,6 @@
             return null
         return document.resolve().nodes.get($selection_edition.id) ?? null
     }
-
-    $peut_dupliquer = () => !!noeud_selectionne()
 
     $peut_supprimer = () =>
     {
@@ -398,31 +470,721 @@
             texte?.focus()
         })
 
-    // Centre de la vue, dans les unités des réglages (voir plan-infini et $style_noeud)
-    const centre_vue = () =>
+    // Point de l écran (clientX, clientY) dans les unités des réglages (voir plan-infini et
+    // $style_noeud)
+    const point_plan = (plan, client_x, client_y) =>
     {
-        const plan    = window.document.querySelector('.toile-atelier .plan-infini')
-        const calque  = plan?.querySelector(':scope > .calque-plan')
+        const calque  = plan.querySelector(':scope > .calque-plan')
+        const boite   = plan.getBoundingClientRect()
         const zoom    = Number(calque?.dataset.zoom) || 1
         const echelle = 16 / parseFloat(getComputedStyle(window.document.documentElement).fontSize)
-        if (!plan)
-            return { x: 0, y: 0 }
         return {
-            x : (plan.clientWidth / 2 - (Number(calque.dataset.x) || 0)) / zoom * echelle,
-            y : (plan.clientHeight / 2 - (Number(calque.dataset.y) || 0)) / zoom * echelle
+            x : (client_x - boite.left - (Number(calque?.dataset.x) || 0)) / zoom * echelle,
+            y : (client_y - boite.top - (Number(calque?.dataset.y) || 0)) / zoom * echelle
         }
     }
 
-    // Un texte s ajoute au centre de la vue (sa largeur par défaut centrée), à la fin de la racine
-    $ajouter_texte = () =>
+    // Point de l écran dans une boîte, dans les unités des réglages
+    const point_boite = (element, client_x, client_y) =>
+    {
+        const rect    = element.getBoundingClientRect()
+        const zoom    = Number(element.closest('[data-zoom]')?.dataset.zoom) || 1
+        const echelle = 16 / parseFloat(getComputedStyle(window.document.documentElement).fontSize)
+        return { x: (client_x - rect.left) / zoom * echelle, y: (client_y - rect.top) / zoom * echelle }
+    }
+
+    // Outil de la toile : selection (clics et sélection des nœuds), texte ou boite. Avec un outil
+    // de tracé, un clic place le nœud (en haut à gauche, à sa taille par défaut), un glisser trace
+    // sa zone (taille fixe), puis l outil revient à la sélection. Le nœud s ajoute à la fin de la
+    // boîte la plus profonde sous le point de départ, sinon de la racine ; il n est positionné
+    // qu à la racine, dans une boîte libre (dont tous les enfants le sont), ou dans une boîte vide
+    // où il est tracé en glissant (elle devient libre), et va sinon dans le flux de la boîte
+    $outil_atelier = 'selection'
+
+    // Un outil de tracé désélectionne le nœud (la toile l est alors, voir
+    // selectionner_toile_par_defaut) et quitte le texte en cours d édition
+    // Valeur d aria-pressed du bouton d un outil (barre-outils en tire son apparence)
+    $outil_presse = (outil) => String($outil_atelier === outil)
+
+    $choisir_outil = (outil) =>
+    {
+        $outil_atelier = outil
+        if (outil === 'selection' || !$document_atelier)
+            return
+        $quitter_texte(window.document.querySelector('.toile-atelier') ?? undefined)
+        $selectionner_noeud($document_atelier, 'root')
+    }
+
+    // Au-delà de ce déplacement (en pixels de l écran), un appui devient un glisser
+    const SEUIL_GLISSER = 4
+
+    let trace = null
+
+    const finir_trace = () =>
+    {
+        window.removeEventListener('pointermove', sur_mouvement_trace)
+        window.removeEventListener('pointerup', sur_relache_trace)
+        window.removeEventListener('pointercancel', sur_relache_trace)
+        trace?.cadre?.remove()
+        trace = null
+    }
+
+    // En phase de capture, avant le plan (qui déplacerait la vue) et la sélection de base.avec ;
+    // le clic du milieu et Espace enfoncé déplacent toujours la vue
+    const sur_appui_trace = (evenement) =>
+    {
+        const plan = evenement.target.closest?.('.plan-infini')
+        if ($outil_atelier === 'selection' || !$document_atelier || !plan || plan.classList.contains('espace')
+            || evenement.button !== 0 || !evenement.isPrimary || trace)
+            return
+        evenement.preventDefault()
+        evenement.stopPropagation()
+        $quitter_texte(plan)
+
+        trace = {
+            plan,
+            type      : $outil_atelier,
+            conteneur : evenement.target.closest('.noeud[data-type="boite"]'),
+            id        : evenement.pointerId,
+            depart    : { x: evenement.clientX, y: evenement.clientY },
+            cadre     : null
+        }
+        trace.actuel = trace.depart
+        window.addEventListener('pointermove', sur_mouvement_trace)
+        window.addEventListener('pointerup', sur_relache_trace)
+        window.addEventListener('pointercancel', sur_relache_trace)
+    }
+
+    const glisse = () => Math.hypot(trace.actuel.x - trace.depart.x, trace.actuel.y - trace.depart.y) > SEUIL_GLISSER
+
+    const sur_mouvement_trace = (evenement) =>
+    {
+        if (evenement.pointerId !== trace?.id)
+            return
+        trace.actuel = { x: evenement.clientX, y: evenement.clientY }
+        if (!glisse() && !trace.cadre)
+            return
+        if (!trace.cadre)
+        {
+            trace.cadre = window.document.createElement('div')
+            trace.cadre.className = 'trace-outil'
+            trace.plan.parentElement.append(trace.cadre)
+        }
+        const boite = trace.plan.parentElement.getBoundingClientRect()
+        Object.assign(trace.cadre.style, {
+            left   : `${Math.min(trace.depart.x, trace.actuel.x) - boite.left}px`,
+            top    : `${Math.min(trace.depart.y, trace.actuel.y) - boite.top}px`,
+            width  : `${Math.abs(trace.actuel.x - trace.depart.x)}px`,
+            height : `${Math.abs(trace.actuel.y - trace.depart.y)}px`
+        })
+    }
+
+    const sur_relache_trace = (evenement) =>
+    {
+        if (evenement.pointerId !== trace?.id)
+            return
+        const { plan, type, conteneur, depart, actuel } = trace
+        const glisser = !!trace.cadre
+        finir_trace()
+        const document = $document_atelier
+        if (evenement.type === 'pointercancel' || !document)
+            return
+
+        const parent = conteneur && document.resolve().nodes.get(conteneur.dataset.id) ? conteneur.dataset.id : 'root'
+        const freres = document.resolve().nodes.get(parent).children
+        // Une boîte vide devient libre si son premier nœud y est tracé en glissant (sa place
+        // compte), pas d un simple clic
+        const libre  = parent === 'root'
+            || (freres.length === 0 ? glisser : freres.every(frere => document.trame.read(document.doc, frere.id, 'positionne') === true))
+        const point  = (x, y) => parent === 'root' ? point_plan(plan, x, y) : point_boite(conteneur, x, y)
+        const a      = point(depart.x, depart.y)
+        const b      = point(actuel.x, actuel.y)
+        const proprietes = libre ? { positionne: true, x: Math.round(Math.min(a.x, b.x)), y: Math.round(Math.min(a.y, b.y)) } : {}
+        if (glisser)
+            Object.assign(proprietes, {
+                largeur_mode : 'fixe',
+                largeur      : Math.max(1, Math.round(Math.abs(b.x - a.x))),
+                hauteur_mode : 'fixe',
+                hauteur      : Math.max(1, Math.round(Math.abs(b.y - a.y)))
+            })
+        const id = document.add({ type, parent, properties: proprietes })
+        $outil_atelier = 'selection'
+        selectionner_apres_affichage(document, id)
+    }
+
+    // ─── Déplacement dans un autre nœud ──────────────────────────────────────
+
+    // Un nœud peut-il aller dans ce parent : pas en lui-même ni dans ses descendants, d un type
+    // que le parent accepte, sans dépasser son maximum d enfants ni faire descendre son ancien
+    // parent sous son minimum
+    const peut_contenir = (document, id_parent, noeud) =>
+    {
+        const parent = document.resolve().nodes.get(id_parent)
+        if (!parent || !noeud)
+            return false
+        for (let n = parent; n; n = n.parent)
+            if (n.id === noeud.id)
+                return false
+        if (parent.id === noeud.parent?.id)
+            return true
+        const schema = document.trame.schema.nodes
+        const accueil = schema[parent.type]
+        if (!accueil?.children.includes(noeud.type))
+            return false
+        if (accueil.max_children !== null && parent.children.length >= accueil.max_children)
+            return false
+        return noeud.parent.children.length - 1 >= (schema[noeud.parent.type]?.min_children ?? 0)
+    }
+
+    // Un parent est libre quand ses enfants (hors celui-ci) sont tous positionnés, et qu il en a ;
+    // la racine d une toile positionne d office les siens
+    const parent_libre = (document, parent, sauf) =>
+    {
+        if (parent.id === 'root')
+            return true
+        const freres = parent.children.filter(frere => frere.id !== sauf)
+        return freres.length > 0 && freres.every(frere => document.trame.read(document.doc, frere.id, 'positionne') === true)
+    }
+
+    // Place un nœud dans un parent, à un index parmi ses frères (sans lui ; à la fin par défaut).
+    // Dans une boîte, il est positionné si elle est libre, dans son flux sinon ; coords : ses
+    // coordonnées s il est positionné. Une seule transaction, annulée d un coup
+    const deplacer_dans = (document, id, id_parent, index = null, coords = null) =>
+    {
+        const parent = document.resolve().nodes.get(id_parent)
+        const libre  = parent_libre(document, parent, id)
+        const carte  = document.doc.getMap('nodes').get(id)
+        if (!carte)
+            return
+        document.doc.transact(() =>
+        {
+            document.move(id, id_parent, index)
+            if (id_parent !== 'root')
+                carte.set('positionne', libre)
+            if (libre && coords)
+            {
+                carte.set('x', Math.round(coords.x))
+                carte.set('y', Math.round(coords.y))
+            }
+        })
+        requestAnimationFrame(() => requestAnimationFrame(() => $marquer_selection()))
+    }
+
+    // ─── Déplacement à la souris ─────────────────────────────────────────────
+
+    // Avec l outil sélection, glisser un nœud (un texte par son bord, un autre nœud de partout,
+    // hors de ses enfants) le sélectionne et le déplace : il suit le pointeur, et va au
+    // relâchement dans la boîte la plus profonde sous le pointeur (mise en avant), sinon dans la
+    // racine. Positionné (à la racine ou dans une boîte libre), il y garde la place où il est
+    // lâché ; dans le flux d une boîte, il s insère près du pointeur. Dans son propre parent, un
+    // nœud du flux prend au fil du glisser la place du frère sous le pointeur (une boîte sœur
+    // par ses bords : son milieu fait entrer dedans). Les coordonnées ne s écrivent qu au
+    // relâchement ; Échap abandonne le déplacement (sauf les changements de place déjà faits)
+    let deplacement = null
+
+    // Nom d une boîte de toile, qui la suit (voir noeud-document)
+    const nom_boite = (id) => id ? window.document.querySelector(`.toile-atelier .nom-boite[data-boite="${CSS.escape(id)}"]`) : null
+
+    const element_toile = (id) => window.document.querySelector(`.toile-atelier .noeud[data-id="${CSS.escape(id)}"]`)
+
+    const zoom_plan = (plan) => Number(plan.querySelector(':scope > .calque-plan')?.dataset.zoom) || 1
+
+    const marquer_cible = (element) =>
+    {
+        if (deplacement?.cible_marquee === element)
+            return
+        deplacement?.cible_marquee?.classList.remove('cible-depot')
+        element?.classList.add('cible-depot')
+        if (deplacement)
+            deplacement.cible_marquee = element
+    }
+
+    const finir_deplacement = () =>
+    {
+        window.removeEventListener('pointermove', sur_mouvement_deplacement)
+        window.removeEventListener('pointerup', sur_relache_deplacement)
+        window.removeEventListener('pointercancel', sur_relache_deplacement)
+        marquer_cible(null)
+        deplacement?.element.style.removeProperty('translate')
+        nom_boite(deplacement?.id)?.style.removeProperty('translate')
+        deplacement?.plan.closest('.toile-atelier')?.classList.remove('deplacement-noeud')
+        deplacement = null
+    }
+
+    const sur_appui_deplacement = (evenement) =>
+    {
+        // Le nom d une boîte de toile la déplace comme elle
+        const plan     = evenement.target.closest?.('.plan-infini')
+        const nom      = evenement.target.closest?.('.nom-boite')
+        const element  = nom ? element_toile(nom.dataset.boite) : evenement.target.closest?.('.noeud.en-edition:not([data-id="root"])')
+        const document = $document_atelier
+        if ($outil_atelier !== 'selection' || !document || !plan || !element || plan.classList.contains('espace')
+            || evenement.button !== 0 || !evenement.isPrimary || deplacement || trace)
+            return
+        if (!nom && element.matches(':has(> .editeur-texte)') && !evenement.target.classList.contains('bord-noeud'))
+            return
+        if (!document.resolve().nodes.get(element.dataset.id))
+            return
+
+        // Ni sélection de texte, ni focus : le texte en cours d édition est quitté
+        evenement.preventDefault()
+        $quitter_texte(plan)
+
+        const rect = element.getBoundingClientRect()
+        deplacement = {
+            plan,
+            element,
+            document,
+            id       : element.dataset.id,
+            pointeur : evenement.pointerId,
+            depart   : { x: evenement.clientX, y: evenement.clientY },
+            // Écart entre le pointeur et le coin en haut à gauche du nœud, gardé tout du long
+            prise    : { x: evenement.clientX - rect.left, y: evenement.clientY - rect.top },
+            demarre  : false
+        }
+        window.addEventListener('pointermove', sur_mouvement_deplacement)
+        window.addEventListener('pointerup', sur_relache_deplacement)
+        window.addEventListener('pointercancel', sur_relache_deplacement)
+    }
+
+    const lire_noeud = (document, id, nom) => document.trame.read(document.doc, id, nom)
+
+    // Boîte où irait le nœud, sous le pointeur : { id, element }, la racine (element null), ou
+    // null hors de la toile (au-dessus d une carte)
+    const conteneur_sous_pointeur = (document, noeud, x, y) =>
+    {
+        const flux = lire_noeud(document, noeud.id, 'positionne') !== true
+        for (const element of window.document.elementsFromPoint(x, y))
+        {
+            if (element.closest('.carte-atelier'))
+                return null
+            if (!element.matches('.noeud.en-edition[data-type="boite"]') || deplacement.element.contains(element))
+                continue
+            const boite = document.resolve().nodes.get(element.dataset.id)
+            if (!boite)
+                continue
+            // Une boîte sœur dans le flux n accueille que par son milieu, sur l axe du parent
+            if (flux && boite.parent?.id === noeud.parent.id && lire_noeud(document, boite.id, 'positionne') !== true)
+            {
+                const rect     = element.getBoundingClientRect()
+                const en_ligne = lire_noeud(document, noeud.parent.id, 'direction') === 'horizontale'
+                const relatif  = en_ligne ? (x - rect.left) / rect.width : (y - rect.top) / rect.height
+                if (relatif < 0.25 || relatif > 0.75)
+                    continue
+            }
+            if (peut_contenir(document, boite.id, noeud))
+                return { id: boite.id, element }
+        }
+        return peut_contenir(document, 'root', noeud) ? { id: 'root', element: null } : null
+    }
+
+    // Frère dans le flux sous le pointeur, ou null
+    const frere_sous_pointeur = (document, noeud, x, y) =>
+        noeud.parent.children
+            .filter(frere => frere !== noeud && lire_noeud(document, frere.id, 'positionne') !== true)
+            .find(frere =>
+            {
+                const rect = element_toile(frere.id)?.getBoundingClientRect()
+                return rect && x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom
+            }) ?? null
+
+    // Index d insertion dans le flux d un parent, d après le pointeur : avant le premier frère
+    // dont le milieu est au-delà du pointeur, sur l axe du parent
+    const index_flux = (document, parent, id, x, y) =>
+    {
+        const en_ligne = lire_noeud(document, parent.id, 'direction') === 'horizontale'
+        const freres   = parent.children.filter(frere => frere.id !== id)
+        const index    = freres.findIndex(frere =>
+        {
+            const rect = element_toile(frere.id)?.getBoundingClientRect()
+            if (!rect || lire_noeud(document, frere.id, 'positionne') === true)
+                return false
+            return en_ligne ? x < rect.left + rect.width / 2 : y < rect.top + rect.height / 2
+        })
+        return index < 0 ? null : index
+    }
+
+    // Le nœud suit le pointeur : décalé de ce qui sépare sa place affichée de celle visée
+    const suivre_pointeur = (x, y) =>
+    {
+        const { element, plan, prise } = deplacement
+        element.style.removeProperty('translate')
+        const rect  = element.getBoundingClientRect()
+        const zoom  = zoom_plan(plan)
+        const decal = `${(x - prise.x - rect.left) / zoom}px ${(y - prise.y - rect.top) / zoom}px`
+        element.style.translate = decal
+        const nom = nom_boite(deplacement.id)
+        if (nom)
+            nom.style.translate = decal
+    }
+
+    const sur_mouvement_deplacement = (evenement) =>
+    {
+        if (evenement.pointerId !== deplacement?.pointeur)
+            return
+        const { plan, document, depart } = deplacement
+        const x = evenement.clientX
+        const y = evenement.clientY
+        if (!deplacement.demarre)
+        {
+            if (Math.hypot(x - depart.x, y - depart.y) <= SEUIL_GLISSER)
+                return
+            deplacement.demarre = true
+            plan.closest('.toile-atelier')?.classList.add('deplacement-noeud')
+            $selectionner_noeud(document, deplacement.id)
+        }
+
+        const noeud = document.resolve().nodes.get(deplacement.id)
+        if (!noeud)
+            return finir_deplacement()
+        const conteneur = conteneur_sous_pointeur(document, noeud, x, y)
+        marquer_cible(conteneur && conteneur.id !== noeud.parent.id ? conteneur.element : null)
+
+        // Dans son parent, un nœud du flux passe le frère sous le pointeur ; le frère passé reste
+        // un moment sous le pointeur (s il est plus grand) : il n est repassé qu une fois le
+        // pointeur sorti de lui, pour ne pas les échanger sans cesse
+        const flux  = lire_noeud(document, noeud.id, 'positionne') !== true
+        const cible = flux && conteneur?.id === noeud.parent.id ? frere_sous_pointeur(document, noeud, x, y) : null
+        if (!cible)
+            deplacement.passe = null
+        else if (cible.id !== deplacement.passe)
+        {
+            deplacement.passe = cible.id
+            document.move(noeud.id, noeud.parent.id, noeud.parent.children.indexOf(cible))
+            requestAnimationFrame(() => requestAnimationFrame(() =>
+            {
+                $marquer_selection()
+                if (!deplacement)
+                    return
+                deplacement.element = element_toile(deplacement.id) ?? deplacement.element
+                suivre_pointeur(x, y)
+            }))
+        }
+        suivre_pointeur(x, y)
+    }
+
+    const sur_relache_deplacement = (evenement, abandon = false) =>
+    {
+        if (evenement && evenement.pointerId !== deplacement?.pointeur)
+            return
+        const { plan, document, id, prise, demarre } = deplacement
+        const x = evenement?.clientX
+        const y = evenement?.clientY
+        const noeud = demarre && !abandon && evenement?.type === 'pointerup' ? document.resolve().nodes.get(id) : null
+        const conteneur = noeud ? conteneur_sous_pointeur(document, noeud, x, y) : null
+        finir_deplacement()
+        if (!conteneur)
+            return
+
+        // Coin en haut à gauche visé, dans les unités des réglages du parent
+        const coin   = { x: x - prise.x, y: y - prise.y }
+        const coords = conteneur.id === 'root' ? point_plan(plan, coin.x, coin.y) : point_boite(conteneur.element, coin.x, coin.y)
+
+        if (conteneur.id !== noeud.parent.id)
+        {
+            const parent = document.resolve().nodes.get(conteneur.id)
+            const index  = parent_libre(document, parent, id) ? null : index_flux(document, parent, id, x, y)
+            return deplacer_dans(document, id, conteneur.id, index, coords)
+        }
+        if (lire_noeud(document, id, 'positionne') !== true)
+            return
+        const carte = document.doc.getMap('nodes').get(id)
+        const nx = Math.round(coords.x)
+        const ny = Math.round(coords.y)
+        if (carte && (nx !== lire_noeud(document, id, 'x') || ny !== lire_noeud(document, id, 'y')))
+            document.doc.transact(() =>
+            {
+                carte.set('x', nx)
+                carte.set('y', ny)
+            })
+    }
+
+    // ─── Poignées : taille et rotation ───────────────────────────────────────
+
+    // Le nœud sélectionné dans la toile porte des poignées, placées à chaque image sur son
+    // élément (zoom, déplacement, modifications d autres, texte qui s allonge). Un coin change sa
+    // taille (fixe désormais), le coin opposé restant en place, rotation comprise ; Maj garde ses
+    // proportions. Autour d un coin, on le tourne autour de son centre ; Maj par pas de 15°. Les
+    // modifications d un même geste s annulent d un coup
+    let poignees = null
+    let boucle   = null
+    let geste    = null
+
+    const COINS = { nw: [ -1, -1 ], ne: [ 1, -1 ], se: [ 1, 1 ], sw: [ -1, 1 ] }
+
+    const selection_toile = () =>
     {
         const document = $document_atelier
-        if (!document)
+        if (!document || $selection_edition?.document !== document || $selection_edition.id === 'root')
+            return null
+        const element = element_toile($selection_edition.id)
+        return element ? { document, id: $selection_edition.id, element } : null
+    }
+
+    // Noms des boîtes de toile, recalés à chaque image (taille d une boîte selon son contenu)
+    const placer_noms = () =>
+    {
+        for (const nom of window.document.querySelectorAll('.toile-atelier .nom-boite'))
+            $placer_nom_boite(nom)
+    }
+
+    // Sans nœud sélectionné dans la toile affichée (tout désélectionné, nœud supprimé, ici ou
+    // par un autre, autre toile), c est la toile elle-même, sa racine, qui l est : ses réglages restent affichés
+    const selectionner_toile_par_defaut = () =>
+    {
+        const document = $document_atelier
+        if (!document || document.status === 'closed')
             return
-        const largeur  = document.trame.schema.nodes.texte?.properties.largeur?.default ?? 0
-        const { x, y } = centre_vue()
-        const id = document.add({ type: 'texte', properties: { x: Math.round(x - largeur / 2), y: Math.round(y - 12) } })
-        selectionner_apres_affichage(document, id)
+        if ($selection_edition?.document !== document || !document.doc.getMap('nodes').has($selection_edition.id))
+            $selectionner_noeud(document, 'root')
+    }
+
+    const placer_poignees = () =>
+    {
+        boucle = requestAnimationFrame(placer_poignees)
+        selectionner_toile_par_defaut()
+        placer_noms()
+        if (!poignees)
+            return
+        const selection = selection_toile()
+        const plan      = selection?.element.closest('.plan-infini')
+        if (!selection || !plan)
+        {
+            poignees.style.display = 'none'
+            return
+        }
+        const rect  = selection.element.getBoundingClientRect()
+        const base  = poignees.parentElement.getBoundingClientRect()
+        const zoom  = zoom_plan(plan)
+        const angle = lire_noeud(selection.document, selection.id, 'rotation') ?? 0
+        Object.assign(poignees.style, {
+            display   : '',
+            left      : `${rect.left + rect.width / 2 - base.left}px`,
+            top       : `${rect.top + rect.height / 2 - base.top}px`,
+            width     : `${selection.element.offsetWidth * zoom}px`,
+            height    : `${selection.element.offsetHeight * zoom}px`,
+            transform : `translate(-50%, -50%) rotate(${angle}deg)`
+        })
+    }
+
+    const echelle_reglages = () => 16 / parseFloat(getComputedStyle(window.document.documentElement).fontSize)
+    const tourner = (x, y, angle) => ({ x: x * Math.cos(angle) - y * Math.sin(angle), y: x * Math.sin(angle) + y * Math.cos(angle) })
+    const modulo  = (angle) => ((angle % 360) + 360) % 360
+
+    $saisir_poignee = (evenement) =>
+    {
+        const poignee   = evenement.target.closest('[data-coin]')
+        const selection = selection_toile()
+        if (evenement.button !== 0 || !evenement.isPrimary || !poignee || !selection || geste)
+            return
+        evenement.preventDefault()
+        evenement.stopPropagation()
+        const { document, id, element } = selection
+        const plan    = element.closest('.plan-infini')
+        $quitter_texte(plan)
+
+        const lire    = (nom) => lire_noeud(document, id, nom)
+        const echelle = echelle_reglages()
+        const noeud   = document.resolve().nodes.get(id)
+        const rect    = element.getBoundingClientRect()
+        const angle   = lire('rotation') ?? 0
+        const largeur = lire('largeur_mode') === 'fixe' ? lire('largeur') : element.offsetWidth * echelle
+        const hauteur = lire('hauteur_mode') === 'fixe' ? lire('hauteur') : element.offsetHeight * echelle
+        const [ sx, sy ] = COINS[poignee.dataset.coin]
+
+        // Coin opposé, fixe, dans les unités des réglages du parent
+        const x0 = lire('x') ?? 0
+        const y0 = lire('y') ?? 0
+        const radians = angle * Math.PI / 180
+        const decale  = tourner(-sx * largeur / 2, -sy * hauteur / 2, radians)
+
+        geste = {
+            action     : poignee.classList.contains('poignee-rotation') ? 'rotation' : 'taille',
+            document,
+            id,
+            plan,
+            parent     : noeud?.parent?.id === 'root' ? null : element_toile(noeud?.parent?.id ?? ''),
+            pointeur   : evenement.pointerId,
+            depart     : { x: evenement.clientX, y: evenement.clientY },
+            positionne : lire('positionne') === true,
+            sx, sy, largeur, hauteur, angle, radians,
+            fixe       : { x: x0 + largeur / 2 + decale.x, y: y0 + hauteur / 2 + decale.y },
+            centre     : { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 },
+            capture    : document.undo_manager.captureTimeout
+        }
+        geste.angle_depart = Math.atan2(evenement.clientY - geste.centre.y, evenement.clientX - geste.centre.x)
+
+        // Tout le geste en une seule modification annulable
+        document.undo_manager.stopCapturing()
+        document.undo_manager.captureTimeout = Infinity
+        window.document.querySelector('.toile-atelier')?.classList.add('deplacement-noeud')
+        window.addEventListener('pointermove', sur_mouvement_poignee)
+        window.addEventListener('pointerup', finir_geste)
+        window.addEventListener('pointercancel', finir_geste)
+    }
+
+    const sur_mouvement_poignee = (evenement) =>
+    {
+        if (evenement.pointerId !== geste?.pointeur)
+            return
+        const { document, id } = geste
+        const carte = document.doc.getMap('nodes').get(id)
+        if (!carte)
+            return finir_geste()
+
+        if (geste.action === 'rotation')
+        {
+            const angle = Math.atan2(evenement.clientY - geste.centre.y, evenement.clientX - geste.centre.x)
+            let degres  = geste.angle + (angle - geste.angle_depart) * 180 / Math.PI
+            degres = evenement.shiftKey ? Math.round(degres / 15) * 15 : Math.round(degres)
+            degres = modulo(degres)
+            document.doc.transact(() => degres === 0 ? carte.delete('rotation') : carte.set('rotation', degres))
+            return
+        }
+
+        const { sx, sy, radians } = geste
+        let largeur, hauteur, place = null
+        if (geste.positionne)
+        {
+            // Pointeur dans le parent, ramené dans le repère du nœud depuis le coin fixe
+            const point = geste.parent ? point_boite(geste.parent, evenement.clientX, evenement.clientY) : point_plan(geste.plan, evenement.clientX, evenement.clientY)
+            const local = tourner(point.x - geste.fixe.x, point.y - geste.fixe.y, -radians)
+            largeur = sx * local.x
+            hauteur = sy * local.y
+        }
+        else
+        {
+            const facteur = echelle_reglages() / zoom_plan(geste.plan)
+            const local   = tourner((evenement.clientX - geste.depart.x) * facteur, (evenement.clientY - geste.depart.y) * facteur, -radians)
+            largeur = geste.largeur + sx * local.x
+            hauteur = geste.hauteur + sy * local.y
+        }
+        if (evenement.shiftKey && geste.largeur > 0 && geste.hauteur > 0)
+        {
+            const rapport = Math.max(largeur / geste.largeur, hauteur / geste.hauteur)
+            largeur = geste.largeur * rapport
+            hauteur = geste.hauteur * rapport
+        }
+        largeur = Math.max(1, Math.round(largeur))
+        hauteur = Math.max(1, Math.round(hauteur))
+
+        // Le coin fixe reste en place : nouveau centre, puis coin en haut à gauche sans rotation
+        if (geste.positionne)
+        {
+            const decale = tourner(sx * largeur / 2, sy * hauteur / 2, radians)
+            place = { x: Math.round(geste.fixe.x + decale.x - largeur / 2), y: Math.round(geste.fixe.y + decale.y - hauteur / 2) }
+        }
+        document.doc.transact(() =>
+        {
+            carte.set('largeur_mode', 'fixe')
+            carte.set('largeur', largeur)
+            carte.set('hauteur_mode', 'fixe')
+            carte.set('hauteur', hauteur)
+            if (place)
+            {
+                carte.set('x', place.x)
+                carte.set('y', place.y)
+            }
+        })
+    }
+
+    const finir_geste = (evenement) =>
+    {
+        if (evenement && evenement.pointerId !== geste?.pointeur)
+            return
+        window.removeEventListener('pointermove', sur_mouvement_poignee)
+        window.removeEventListener('pointerup', finir_geste)
+        window.removeEventListener('pointercancel', finir_geste)
+        window.document.querySelector('.toile-atelier')?.classList.remove('deplacement-noeud')
+        if (geste)
+        {
+            geste.document.undo_manager.captureTimeout = geste.capture
+            geste.document.undo_manager.stopCapturing()
+        }
+        geste = null
+    }
+
+    // ─── Déplacement dans l arborescence ─────────────────────────────────────
+
+    // Glisser une entrée de l arborescence la place avant ou après une autre (moitié haute ou
+    // basse de l entrée visée, son quart haut ou bas pour une boîte), ou dans une boîte (son
+    // milieu) ou dans la toile (son entrée) ; à la fin de son nouveau parent, positionnée s il
+    // est libre (à ses coordonnées d avant), dans son flux sinon
+    let glisser_arbre = null
+
+    const finir_glisser_arbre = () =>
+    {
+        window.removeEventListener('pointermove', sur_mouvement_arbre)
+        window.removeEventListener('pointerup', sur_relache_arbre)
+        window.removeEventListener('pointercancel', sur_relache_arbre)
+        glisser_arbre?.marque?.classList.remove('depot-avant', 'depot-apres', 'depot-dans')
+        window.document.querySelector('.arbre-atelier')?.classList.remove('glisser-arbre')
+        glisser_arbre = null
+    }
+
+    $saisir_entree_arbre = (evenement, id) =>
+    {
+        if (evenement.button !== 0 || !evenement.isPrimary || id === 'root' || !$document_atelier || glisser_arbre)
+            return
+        glisser_arbre = { id, pointeur: evenement.pointerId, depart: { x: evenement.clientX, y: evenement.clientY }, demarre: false, cible: null, marque: null }
+        window.addEventListener('pointermove', sur_mouvement_arbre)
+        window.addEventListener('pointerup', sur_relache_arbre)
+        window.addEventListener('pointercancel', sur_relache_arbre)
+    }
+
+    // Place visée sous le pointeur : { parent, index, entree, zone }, ou null
+    const place_arbre = (document, noeud, x, y) =>
+    {
+        const entree = window.document.elementFromPoint(x, y)?.closest('.arbre-atelier .entree-arbre')
+        const visee  = entree && document.resolve().nodes.get(entree.dataset.id)
+        if (!visee || visee.id === noeud.id)
+            return null
+        if (visee.id === 'root')
+            return peut_contenir(document, 'root', noeud) ? { parent: 'root', index: null, entree, zone: 'dans' } : null
+
+        const rect    = entree.getBoundingClientRect()
+        const relatif = (y - rect.top) / rect.height
+        const accueil = (document.trame.schema.nodes[visee.type]?.children.length ?? 0) > 0
+        const zone    = accueil ? (relatif < 0.25 ? 'avant' : relatif > 0.75 ? 'apres' : 'dans') : (relatif < 0.5 ? 'avant' : 'apres')
+        if (zone === 'dans')
+            return peut_contenir(document, visee.id, noeud) ? { parent: visee.id, index: null, entree, zone } : null
+
+        const parent = visee.parent
+        const rang   = parent.children.filter(frere => frere.id !== noeud.id).indexOf(visee)
+        return peut_contenir(document, parent.id, noeud) ? { parent: parent.id, index: zone === 'avant' ? rang : rang + 1, entree, zone } : null
+    }
+
+    const sur_mouvement_arbre = (evenement) =>
+    {
+        if (evenement.pointerId !== glisser_arbre?.pointeur)
+            return
+        const document = $document_atelier
+        if (!glisser_arbre.demarre)
+        {
+            if (Math.hypot(evenement.clientX - glisser_arbre.depart.x, evenement.clientY - glisser_arbre.depart.y) <= SEUIL_GLISSER)
+                return
+            glisser_arbre.demarre = true
+            window.document.querySelector('.arbre-atelier')?.classList.add('glisser-arbre')
+            $selectionner_noeud(document, glisser_arbre.id)
+        }
+        const noeud = document?.resolve().nodes.get(glisser_arbre.id)
+        const place = noeud ? place_arbre(document, noeud, evenement.clientX, evenement.clientY) : null
+        glisser_arbre.marque?.classList.remove('depot-avant', 'depot-apres', 'depot-dans')
+        place?.entree.classList.add(`depot-${place.zone}`)
+        glisser_arbre.marque = place?.entree ?? null
+        glisser_arbre.cible  = place
+    }
+
+    const sur_relache_arbre = (evenement) =>
+    {
+        if (evenement && evenement.pointerId !== glisser_arbre?.pointeur)
+            return
+        const { id, cible, demarre } = glisser_arbre
+        finir_glisser_arbre()
+        const document = $document_atelier
+        if (!demarre || !cible || !document || evenement?.type !== 'pointerup')
+            return
+        deplacer_dans(document, id, cible.parent, cible.index)
     }
 
     // Copie du nœud et de ses descendants (copie JSON, textes compris), juste après lui, décalée
@@ -470,8 +1232,10 @@
     $annuler_atelier  = () => $document_atelier?.undo()
     $retablir_atelier = () => $document_atelier?.redo()
 
-    // Raccourcis hors d un texte en cours d édition (où ProseMirror garde les siens) : Suppr ou
-    // Retour arrière, Ctrl + D, Ctrl + Z, Ctrl + Maj + Z et Ctrl + Y
+    // Raccourcis hors d un texte en cours d édition (où ProseMirror garde les siens) : V, T et B
+    // (outils sélection, texte et boîte ; Échap revient à la sélection et abandonne un tracé ;
+    // les flèches sont dans base.avec), Suppr ou Retour arrière, Ctrl + D, Ctrl + Z,
+    // Ctrl + Maj + Z et Ctrl + Y
     const edite = (cible) => cible?.isContentEditable || [ 'INPUT', 'TEXTAREA', 'SELECT' ].includes(cible?.tagName)
 
     const sur_touche_atelier = (evenement) =>
@@ -480,8 +1244,24 @@
             return
         const commande = evenement.ctrlKey || evenement.metaKey
         const touche   = evenement.key.toLowerCase()
+        if (touche === 'escape' && (deplacement || glisser_arbre))
+        {
+            if (deplacement)
+                sur_relache_deplacement(null, true)
+            finir_glisser_arbre()
+            return
+        }
+        if (touche === 'escape' && (trace || $outil_atelier !== 'selection'))
+        {
+            finir_trace()
+            $outil_atelier = 'selection'
+            return
+        }
         const action   =
-              !commande && (touche === 'delete' || touche === 'backspace') ? $supprimer_noeud
+              !commande && touche === 'v'                                 ? () => $choisir_outil('selection')
+            : !commande && touche === 't'                                 ? () => $choisir_outil('texte')
+            : !commande && touche === 'b'                                 ? () => $choisir_outil('boite')
+            : !commande && (touche === 'delete' || touche === 'backspace') ? $supprimer_noeud
             : commande && touche === 'd'                                  ? $dupliquer_noeud
             : commande && touche === 'z' && !evenement.shiftKey           ? $annuler_atelier
             : commande && (touche === 'y' || (touche === 'z' && evenement.shiftKey)) ? $retablir_atelier
@@ -495,6 +1275,10 @@
     $ecouter_atelier = () =>
     {
         $node.addEventListener('vue-plan', sur_vue_plan)
+        $node.addEventListener('pointerdown', sur_appui_trace, { capture: true })
+        $node.addEventListener('pointerdown', sur_appui_deplacement)
+        poignees = $node.querySelector('.poignees-atelier')
+        boucle   = requestAnimationFrame(placer_poignees)
         $ecouter_selection()
         window.addEventListener('keydown', sur_touche_atelier)
     }
@@ -502,6 +1286,13 @@
     $oublier_atelier = () =>
     {
         window.removeEventListener('keydown', sur_touche_atelier)
+        finir_trace()
+        finir_deplacement()
+        finir_glisser_arbre()
+        finir_geste()
+        cancelAnimationFrame(boucle)
+        poignees = null
+        $outil_atelier = 'selection'
         $oublier_selection()
     }
 
@@ -532,11 +1323,20 @@ $puce  = creer
 <div .page-atelier @mount="$monter_atelier()" @unmount="await $demonter_atelier()">
     @if [$etat_atelier = prete]
         <div .atelier-pret @mount="$ecouter_atelier()" @unmount="$oublier_atelier()">
-            <div .toile-atelier>
+            <div .toile-atelier [$outil_atelier != selection] ? .outil-trace>
                 @key [$toile_affichee.nom]
                     @if [$toile_affichee]
                         plan-infini [$clef : "$anicroche_gestion.id/$toile_affichee.nom", $commandes : :(, $grille : :)]
                             editeur-source [$toile_affichee, $atelier : :)]
+                <div .poignees-atelier data-garder-selection style="display: none" @pointerdown="$saisir_poignee($event)">
+                    <span .poignee-rotation data-coin="nw">
+                    <span .poignee-rotation data-coin="ne">
+                    <span .poignee-rotation data-coin="se">
+                    <span .poignee-rotation data-coin="sw">
+                    <span .poignee-taille data-coin="nw">
+                    <span .poignee-taille data-coin="ne">
+                    <span .poignee-taille data-coin="se">
+                    <span .poignee-taille data-coin="sw">
 
             # Sur petit écran, la carte de gauche se réduit au retour et à l état de la
             # connexion : les toiles et les réglages passent en tiroirs
@@ -559,26 +1359,21 @@ $puce  = creer
                     zoom-atelier
 
             <nav .carte-atelier .carte-bas data-garder-selection>
-                <button .outil type="button" title="Ajouter un texte au centre de la vue" @click="$ajouter_texte()">
-                    "Texte"
-                <span .separateur-outils>
-                <button .outil type="button" title="Dupliquer (Ctrl + D)" [! $peut_dupliquer($selection_edition, $version_edition)] ? disabled @click="$dupliquer_noeud()">
-                    "Dupliquer"
-                <button .outil type="button" title="Supprimer (Suppr)" [! $peut_supprimer($selection_edition, $version_edition)] ? disabled @click="$supprimer_noeud()">
-                    "Supprimer"
-                <span .separateur-outils>
-                <button .outil type="button" title="Annuler (Ctrl + Z)" @click="$annuler_atelier()">
-                    "Annuler"
-                <button .outil type="button" title="Rétablir (Ctrl + Maj + Z)" @click="$retablir_atelier()">
-                    "Rétablir"
-                @if [$format != grand]
-                    <span .separateur-outils>
-                    zoom-atelier
-                    <span .separateur-outils>
-                    <button .outil type="button" @click="$ouvrir_tiroir('toiles')">
-                        "Toiles"
-                    <button .outil type="button" @click="$ouvrir_tiroir('reglages')">
-                        "Réglages"
+                barre-outils ["Outils de l'atelier"]
+                    <button .bouton-outil type="button" title="Sélection (V)" aria-label="Sélection" aria-pressed="$outil_presse('selection')" @click="$choisir_outil('selection')">
+                        icone-curseur
+                    <button .bouton-outil type="button" title="Boîte (B) : cliquer pour placer une boîte, glisser pour tracer sa zone" aria-label="Boîte" aria-pressed="$outil_presse('boite')" @click="$choisir_outil('boite')">
+                        icone-boite
+                    <button .bouton-outil type="button" title="Texte (T) : cliquer pour placer un texte, glisser pour tracer sa zone" aria-label="Texte" aria-pressed="$outil_presse('texte')" @click="$choisir_outil('texte')">
+                        icone-texte
+                    @if [$format != grand]
+                        <span .separateur-outils>
+                        zoom-atelier
+                        <span .separateur-outils>
+                        <button .bouton-outil type="button" title="Toiles" aria-label="Toiles" @click="$ouvrir_tiroir('toiles')">
+                            icone-feuille
+                        <button .bouton-outil type="button" title="Réglages" aria-label="Réglages" @click="$ouvrir_tiroir('reglages')">
+                            icone-engrenage
 
             @if [$format != grand]
                 tiroir [toiles, $extensible : :)]

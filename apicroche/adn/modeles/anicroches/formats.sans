@@ -2,16 +2,24 @@
 # trame/README.md), dont le format fixe le schéma :
 # - types_noeuds  : types de nœuds, chacun avec son libellé (par défaut, le type), les types de
 #                   ses enfants (enfants, par défaut aucun) et ses propriétés (proprietes),
-#                   chacune d un type parmi texte_riche, texte, nombre et booleen ; une
+#                   chacune d un type parmi texte_riche, texte, nombre, booleen et liste ; une
 #                   propriété texte_riche liste ses types de blocs (blocs, le premier par
 #                   défaut), le nombre de blocs (nombre_blocs, par défaut 1-N) et ses marques
-#                   permises (marques, par défaut aucune) ;
+#                   permises (marques, par défaut aucune) ; une liste, les champs de chaque
+#                   élément (champs : des propriétés texte, nombre ou booleen) et leur nombre
+#                   (nombre, par défaut 0-N) ;
 # - types_formats : formats de source, chacun avec les types de nœuds acceptés à sa racine
 #                   (noeuds), leur nombre (nombre, par défaut 1-N) et des contraintes propres
 #                   au format, qui remplacent les options de propriétés des nœuds
 #                   (contraintes : { <nœud> : { <propriété> : { blocs, nombre_blocs, marques } } }
-#                   pour un texte riche, et { valeur, defaut, min, max, valeurs } sinon : valeur
-#                   l impose, defaut remplace la valeur par défaut du nœud dans ce format).
+#                   pour un texte riche, { valeur, nombre, champs } pour une liste (valeur :
+#                   [] n en permet aucun élément ; nombre, celui de ses éléments ; champs, les
+#                   contraintes de chaque champ, comme pour une propriété),
+#                   et { valeur, defaut, min, max, valeurs } sinon : valeur
+#                   l impose, defaut remplace la valeur par défaut du nœud dans ce format) ;
+#                   la clef enfants d un nœud (racine comprise) donne de même des contraintes
+#                   qu il impose à ses enfants, quel que soit leur type, et qui remplacent les
+#                   leurs (contraintes : { racine : { enfants : { positionne : { valeur : :) } } } }).
 # Le format titre donne le titre de chaque version (voir types.sans).
 
 @actions [
@@ -21,7 +29,7 @@
 ]
 
 @script [
-    const TYPES_PROPRIETES = { texte_riche: 'rich_text', texte: 'text', nombre: 'number', booleen: 'boolean' }
+    const TYPES_PROPRIETES = { texte_riche: 'rich_text', texte: 'text', nombre: 'number', booleen: 'boolean', liste: 'list' }
     const OPTIONS_TEXTE    = [ 'blocs', 'conteneurs', 'nombre_blocs', 'marques' ]
     const NOMS_RESERVES    = [ 'id', 'type', 'parent', 'order', 'hidden', 'locked', 'children' ]
     const RACINE           = 'root'
@@ -39,9 +47,20 @@
     const formats = dictionnaire($app.types_formats)
 
     // Réglages de la racine de tout format (la position n a de sens que pour un enfant)
-    const GROUPES_RACINE    = [ 'disposition', 'taille', 'espacements', 'debordement' ]
+    const GROUPES_RACINE    = [ 'disposition', 'taille', 'espacements', 'debordement', 'remplissage' ]
     const OPTIONS_REGLAGE   = [ 'valeur', 'defaut', 'min', 'max', 'valeurs' ]
     const NOM_RACINE_ADN    = 'racine'
+    const CLEF_ENFANTS      = 'enfants'
+
+    // Contraintes qu un nœud impose à ses enfants, au format de trame (child_properties) : seules
+    // les options données
+    const traduire_enfants = (contraintes_type) => Object.fromEntries(
+        Object.entries(dictionnaire(dictionnaire(contraintes_type)[CLEF_ENFANTS])).map(([ nom, regle ]) =>
+        {
+            regle = dictionnaire(regle)
+            const options = { default: regle.defaut, fixed: regle.valeur, values: regle.valeurs, min: regle.min, max: regle.max }
+            return [ nom, Object.fromEntries(Object.entries(options).filter(([ , valeur ]) => valeur !== undefined && valeur !== null)) ]
+        }))
 
     // « 1-N » donne { min: 1, max: Infinity }, et null pour une valeur invalide (types.sans, qui a
     // la même fonction, est évalué après ce fichier)
@@ -63,6 +82,20 @@
     {
         propriete = dictionnaire(propriete)
         const type = TYPES_PROPRIETES[propriete.type] ?? 'text'
+        if (type === 'list')
+        {
+            const regle  = dictionnaire(contrainte)
+            const nombre = lire_nombre(regle.nombre ?? propriete.nombre, '0-N')
+            return {
+                type,
+                fields    : Object.fromEntries(Object.entries(dictionnaire(propriete.champs))
+                    .filter(([ , champ ]) => [ 'texte', 'nombre', 'booleen' ].includes(champ?.type))
+                    .map(([ nom, champ ]) => [ nom, traduire_propriete(champ, dictionnaire(regle.champs)[nom], null) ])),
+                min_items : nombre.min,
+                max_items : Number.isFinite(nombre.max) ? nombre.max : null,
+                fixed     : Array.isArray(regle.valeur) ? regle.valeur : null
+            }
+        }
         if (type !== 'rich_text')
         {
             const regle = dictionnaire(contrainte)
@@ -122,8 +155,9 @@
 
         const nodes = {
             [RACINE] : {
-                children   : liste(format.noeuds).filter(type => type in noeuds),
-                properties : traduire_proprietes(GROUPES_RACINE, {}, {}, contraintes[NOM_RACINE_ADN])
+                children         : liste(format.noeuds).filter(type => type in noeuds),
+                properties       : traduire_proprietes(GROUPES_RACINE, {}, {}, contraintes[NOM_RACINE_ADN]),
+                child_properties : traduire_enfants(contraintes[NOM_RACINE_ADN])
             }
         }
         if (nombre.min)
@@ -133,8 +167,9 @@
 
         for (const [type, noeud] of Object.entries(noeuds))
             nodes[type] = {
-                children   : liste(noeud?.enfants).filter(enfant => enfant in noeuds),
-                properties : traduire_proprietes(liste(noeud?.groupes), noeud?.proprietes, noeud?.defauts, contraintes[type])
+                children         : liste(noeud?.enfants).filter(enfant => enfant in noeuds),
+                properties       : traduire_proprietes(liste(noeud?.groupes), noeud?.proprietes, noeud?.defauts, contraintes[type]),
+                child_properties : traduire_enfants(contraintes[type])
             }
 
         return { version: VERSION, nodes }
@@ -249,10 +284,20 @@
         ? Object.assign({}, ...GROUPES_RACINE.map(nom => dictionnaire(groupes[nom])))
         : Object.assign({}, ...liste(dictionnaire(noeuds[type]).groupes).map(nom => dictionnaire(groupes[nom])), dictionnaire(dictionnaire(noeuds[type]).proprietes))
 
-    const verifier_reglage = (propriete, avertir) =>
+    const verifier_reglage = (propriete, avertir, liste_permise = true) =>
     {
-        if (!TYPES_PROPRIETES[propriete?.type] || propriete.type === 'texte_riche')
-            return avertir(`type invalide (${propriete?.type}) : texte, nombre ou booleen`)
+        if (propriete?.type === 'liste' && liste_permise)
+        {
+            if (!est_dictionnaire(propriete.champs) || !Object.keys(propriete.champs).length)
+                return avertir(`champs doit décrire au moins un champ`)
+            if (propriete.nombre !== undefined && !nombre_valide(propriete.nombre))
+                avertir(`nombre invalide (${propriete.nombre})`)
+            for (const [nom, champ] of Object.entries(propriete.champs))
+                verifier_reglage(champ, (message) => avertir(`champ ${nom} : ${message}`), false)
+            return
+        }
+        if (!TYPES_PROPRIETES[propriete?.type] || [ 'texte_riche', 'liste' ].includes(propriete.type))
+            return avertir(`type invalide (${propriete?.type}) : texte, nombre ou booleen${liste_permise ? ', ou liste' : ''}`)
         if (propriete.valeurs !== undefined && (propriete.type !== 'texte' || !Array.isArray(propriete.valeurs) || !propriete.valeurs.length))
             avertir(`valeurs doit être une liste, pour un texte`)
         for (const borne of [ 'min', 'max' ])
@@ -330,8 +375,25 @@
                 avertir_format(`nombre invalide (${format.nombre})`)
 
             for (const [type, proprietes] of Object.entries(dictionnaire(format.contraintes)))
+            {
+                // Contraintes des enfants : propriétés simples d au moins un type de nœud
+                for (const [nom_propriete, options] of Object.entries(dictionnaire(dictionnaire(proprietes)[CLEF_ENFANTS])))
+                {
+                    const avertir_contrainte = (message) => avertir_format(`contrainte ${type}.${CLEF_ENFANTS}.${nom_propriete} : ${message}`)
+                    const declarees = Object.keys(noeuds).map(type_enfant => proprietes_declarees(type_enfant)[nom_propriete]).filter(Boolean)
+                    if (!declarees.length)
+                        avertir_contrainte(`propriété inconnue`)
+                    else if (declarees.every(propriete => propriete.type === 'texte_riche'))
+                        avertir_contrainte(`seules les propriétés simples se contraignent pour les enfants`)
+                    for (const clef of Object.keys(dictionnaire(options)))
+                        if (!OPTIONS_REGLAGE.includes(clef))
+                            avertir_contrainte(`option inconnue ${clef} (${OPTIONS_REGLAGE.join(', ')})`)
+                }
+
                 for (const [nom_propriete, options] of Object.entries(dictionnaire(proprietes)))
                 {
+                    if (nom_propriete === CLEF_ENFANTS)
+                        continue
                     const avertir_contrainte = (message) => avertir_format(`contrainte ${type}.${nom_propriete} : ${message}`)
                     const propriete = proprietes_declarees(type)[nom_propriete]
                     if (type !== NOM_RACINE_ADN && !(type in noeuds))
@@ -340,11 +402,30 @@
                         avertir_contrainte(`propriété inconnue`)
                     else if (propriete.type === 'texte_riche')
                         verifier_options_texte(dictionnaire(options), avertir_contrainte)
+                    else if (propriete.type === 'liste')
+                    {
+                        for (const clef of Object.keys(dictionnaire(options)))
+                            if (![ 'valeur', 'nombre', 'champs' ].includes(clef))
+                                avertir_contrainte(`option inconnue ${clef} (valeur, nombre ou champs, pour une liste)`)
+                        if (dictionnaire(options).valeur !== undefined && !Array.isArray(options.valeur))
+                            avertir_contrainte(`valeur doit être une liste`)
+                        if (dictionnaire(options).nombre !== undefined && !nombre_valide(options.nombre))
+                            avertir_contrainte(`nombre invalide (${options.nombre})`)
+                        for (const [nom_champ, regle] of Object.entries(dictionnaire(dictionnaire(options).champs)))
+                        {
+                            if (!(nom_champ in dictionnaire(propriete.champs)))
+                                avertir_contrainte(`champ inconnu ${nom_champ}`)
+                            for (const clef of Object.keys(dictionnaire(regle)))
+                                if (!OPTIONS_REGLAGE.includes(clef))
+                                    avertir_contrainte(`champ ${nom_champ} : option inconnue ${clef} (${OPTIONS_REGLAGE.join(', ')})`)
+                        }
+                    }
                     else
                         for (const clef of Object.keys(dictionnaire(options)))
                             if (!OPTIONS_REGLAGE.includes(clef))
                                 avertir_contrainte(`option inconnue ${clef} (${OPTIONS_REGLAGE.join(', ')})`)
                 }
+            }
         }
     }
 ]

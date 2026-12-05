@@ -51,10 +51,85 @@
         mask-repeat:   no-repeat;
     }
 
-    .noeud.en-edition:has(> .editeur-texte):hover::before,
+    /* Au survol, seul le nœud le plus profond sous le pointeur, pas les boîtes qui le contiennent */
+    .noeud.en-edition:not([data-id="root"]):hover:not(:has(.noeud:hover))::before,
     .noeud.en-edition:has(> .editeur-texte):focus-within::after,
     .noeud.en-edition.selectionne::after {
         color: var(--c-vif);
+    }
+
+    /* Bord d un nœud à l édition : un clic sur cette bande (à cheval sur son bord, de largeur
+       constante à l écran, tracée comme les contours) sélectionne le nœud sans entrer dans son
+       texte. Seule la bande reçoit les clics (clip-path évidé) ; elle passe au-dessus du texte,
+       mais sous les nœuds enfants positionnés, qui la suivent */
+    .noeud.en-edition > .bord-noeud {
+        --l-bord: 0.25rem;
+
+        position: absolute;
+        top: calc(-1 * var(--l-bord) / var(--zoom-plan, 1));
+        left: calc(-1 * var(--l-bord) / var(--zoom-plan, 1));
+        width: calc(100% * var(--zoom-plan, 1) + 2 * var(--l-bord));
+        height: calc(100% * var(--zoom-plan, 1) + 2 * var(--l-bord));
+        transform: scale(calc(1 / var(--zoom-plan, 1)));
+        transform-origin: 0 0;
+
+        clip-path: polygon(evenodd,
+            0 0, 100% 0, 100% 100%, 0 100%, 0 0,
+            calc(2 * var(--l-bord)) calc(2 * var(--l-bord)),
+            calc(100% - 2 * var(--l-bord)) calc(2 * var(--l-bord)),
+            calc(100% - 2 * var(--l-bord)) calc(100% - 2 * var(--l-bord)),
+            calc(2 * var(--l-bord)) calc(100% - 2 * var(--l-bord)),
+            calc(2 * var(--l-bord)) calc(2 * var(--l-bord)));
+        cursor: default;
+    }
+
+    /* Nom d une boîte posée dans une toile, à l édition : au-dessus d elle, aligné sur sa gauche,
+       sur une ligne, à taille constante quel que soit le zoom, et lisible sur le fond de la
+       toile (--f-toile) : gris à 75 % de luminosité sur un fond qui en a moins de 50 %, à 25 %
+       sur les autres. Il est posé dans la racine, à côté de la boîte, pour qu une boîte qui rogne
+       ne le coupe pas. Le texte du nom (et lui seul) sélectionne ou déplace la boîte comme elle,
+       et son survol la montre.
+       Le nom recouvre la boîte (même place, taille et rotation, voir $placer_nom_boite dans
+       base.avec), et son ancre se pose au début du côté le plus haut,
+       tournée d autant : le nom suit la rotation, au-dessus du côté le plus droit */
+    .noeud > .nom-boite {
+        position: absolute;
+        width: 0;
+        height: 0;
+        pointer-events: none;
+    }
+
+    .noeud > .nom-boite > .ancre-nom {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 0;
+        height: 0;
+        transform-origin: 0 0;
+    }
+
+    .noeud > .nom-boite .texte-nom {
+        pointer-events: auto;
+        cursor: default;
+    }
+
+    .noeud.en-edition > .nom-boite:hover + .noeud.en-edition::before {
+        color: var(--c-vif);
+    }
+
+    .noeud > .nom-boite .texte-nom {
+        position: absolute;
+        left: 0;
+        bottom: 0;
+        padding-bottom: 0.25rem;
+        transform: scale(calc(1 / var(--zoom-plan, 1)));
+        transform-origin: 0 100%;
+
+        white-space: nowrap;
+        user-select: none;
+        color: lab(from var(--f-toile, var(--c-theme)) clamp(25, (50 - l) * 1000, 75) 0 0 / 0.8);
+
+        --l-fonte: 0.75rem;
     }
 
     /* Texte riche, à la lecture (texte-riche) comme à l édition (ProseMirror, qui reçoit la même
@@ -125,12 +200,32 @@
 
     $enfants_noeud = (noeud) => noeud.children ?? []
 
-    // À l édition, un clic ou le focus sélectionne le nœud le plus profond (voir
-    // section-edition-anicroche), et pas ses parents, qui reçoivent aussi l événement
-    $choisir_noeud_edition = () =>
+    // À l affichage : un nœud tourné dans le flux prend la place de sa rotation, la racine donne
+    // son fond au plan infini qui la contient, et une boîte de toile pose son nom sur elle (le
+    // nom, affiché juste avant elle, ne la trouve pas encore)
+    $monter_noeud_document = (element) =>
     {
-        if ($event.target.closest('.noeud') === $node)
-            $selectionner_noeud($document, $noeud.id)
+        $suivre_rotation(element)
+        if (element.dataset.id === 'root')
+            $propager_fond_toile(element)
+        if (element.previousElementSibling?.classList.contains('nom-boite'))
+            $placer_nom_boite(element.previousElementSibling)
+    }
+
+    // À l édition, un clic (n importe où dans un nœud qui n est pas un texte, sur le bord d un
+    // texte) ou le focus sélectionne le nœud le plus profond (voir section-edition-anicroche), et
+    // pas ses parents, qui reçoivent aussi l événement. L événement et le document sont passés
+    // par le gabarit, et le nœud lu sur l élément qui écoute (currentTarget) : la fonction peut
+    // venir d une autre instance (imbriquée), dont $event, $node et $noeud ne sont pas les siens
+    $choisir_noeud_edition = (evenement, document) =>
+    {
+        // Le nom d une boîte, posé dans la racine, sélectionne sa boîte
+        const nom = evenement.target.closest('.nom-boite')
+        if (nom)
+            return $selectionner_noeud(document, nom.dataset.boite)
+        const element = evenement.currentTarget
+        if (evenement.target.closest('.noeud') === element)
+            $selectionner_noeud(document, element.dataset.id)
     }
 ]
 
@@ -140,13 +235,21 @@
     data-type="$noeud.type"
     data-id="$noeud.id"
     style="$style_noeud($noeud, $parent)"
-    [$document] ? @click="$choisir_noeud_edition()"
-    [$document] ? @focusin="$choisir_noeud_edition()"
+    @mount="$monter_noeud_document($node)"
+    [$document] ? @click="$choisir_noeud_edition($event, $document)"
+    [$document] ? @focusin="$choisir_noeud_edition($event, $document)"
 >
+    @if [$document]
+        <span .bord-noeud>
     @for-each [$texte] of [$textes_noeud($noeud, $schema, $document)]
         @if [$document]
             editeur-texte [$document, $noeud.id, $texte.nom, $texte.propriete]
         @else
             texte-riche [$texte.blocs, $en_titre]
     @for-each [$enfant] of [$enfants_noeud($noeud)]
+        @if [$document & $noeud.id = root & $enfant.type = boite]
+            <span .nom-boite data-boite="$enfant.id" data-objet-plan style="$style_nom_boite($enfant)">
+                <span .ancre-nom>
+                    <span .texte-nom>
+                        "$nom_noeud($enfant)"
         noeud-document [$enfant, $schema, $document, $noeud, $en_titre]

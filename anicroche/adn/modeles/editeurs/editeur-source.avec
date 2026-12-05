@@ -45,7 +45,7 @@
     // éditeurs ne sont reconstruits que si la structure change, jamais à la frappe ; un réglage
     // modifié ne fait que restyler son nœud (voir $style_noeud)
     const sans_textes = (noeud) => Object.fromEntries(Object.entries(noeud)
-        .filter(([ , valeur ]) => !$textes_riches({ valeur }).length)
+        .filter(([ clef, valeur ]) => clef === 'children' || !$textes_riches({ valeur }).length)
         .map(([ clef, valeur ]) => [ clef, clef === 'children' ? valeur.map(sans_textes) : valeur ]))
     const structure = (noeud) => [ noeud.id, noeud.type, (noeud.children ?? []).map(structure) ]
 
@@ -68,7 +68,7 @@
         liste.push({
             id      : noeud.id,
             profondeur,
-            libelle : noeud.id === 'root' ? "Toile" : ($types_noeuds?.[noeud.type]?.libelle ?? noeud.type),
+            libelle : noeud.id === 'root' ? "Toile" : $nom_noeud(noeud),
             apercu  : apercu.length > 40 ? `${apercu.slice(0, 40)}…` : apercu
         })
         for (const enfant of noeud.children ?? [])
@@ -93,7 +93,19 @@
     {
         const element = conteneur?.querySelector(`.noeud[data-id="${CSS.escape(noeud.id)}"]`)
         if (element)
+        {
             element.style.cssText = $style_noeud(noeud, parent)
+            $suivre_rotation(element)
+        }
+        if (element && !parent)
+            $propager_fond_toile(element)
+        // Nom d une boîte de toile, posé à côté d elle (voir noeud-document)
+        const nom = parent?.id === 'root' && conteneur?.querySelector(`.nom-boite[data-boite="${CSS.escape(noeud.id)}"]`)
+        if (nom)
+        {
+            nom.querySelector('.texte-nom').textContent = $nom_noeud(noeud)
+            $placer_nom_boite(nom)
+        }
         for (const enfant of noeud.children ?? [])
             restyler(enfant, noeud)
     }

@@ -4,8 +4,12 @@
         overflow: hidden;
         touch-action: none;
 
-        background-color: var(--c-theme);
-        background-image: radial-gradient(circle, var(--c-moins) 0.0625rem, transparent 0.09375rem);
+        /* Fond du contenu (--f-toile, posé par lui : le fond d une toile), sinon celui du thème ;
+           points gris clair sur un fond sombre, gris foncé sur un fond clair */
+        background-color: var(--f-toile, var(--c-theme));
+        background-image: radial-gradient(circle, var(--c-points) 0.0625rem, transparent 0.09375rem);
+
+        --c-points: lab(from var(--f-toile, var(--c-theme)) clamp(25, (50 - l) * 1000, 75) 0 0 / 0.6);
 
         --l-ecart: 0;
     }
@@ -87,7 +91,7 @@
 # sur le pavé tactile, glissement sur le fond, du clic du milieu ou avec Espace enfoncé, d'un
 # doigt sur un écran tactile) et se zoome (Ctrl et molette, pincement), sans limite de place ;
 # il s'affiche d'abord cadré sur son contenu. Le calque expose sa vue (data-x, data-y, data-zoom, et --zoom-plan pour son contenu),
-# pour placer un nœud au centre de l'écran, ou mesurer sans le zoom. $clef : nom sous lequel la vue est gardée sur
+# pour placer un nœud à l'endroit visé, ou mesurer sans le zoom. $clef : nom sous lequel la vue est gardée sur
 # l'appareil (localStorage plan-infini:<clef>, effacé à la déconnexion), sinon elle ne l'est pas
 # Sans $commandes, ses commandes de zoom ne s'affichent pas : la page les place elle-même, et le
 # plan reçoit ses ordres par l'événement commande-plan ({ facteur } ou { cadrer }), et annonce
@@ -245,9 +249,10 @@
         appliquer()
     }
 
-    // Le fond (ou le calque, sans taille) déplace la vue ; un nœud garde ses clics (sélection,
-    // texte), sauf avec le clic du milieu ou Espace enfoncé
-    const sur_le_fond = (cible) => !cible.closest?.('.noeud:not([data-id="root"]), .commandes-plan')
+    // Le fond (ou le calque, sans taille) déplace la vue ; un nœud, ou un élément du contenu
+    // marqué data-objet-plan, garde ses clics (sélection, texte), sauf avec le clic du milieu ou
+    // Espace enfoncé
+    const sur_le_fond = (cible) => !cible.closest?.('.noeud:not([data-id="root"]), .commandes-plan, [data-objet-plan]')
 
     const sur_appui = (evenement) =>
     {
@@ -261,10 +266,17 @@
         element.setPointerCapture?.(evenement.pointerId)
         element.classList.add('deplacement')
         // Ni sélection de texte, ni défilement automatique du clic du milieu ; le navigateur ne
-        // retire alors plus le focus : un appui sur le fond quitte le texte en cours d édition
+        // retire alors plus le focus ni la sélection de texte : un appui sur le fond quitte le
+        // texte en cours d édition
         evenement.preventDefault()
-        if (sur_le_fond(evenement.target) && element.contains(window.document.activeElement))
-            window.document.activeElement.blur()
+        if (sur_le_fond(evenement.target))
+        {
+            if (element.contains(window.document.activeElement))
+                window.document.activeElement.blur()
+            const selection = window.getSelection()
+            if (selection?.rangeCount && element.contains(selection.anchorNode))
+                selection.removeAllRanges()
+        }
         geste = null
     }
 
@@ -305,12 +317,16 @@
             element?.classList.remove('deplacement')
     }
 
-    // Espace enfoncé (hors d un texte en cours d édition) : glisser déplace la vue
+    // Espace enfoncé (hors d un texte en cours d édition ou d un bouton qui a le focus) : glisser
+    // déplace la vue
     const edite = (cible) => cible?.isContentEditable || [ 'INPUT', 'TEXTAREA', 'SELECT' ].includes(cible?.tagName)
+
+    // Espace active aussi un bouton, un lien ou un choix qui a le focus : il le garde
+    const actionne = (cible) => !!cible?.closest?.('button, a[href], summary, [role="button"], [role="radio"], [role="checkbox"], [role="menuitem"], [role="tab"]')
 
     const sur_touche = (evenement) =>
     {
-        if (evenement.code !== 'Space' || edite(evenement.target))
+        if (evenement.code !== 'Space' || edite(evenement.target) || (evenement.type === 'keydown' && actionne(evenement.target)))
             return
         espace = evenement.type === 'keydown'
         element?.classList.toggle('espace', espace)

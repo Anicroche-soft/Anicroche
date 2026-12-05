@@ -147,8 +147,11 @@
         }
     }
 
-    // Textes riches d un nœud : ses propriétés qui sont des listes de blocs (format de ProseMirror)
-    $textes_riches = (noeud) => Object.values(noeud ?? {})
+    // Textes riches d un nœud : ses propriétés qui sont des listes de blocs (format de ProseMirror),
+    // hors de ses enfants (une liste vide d enfants passerait pour un texte vide)
+    $textes_riches = (noeud) => Object.entries(noeud ?? {})
+        .filter(([ clef ]) => clef !== 'children')
+        .map(([ , valeur ]) => valeur)
         .filter(valeur => Array.isArray(valeur) && valeur.every(bloc => typeof bloc?.type === 'string' && Array.isArray(bloc.content)))
 
     // Texte d une copie : celui de ses textes riches, un bloc par ligne
@@ -214,9 +217,119 @@
 
     $lien_morceau = (morceau) => $lien_sur(morceau?.marks?.find(marque => marque.type === 'lien')?.attrs?.href)
 
+    // Nom d un nœud dans l éditeur : le sien (une boîte), sinon le libellé de son type
+    $nom_noeud = (noeud) => (typeof noeud?.nom === 'string' && noeud.nom.trim()) || ($types_noeuds?.[noeud?.type]?.libelle ?? noeud?.type ?? '')
+
+    // Place du nom d une boîte de toile (voir noeud-document) à son premier affichage : son coin
+    // en haut à gauche, avant que $placer_nom_boite ne le pose sur elle
+    $style_nom_boite = (noeud) => `left: ${rem(noeud.x)}; top: ${rem(noeud.y)}`
+
+    // Pose le nom d une boîte de toile sur elle (même place, taille et rotation, d après son
+    // élément), et son ancre au début du côté dont la normale monte le plus à l écran, tournée de
+    // son quart de tour. Appelée à l affichage, à chaque modification de la boîte (editeur-source)
+    // et, dans l atelier, à chaque image : jamais une image avec le nom ailleurs
+    const ANCRES_NOM = [ [ 0, 0 ], [ 100, 0 ], [ 100, 100 ], [ 0, 100 ] ]
+
+    $placer_nom_boite = (nom) =>
+    {
+        const boite = nom?.nextElementSibling
+        const ancre = nom?.firstElementChild
+        if (!boite?.matches('.noeud') || boite.dataset.id !== nom.dataset.boite || !ancre)
+            return
+        const degres   = parseFloat(boite.style.rotate) || 0
+        const radians  = degres * Math.PI / 180
+        // Hauteur à l écran de la normale de chaque côté : haut, droite, bas, gauche
+        const hauteurs = [ -Math.cos(radians), Math.sin(radians), Math.cos(radians), -Math.sin(radians) ]
+        const cote     = hauteurs.reduce((meilleur, hauteur, i) => hauteur < hauteurs[meilleur] - 1e-6 ? i : meilleur, 0)
+        Object.assign(nom.style, {
+            left   : `${boite.offsetLeft}px`,
+            top    : `${boite.offsetTop}px`,
+            width  : `${boite.offsetWidth}px`,
+            height : `${boite.offsetHeight}px`,
+            rotate : `${degres}deg`
+        })
+        Object.assign(ancre.style, {
+            left   : `${ANCRES_NOM[cote][0]}%`,
+            top    : `${ANCRES_NOM[cote][1]}%`,
+            rotate : `${cote * 90}deg`
+        })
+    }
+
+    // Couleur d un fond, seulement sous la forme #rgb à #rrggbbaa (elle entre dans un style)
+    const COULEUR_FOND = /^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i
+
+    // Couleurs des fonds visibles d un nœud (groupe remplissage), la première au-dessus
+    const couleurs_fonds = (fonds) => (Array.isArray(fonds) ? fonds : [])
+        .filter(fond => fond?.visible !== false && fond?.type === 'couleur' && COULEUR_FOND.test(fond.couleur ?? ''))
+        .map(fond =>
+        {
+            const opacite = Math.round(Math.min(1, Math.max(0, Number(fond.opacite ?? 1))) * 1000) / 10
+            return `color-mix(in srgb, ${fond.couleur} ${opacite}%, transparent)`
+        })
+
+    // Un nœud tourné dans le flux occupe la place de son rectangle tourné (le rectangle qui le
+    // contient, à l écran) : la rotation CSS ne change pas la mise en page, des marges la
+    // compensent, d après sa taille (tenue à jour par un ResizeObserver : un texte qui s allonge).
+    // Un nœud positionné n en a pas besoin
+    const compenser_rotation = (element) =>
+    {
+        const degres = parseFloat(element.style.rotate) || 0
+        if (!degres || element.style.position === 'absolute')
+            return element.style.removeProperty('margin')
+        const radians = degres * Math.PI / 180
+        const largeur = element.offsetWidth
+        const hauteur = element.offsetHeight
+        const cos     = Math.abs(Math.cos(radians))
+        const sin     = Math.abs(Math.sin(radians))
+        const marge_x = (largeur * cos + hauteur * sin - largeur) / 2
+        const marge_y = (largeur * sin + hauteur * cos - hauteur) / 2
+        element.style.margin = `${marge_y}px ${marge_x}px`
+    }
+
+    const observateur_rotations = typeof ResizeObserver === 'function'
+        ? new ResizeObserver(entrees => entrees.forEach(entree => compenser_rotation(entree.target)))
+        : null
+
+    // À l affichage d un nœud et après chaque changement de son style (editeur-source)
+    $suivre_rotation = (element) =>
+    {
+        // Rien à mesurer dans le rendu côté serveur (mini-DOM sans mise en page)
+        if (typeof element?.style?.removeProperty !== 'function' || !observateur_rotations)
+            return
+        const tourne = (parseFloat(element.style.rotate) || 0) !== 0 && element.style.position !== 'absolute'
+        tourne ? observateur_rotations?.observe(element) : observateur_rotations?.unobserve(element)
+        compenser_rotation(element)
+    }
+
+    // Donne au plan infini qui contient une racine la couleur de son fond (--f-toile, voir
+    // plan-infini), à l affichage (noeud-document) et à chaque modification (editeur-source)
+    // (l élément monté peut n être rattaché au plan qu à l image suivante)
+    $propager_fond_toile = (element, essai = true) =>
+    {
+        const plan = element?.closest('.plan-infini')
+        if (!plan)
+            return essai && element && requestAnimationFrame(() => $propager_fond_toile(element, false))
+        const couleur = element.style.getPropertyValue('--f-racine').trim()
+        couleur ? plan.style.setProperty('--f-toile', couleur) : plan.style.removeProperty('--f-toile')
+    }
+
     $style_noeud = (noeud, parent = null) =>
     {
         const styles = {}
+
+        // Fonds en couches d images : une couleur est un dégradé d une seule couleur, pour se
+        // superposer aux autres. Ceux de la racine deviennent celui du plan infini qui la
+        // contient (le premier), la racine d une toile n ayant pas de taille (voir
+        // $propager_fond_toile)
+        const couleurs = couleurs_fonds(noeud.fonds)
+        if (couleurs.length && parent)
+            styles['background-image'] = couleurs.map(couleur => `linear-gradient(${couleur}, ${couleur})`).join(', ')
+        if (couleurs.length && !parent)
+            styles['--f-racine'] = couleurs[0]
+
+        // Rotation autour du centre (rotate, et non transform, que d autres outils emploient)
+        if (Number.isFinite(noeud.rotation) && noeud.rotation % 360 !== 0)
+            styles.rotate = `${noeud.rotation}deg`
 
         if (noeud.direction)
             styles['flex-direction'] = noeud.direction === 'horizontale' ? 'row' : 'column'
@@ -1165,7 +1278,8 @@
     // communes à l édition (section-edition-anicroche) et à l atelier (page-atelier), qui
     // appellent $ecouter_selection et $oublier_selection. Un clic ou le focus hors des nœuds
     // désélectionne, sauf dans les réglages et les zones marquées data-garder-selection (zones
-    // de l atelier, boutons qui ouvrent les tiroirs), ainsi qu Échap
+    // de l atelier, boutons qui ouvrent les tiroirs), ainsi qu Échap ; les flèches
+    // déplacent le nœud sélectionné
 
     // Nœud sélectionné dans l un des documents (ses réglages s affichent dans le panneau ou le
     // tiroir) : { document, id }. $version_edition change avec la structure ou les réglages d un
@@ -1194,7 +1308,10 @@
             return
         const chercher = (json) => json.id === id ? json : (json.children ?? []).map(chercher).find(Boolean)
         const json     = chercher(document.to_json().root)
-        const textes   = $textes_riches(json)
+        // Textes riches d après le schéma : une liste vide (fonds) ressemblerait à un texte vide
+        const textes   = Object.entries(document.trame.properties(document.doc, id))
+            .filter(([ , propriete ]) => propriete.type === 'rich_text')
+            .map(([ nom ]) => json?.[nom] ?? [])
         const lire     = (blocs) => blocs.map(bloc => (bloc.content ?? []).map(morceau => morceau.text ?? lire([ morceau ])).join('')).join('')
         if (!textes.length || textes.some(blocs => lire(blocs).trim() !== ''))
             return
@@ -1203,17 +1320,29 @@
             document.remove(id)
     }
 
+    // Élément d un nœud. Plusieurs documents ont une racine root : il est cherché dans celui du
+    // document
+    const element_noeud = (document, id) =>
+        [ ...window.document.querySelectorAll(`.noeud.en-edition[data-id="${CSS.escape(id)}"]`) ]
+            .find(element => element.closest('.editeur-source')?.dataset.document === document.provider.url) ?? null
+
+    // Marque l élément du nœud sélectionné ; à rappeler quand son élément a pu être recréé (nœud
+    // déplacé)
+    $marquer_selection = () =>
+    {
+        element_selectionne?.classList.remove('selectionne')
+        const { document, id } = $selection_edition ?? {}
+        element_selectionne = document ? element_noeud(document, id) : null
+        element_selectionne?.classList.add('selectionne')
+    }
+
     $selectionner_noeud = (document, id) =>
     {
         if ($selection_edition?.document === document && $selection_edition?.id === id)
             return
         retirer_si_vide($selection_edition)
-        // Plusieurs documents ont une racine root : l élément est cherché dans celui du document
-        element_selectionne?.classList.remove('selectionne')
-        element_selectionne = [ ...window.document.querySelectorAll(`.noeud.en-edition[data-id="${CSS.escape(id)}"]`) ]
-            .find(element => element.closest('.editeur-source')?.dataset.document === document.provider.url) ?? null
-        element_selectionne?.classList.add('selectionne')
         $selection_edition = { document, id }
+        $marquer_selection()
     }
 
     const garder_selection = (cible) => !!cible?.closest?.('.noeud.en-edition, .panneau-reglages, [data-tiroir="reglages"], [data-garder-selection]')
@@ -1233,16 +1362,120 @@
         deselectionner()
     }
 
-    // Échap quitte le nœud sélectionné (et le texte en cours d édition), sauf quand une
-    // fenêtre ouverte (tiroir, boîte de dialogue) le reçoit pour se fermer
+    // Quitte le texte en cours d édition dans ce conteneur (ou n importe où) : le focus, et la
+    // sélection de texte, que le navigateur laisserait affichée
+    $quitter_texte = (conteneur = window.document.body) =>
+    {
+        if (conteneur.contains(window.document.activeElement) && window.document.activeElement !== window.document.body)
+            window.document.activeElement.blur()
+        const selection = window.getSelection()
+        if (selection?.rangeCount && conteneur.contains(selection.anchorNode))
+            selection.removeAllRanges()
+    }
+
+    // Échap quitte le texte en cours d édition en gardant son nœud sélectionné, puis, une
+    // seconde fois, le nœud sélectionné ; sauf quand une fenêtre ouverte (tiroir, boîte de
+    // dialogue) le reçoit pour se fermer
     const sur_echap = (evenement) =>
     {
         if (evenement.key !== 'Escape' || !$selection_edition || window.document.querySelector('dialog[open]'))
             return
         const actif = window.document.activeElement
-        if (actif?.closest?.('.noeud.en-edition'))
-            actif.blur()
-        deselectionner()
+        const noeud = actif?.closest?.('.noeud.en-edition')
+        if (!noeud)
+            return deselectionner()
+        $quitter_texte(noeud)
+        $selectionner_noeud($selection_edition.document, noeud.dataset.id)
+    }
+
+    // Flèches (hors d un texte ou d un champ en cours d édition) : un nœud positionné se
+    // déplace d un pixel (de dix avec Maj) ; un nœud dans le flux change de place parmi ses frères
+    // dans le flux. Sur l axe de son parent, il passe le frère voisin ; sur l autre axe (lignes
+    // ou colonnes renvoyées à la ligne), il prend la place du frère le plus proche dans la ligne
+    // voisine, ce qui peut le faire passer plusieurs frères
+    const FLECHES = {
+        arrowleft  : { dx: -1, dy: 0 },
+        arrowright : { dx: 1, dy: 0 },
+        arrowup    : { dx: 0, dy: -1 },
+        arrowdown  : { dx: 0, dy: 1 }
+    }
+
+    const deplacer_selection = (fleche, grand_pas) =>
+    {
+        const { document, id } = $selection_edition ?? {}
+        const noeud = document && id !== 'root' ? document.resolve().nodes.get(id) : null
+        if (!noeud?.parent)
+            return
+        const lire = (id, nom) => document.trame.read(document.doc, id, nom)
+
+        if (lire(noeud.id, 'positionne'))
+        {
+            const pas = grand_pas ? 10 : 1
+            document.doc.transact(() =>
+            {
+                if (fleche.dx)
+                    noeud.map.set('x', (lire(noeud.id, 'x') ?? 0) + fleche.dx * pas)
+                if (fleche.dy)
+                    noeud.map.set('y', (lire(noeud.id, 'y') ?? 0) + fleche.dy * pas)
+            })
+            return
+        }
+
+        const element = element_noeud(document, noeud.id)
+        if (!element)
+            return
+        const dans_flux = (enfant) => !lire(enfant.id, 'positionne')
+        const freres    = noeud.parent.children.filter(dans_flux)
+        const rang      = freres.indexOf(noeud)
+        const en_ligne  = lire(noeud.parent.id, 'direction') === 'horizontale'
+        const sens      = fleche.dx || fleche.dy
+
+        let cible = null
+        if (en_ligne === !!fleche.dx)
+            cible = freres[rang + sens] ?? null
+        else
+        {
+            // Frères au-delà du nœud dans le sens de la flèche, rangés par ligne (la plus proche
+            // d abord), puis par distance le long de la ligne
+            const boite    = element.getBoundingClientRect()
+            const milieu   = (rect, horizontal) => horizontal ? rect.left + rect.width / 2 : rect.top + rect.height / 2
+            const vertical = !!fleche.dy
+            const candidats = freres
+                .filter(frere => frere !== noeud)
+                .map(frere => ({ frere, rect: element_noeud(document, frere.id)?.getBoundingClientRect() }))
+                .filter(({ rect }) => rect && (vertical
+                    ? (sens > 0 ? rect.top >= boite.bottom - 1 : rect.bottom <= boite.top + 1)
+                    : (sens > 0 ? rect.left >= boite.right - 1 : rect.right <= boite.left + 1)))
+                .map(candidat => ({
+                    ...candidat,
+                    ecart  : Math.abs(milieu(candidat.rect, !vertical) - milieu(boite, !vertical)),
+                    long   : Math.abs(milieu(candidat.rect, vertical) - milieu(boite, vertical))
+                }))
+            const ligne = Math.min(...candidats.map(candidat => candidat.ecart))
+            cible = candidats
+                .filter(candidat => candidat.ecart <= ligne + 1)
+                .sort((a, b) => a.long - b.long)[0]?.frere ?? null
+        }
+        if (!cible)
+            return
+
+        // L index de move compte les frères sans le nœud : celui de la cible place le nœud après
+        // elle vers l avant, avant elle vers l arrière
+        document.move(noeud.id, noeud.parent.id, noeud.parent.children.indexOf(cible))
+        requestAnimationFrame(() => requestAnimationFrame(() => $marquer_selection()))
+    }
+
+    const edite = (cible) => cible?.isContentEditable || [ 'INPUT', 'TEXTAREA', 'SELECT' ].includes(cible?.tagName)
+
+    const sur_fleche = (evenement) =>
+    {
+        const fleche = FLECHES[evenement.key.toLowerCase()]
+        if (!fleche || !$selection_edition || evenement.ctrlKey || evenement.metaKey || evenement.altKey
+            || edite(evenement.target) || evenement.target.closest?.('[role="toolbar"]')
+            || window.document.querySelector('dialog[open]:not(.extensible)'))
+            return
+        evenement.preventDefault()
+        deplacer_selection(fleche, evenement.shiftKey)
     }
 
     $ecouter_selection = () =>
@@ -1250,6 +1483,7 @@
         window.document.addEventListener('pointerdown', sur_evenement_hors)
         window.document.addEventListener('focusin', sur_evenement_hors)
         window.document.addEventListener('keydown', sur_echap)
+        window.document.addEventListener('keydown', sur_fleche)
     }
 
     // En quittant l édition, la sélection est oubliée
@@ -1258,6 +1492,7 @@
         window.document.removeEventListener('pointerdown', sur_evenement_hors)
         window.document.removeEventListener('focusin', sur_evenement_hors)
         window.document.removeEventListener('keydown', sur_echap)
+        window.document.removeEventListener('keydown', sur_fleche)
         retirer_si_vide($selection_edition)
         element_selectionne = null
         $selection_edition  = null

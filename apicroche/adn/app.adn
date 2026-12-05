@@ -75,6 +75,8 @@ groupes_proprietes : {
         positionne : { type : booleen, defaut : :( }
         x          : { type : nombre, defaut : 0 }
         y          : { type : nombre, defaut : 0 }
+        # En degrés, dans le sens horaire, autour du centre du nœud (le site l écrit modulo 360)
+        rotation   : { type : nombre, defaut : 0 }
     }
     taille : {
         largeur_mode : { type : texte, valeurs : [ fixe, contenu, contenant ], defaut : contenant }
@@ -97,6 +99,19 @@ groupes_proprietes : {
     debordement : {
         rogner : { type : booleen, defaut : :( }
     }
+    # Fonds d un nœud, superposés : le premier de la liste s affiche au-dessus des autres.
+    # Seulement des couleurs pour l instant (plus tard, des dégradés et des images)
+    remplissage : {
+        fonds : {
+            type   : liste
+            champs : {
+                type    : { type : texte, valeurs : [ couleur ], defaut : couleur }
+                couleur : { type : texte, defaut : "#d9d9d9" }
+                opacite : { type : nombre, min : 0, max : 1, defaut : 1 }
+                visible : { type : booleen, defaut : :) }
+            }
+        }
+    }
     # Typographie d un texte, que ses portions peuvent remplacer (marques police, taille, interligne)
     typographie : {
         police       : { type : texte, valeurs : [ sans, serif, mono ], defaut : sans }
@@ -106,9 +121,25 @@ groupes_proprietes : {
 }
 
 types_noeuds : {
+    # Boîte : contient d autres nœuds, qu elle dispose (ou qui y sont placés librement)
+    boite : {
+        libelle : Boîte
+        groupes : [ disposition, position, taille, espacements, debordement, remplissage ]
+        enfants : [ boite, texte ]
+        # Nom affiché au-dessus d une boîte de toile, à l édition, et dans l arborescence
+        proprietes : {
+            nom : { type : texte, defaut : "" }
+        }
+        defauts : {
+            largeur_mode : fixe
+            largeur      : 200
+            hauteur_mode : fixe
+            hauteur      : 200
+        }
+    }
     texte : {
         libelle    : Texte
-        groupes    : [ position, taille, espacements, debordement, typographie ]
+        groupes    : [ position, taille, espacements, debordement, remplissage, typographie ]
         defauts    : {
             ecart_vertical : 12
         }
@@ -146,6 +177,7 @@ types_formats : {
                 ecart_vertical        : { valeur : 12 }
                 ecart_horizontal      : { valeur : 12 }
                 rogner                : { valeur : :( }
+                fonds                 : { valeur : [] }
             }
             texte : {
                 contenu : {
@@ -166,6 +198,8 @@ types_formats : {
                 ecart_vertical   : { valeur : 12 }
                 ecart_horizontal : { valeur : 12 }
                 rogner           : { valeur : :( }
+                fonds            : { valeur : [] }
+                rotation         : { valeur : 0 }
             }
         }
     }
@@ -186,6 +220,7 @@ types_formats : {
                 ecart_vertical        : { valeur : 12 }
                 ecart_horizontal      : { valeur : 12 }
                 rogner                : { valeur : :( }
+                fonds                 : { valeur : [] }
             }
             texte : {
                 # La police, la taille et l interligne du texte sont imposés, même à une portion
@@ -205,15 +240,17 @@ types_formats : {
                 police           : { valeur : sans }
                 taille_texte     : { valeur : 16 }
                 interligne       : { valeur : 1.25 }
+                fonds            : { valeur : [] }
+                rotation         : { valeur : 0 }
             }
         }
     }
 
-    # Plan infini, qui peut être vide : la racine n a pas de taille, et ses textes y sont placés
-    # librement (toujours positionnés), larges d une taille fixe ou de leur contenu ; tout le
-    # reste se règle
+    # Plan infini, qui peut être vide : la racine n a pas de taille, et ses nœuds (textes et
+    # boîtes) y sont placés librement (toujours positionnés), d une taille fixe ou de leur
+    # contenu ; dans une boîte, ils suivent leurs propres réglages ; tout le reste se règle
     toile : {
-        noeuds      : [ texte ]
+        noeuds      : [ texte, boite ]
         nombre      : 0-N
         contraintes : {
             racine : {
@@ -227,12 +264,23 @@ types_formats : {
                 marge_bas    : { valeur : 0 }
                 marge_gauche : { valeur : 0 }
                 rogner       : { valeur : :( }
+                # Le fond de la toile : une seule couleur, opaque
+                fonds        : {
+                    nombre : 1-1
+                    champs : {
+                        couleur : { defaut : "#ffffff" }
+                        opacite : { valeur : 1 }
+                        visible : { valeur : :) }
+                    }
+                }
+                enfants      : {
+                    positionne   : { valeur : :) }
+                    largeur_mode : { valeurs : [ fixe, contenu ] }
+                    hauteur_mode : { valeurs : [ fixe, contenu ] }
+                }
             }
             texte : {
-                positionne   : { valeur : :) }
-                largeur_mode : { valeurs : [ fixe, contenu ], defaut : fixe }
-                largeur      : { defaut : 320 }
-                hauteur_mode : { valeurs : [ fixe, contenu ], defaut : contenu }
+                largeur : { defaut : 320 }
             }
         }
     }
