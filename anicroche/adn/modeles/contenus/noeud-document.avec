@@ -10,28 +10,51 @@
         column-gap: var(--ecart-horizontal, 0);
     }
 
-    /* À l édition, le contour d un nœud de texte est tracé sur son bord, à l intérieur (décalé
-       de son épaisseur), sans occuper de place */
-    .noeud.en-edition:has(> .editeur-texte) {
-        outline: 0.0625rem dashed transparent;
-        outline-offset: -0.0625rem;
-
-        transition: outline-color var(--d-animation);
+    /* À l édition, les contours d un nœud sont tracés sur son bord, à l intérieur, sans occuper
+       de place, par-dessus son contenu : en pointillés au survol (::before), plein au focus ou à
+       la sélection (::after, qui recouvre le premier), chacun apparaissant et s effaçant en
+       douceur. Leur épaisseur ne suit pas le zoom d un plan infini (--zoom-plan) : ils sont
+       tracés à l échelle de l écran (agrandis du zoom, puis réduits d autant), car le navigateur
+       arrondit les épaisseurs et les tailles des masques trop fines à l échelle du plan ; une
+       ombre intérieure plutôt qu un outline, et des pointillés découpés par un masque. Seule
+       leur couleur change en douceur (currentColor), jamais leur épaisseur */
+    .noeud.en-edition {
+        --l-contour: 0.125rem;
+        --l-tiret:   0.25rem;
     }
 
-    .noeud.en-edition:has(> .editeur-texte):hover {
-        outline-color: var(--c-vif);
+    .noeud.en-edition::before,
+    .noeud.en-edition::after {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: calc(100% * var(--zoom-plan, 1));
+        height: calc(100% * var(--zoom-plan, 1));
+        transform: scale(calc(1 / var(--zoom-plan, 1)));
+        transform-origin: 0 0;
+        pointer-events: none;
+
+        color: transparent;
+        box-shadow: inset 0 0 0 var(--l-contour) currentColor;
+        transition: color var(--d-animation);
     }
 
-    .noeud.en-edition:has(> .editeur-texte):focus-within {
-        outline-style: solid;
-        outline-color: var(--c-vif);
+    /* Tirets droits, partant du coin en haut à gauche : un masque par bord */
+    .noeud.en-edition::before {
+        --tirets-horizontaux: repeating-linear-gradient(to right, black 0 var(--l-tiret), transparent var(--l-tiret) calc(2 * var(--l-tiret)));
+        --tirets-verticaux:   repeating-linear-gradient(to bottom, black 0 var(--l-tiret), transparent var(--l-tiret) calc(2 * var(--l-tiret)));
+
+        mask-image:    var(--tirets-horizontaux), var(--tirets-horizontaux), var(--tirets-verticaux), var(--tirets-verticaux);
+        mask-position: top, bottom, left, right;
+        mask-size:     100% var(--l-contour), 100% var(--l-contour), var(--l-contour) 100%, var(--l-contour) 100%;
+        mask-repeat:   no-repeat;
     }
 
-    /* Nœud sélectionné (ses réglages sont affichés) : contour plein, même sans le focus */
-    .noeud.en-edition.selectionne {
-        outline: 0.0625rem solid var(--c-vif);
-        outline-offset: -0.0625rem;
+    .noeud.en-edition:has(> .editeur-texte):hover::before,
+    .noeud.en-edition:has(> .editeur-texte):focus-within::after,
+    .noeud.en-edition.selectionne::after {
+        color: var(--c-vif);
     }
 
     /* Texte riche, à la lecture (texte-riche) comme à l édition (ProseMirror, qui reçoit la même

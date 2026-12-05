@@ -535,7 +535,7 @@ $puce  = creer
             <div .toile-atelier>
                 @key [$toile_affichee.nom]
                     @if [$toile_affichee]
-                        plan-infini [$clef : "$anicroche_gestion.id/$toile_affichee.nom", $commandes : :(]
+                        plan-infini [$clef : "$anicroche_gestion.id/$toile_affichee.nom", $commandes : :(, $grille : :)]
                             editeur-source [$toile_affichee, $atelier : :)]
 
             # Sur petit écran, la carte de gauche se réduit au retour et à l état de la

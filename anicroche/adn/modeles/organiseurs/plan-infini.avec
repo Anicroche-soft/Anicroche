@@ -34,6 +34,24 @@
         transform-origin: 0 0;
     }
 
+    /* Grille des pixels du document, par-dessus le contenu ; son pas et son décalage suivent la
+       vue ; elle n apparaît qu à partir d un zoom de 500 %. Ses lignes, découpées par le masque dans le
+       filtre de ce qu elles recouvrent, sont grises à 75 % de luminosité sur ce qui en a moins de
+       50 %, à 25 % sur le reste : seuil (niveaux de gris, contraste extrême), inversion, puis
+       contraste réduit de moitié ; traits d un pixel de l appareil (--l-trait) */
+    .plan-infini > .grille-pixels {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        visibility: hidden;
+        opacity: 0.125;
+
+        backdrop-filter: grayscale(1) contrast(1000) invert(1) contrast(0.5);
+        mask-image:
+            linear-gradient(to right, black var(--l-trait, 1px), transparent var(--l-trait, 1px)),
+            linear-gradient(to bottom, black var(--l-trait, 1px), transparent var(--l-trait, 1px));
+    }
+
     .plan-infini > .commandes-plan {
         position: absolute;
         z-index: 1;
@@ -68,20 +86,22 @@
 # Plan infini : son contenu (@stud), placé à l'origine du plan, se déplace (molette, deux doigts
 # sur le pavé tactile, glissement sur le fond, du clic du milieu ou avec Espace enfoncé, d'un
 # doigt sur un écran tactile) et se zoome (Ctrl et molette, pincement), sans limite de place ;
-# il s'affiche d'abord cadré sur son contenu. Le calque expose sa vue (data-x, data-y, data-zoom),
+# il s'affiche d'abord cadré sur son contenu. Le calque expose sa vue (data-x, data-y, data-zoom, et --zoom-plan pour son contenu),
 # pour placer un nœud au centre de l'écran, ou mesurer sans le zoom. $clef : nom sous lequel la vue est gardée sur
 # l'appareil (localStorage plan-infini:<clef>, effacé à la déconnexion), sinon elle ne l'est pas
 # Sans $commandes, ses commandes de zoom ne s'affichent pas : la page les place elle-même, et le
 # plan reçoit ses ordres par l'événement commande-plan ({ facteur } ou { cadrer }), et annonce
 # son zoom par l'événement vue-plan ({ pourcentage }), qui remonte jusqu'à elle
-@args [$clef : :o, $commandes : :)]
+# Avec $grille, la grille des pixels apparaît à partir d'un zoom de 500 %
+@args [$clef : :o, $commandes : :), $grille : :(]
 
 @script [
-    const ZOOM_MIN   = 0.1
-    const ZOOM_MAX   = 8
-    const PAS_POINTS = 24
-    const MARGE      = 48
-    const PREFIXE    = 'plan-infini:'
+    const ZOOM_MIN    = 0.1
+    const ZOOM_MAX    = 32
+    const ZOOM_GRILLE = 5
+    const PAS_POINTS  = 24
+    const MARGE       = 48
+    const PREFIXE     = 'plan-infini:'
 
     // Zoom affiché par les commandes, en pour cent
     $pourcentage_plan = 100
@@ -90,6 +110,7 @@
     const vue = { x: 0, y: 0, zoom: 1 }
     let element      = null
     let calque       = null
+    let grille       = null
     let observateur  = null
     let enregistreur = null
     let espace       = false
@@ -104,10 +125,18 @@
             return
         calque.style.transform = `translate(${vue.x}px, ${vue.y}px) scale(${vue.zoom})`
         calque.dataset.zoom    = String(vue.zoom)
+        calque.style.setProperty('--zoom-plan', String(vue.zoom))
         calque.dataset.x       = String(vue.x)
         calque.dataset.y       = String(vue.y)
         element.style.backgroundSize     = `${PAS_POINTS * vue.zoom}px ${PAS_POINTS * vue.zoom}px`
         element.style.backgroundPosition = `${vue.x}px ${vue.y}px`
+        if (grille)
+        {
+            grille.style.visibility = vue.zoom < ZOOM_GRILLE ? '' : 'visible'
+            grille.style.setProperty('--l-trait', `${1 / (window.devicePixelRatio || 1)}px`)
+            grille.style.maskSize     = `${vue.zoom}px ${vue.zoom}px`
+            grille.style.maskPosition = `${vue.x}px ${vue.y}px`
+        }
         $pourcentage_plan = Math.round(vue.zoom * 100)
         element.dispatchEvent(new CustomEvent('vue-plan', { bubbles: true, detail: { pourcentage: $pourcentage_plan } }))
 
@@ -305,6 +334,7 @@
     {
         element = $node
         calque  = element.querySelector(':scope > .calque-plan')
+        grille  = element.querySelector(':scope > .grille-pixels')
         element.addEventListener('commande-plan', sur_commande)
         element.addEventListener('wheel', sur_molette, { passive: false })
         element.addEventListener('dragstart', sans_glisser)
@@ -324,12 +354,15 @@
         window.removeEventListener('keyup', sur_touche)
         element = null
         calque  = null
+        grille  = null
     }
 ]
 
 <div .plan-infini @mount="$monter_plan()" @unmount="$demonter_plan()">
     <div .calque-plan data-zoom="1">
         @stud
+    @if [$grille]
+        <div .grille-pixels>
     @if [$commandes]
         <div .commandes-plan data-garder-selection>
             <button type="button" title="Dézoomer" @click="$zoomer_plan(0.8)">
