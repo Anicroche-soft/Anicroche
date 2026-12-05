@@ -6,16 +6,20 @@
         if (!conteneur)
             return
 
-        const labels = Array.from(conteneur.querySelectorAll(':scope > label'))
-        const inputs = labels
+        // Les options sont relues à chaque fois : la liste peut changer sans que le champ soit
+        // remonté (autres choix permis pour un autre élément)
+        const lire_labels = () => Array.from(conteneur.querySelectorAll(':scope > label'))
+        const lire_inputs = () => lire_labels()
             .map(label => label.querySelector('input[type="radio"]'))
             .filter(Boolean)
 
-        let timer_redimensionnement = null  // ← ajout
+        let timer_redimensionnement = null
 
-        const actualiser = (sans_transition = false) =>  // ← paramètre
+        const actualiser = (sans_transition = false) =>
         {
-            const selectionne = labels.find(label => {
+            const labels      = lire_labels()
+            const selectionne = labels.find(label =>
+            {
                 const input = label.querySelector('input[type="radio"]')
                 return input && input.checked
             }) || labels[0]
@@ -30,7 +34,6 @@
             const rect_label     = selectionne.getBoundingClientRect()
             const echelle        = conteneur.offsetWidth ? rect_conteneur.width / conteneur.offsetWidth : 1
 
-            // ← bloc ajouté
             if (sans_transition)
             {
                 conteneur.style.setProperty('--d-animation', '0s')
@@ -47,24 +50,31 @@
         {
             requestAnimationFrame(() =>
             {
+                const inputs      = lire_inputs()
                 const selectionne = inputs.find(input => input.checked) || inputs[0]
                 if (selectionne)
                     selectionne.focus()
             })
         }
 
-        $vars.observateur_choix_unique = new ResizeObserver(() => actualiser(true))
-        $vars.inputs_choix_unique = inputs
+        $vars.observateur_choix_unique    = new ResizeObserver(() => actualiser(true))
+        $vars.conteneur_choix_unique      = conteneur
         $vars.sur_changement_choix_unique = sur_changement
-        $vars.sur_clic_choix_unique = sur_clic
+        $vars.sur_clic_choix_unique       = sur_clic
 
-        // L option choisie peut changer sans clic (valeur venue d ailleurs) : le fond suit
-        $vars.observateur_coche_choix_unique = new MutationObserver(() => actualiser())
-        inputs.forEach(input => $vars.observateur_coche_choix_unique.observe(input, { attributes: true, attributeFilter: [ 'checked' ] }))
+        // L option choisie peut changer sans clic (valeur venue d ailleurs), et les options
+        // elles-mêmes : le fond suit, et les nouvelles options sont observées
+        const observer_labels = () => lire_labels().forEach(label => $vars.observateur_choix_unique.observe(label))
+        $vars.observateur_coche_choix_unique = new MutationObserver(() =>
+        {
+            observer_labels()
+            actualiser()
+        })
+        $vars.observateur_coche_choix_unique.observe(conteneur, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: [ 'checked' ] })
 
         $vars.observateur_choix_unique.observe(conteneur)
-        labels.forEach(label => $vars.observateur_choix_unique.observe(label))
-        inputs.forEach(input => input.addEventListener('change', sur_changement))
+        observer_labels()
+        conteneur.addEventListener('change', sur_changement)
         noeud.addEventListener('click', sur_clic)
 
         requestAnimationFrame(() =>
@@ -78,8 +88,8 @@
 
     $demonter_choix_unique = () =>
     {
-        if ($vars.inputs_choix_unique && $vars.sur_changement_choix_unique)
-            $vars.inputs_choix_unique.forEach(input => input.removeEventListener('change', $vars.sur_changement_choix_unique))
+        if ($vars.conteneur_choix_unique && $vars.sur_changement_choix_unique)
+            $vars.conteneur_choix_unique.removeEventListener('change', $vars.sur_changement_choix_unique)
 
         if ($vars.sur_clic_choix_unique)
             $node.removeEventListener('click', $vars.sur_clic_choix_unique)
