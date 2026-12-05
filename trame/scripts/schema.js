@@ -1,17 +1,22 @@
 // Lecture et vérification du schéma d'un document :
 // {
 //     version    : 1,
-//     nodes      : { <type> : { children: [types], min_children: n, max_children: n, properties: { <nom> : propriété } } },
+//     nodes      : { <type> : { children: [types], min_children: n, max_children: n, properties: { <nom> : propriété },
+//                               child_properties: { <nom> : { default, fixed, values, min, max } } } },
 //     migrations : { <version> : (doc, Y) => … }
 // }
 // Une propriété est rich_text ({ type: rich_text, blocks: [types], containers: { <type> : [types] },
 // max_blocks: n, marks: [types] }, les blocs de containers contenant d'autres blocs),
 // text, number ou boolean ({ type, default, fixed }, avec values pour un texte, min et max pour un
-// nombre). Le schéma peut venir d'un fichier adn : les nombres y sont acceptés sous forme de texte
+// nombre), ou list ({ type: list, fields: { <nom> : propriété simple }, min_items: n, max_items: n,
+// fixed }) : une liste d'éléments, chacun avec ses champs (un Y.Array de Y.Map). child_properties remplace des options des propriétés simples de ses enfants, quel que
+// soit leur type (seules les options données). Le schéma peut venir d'un fichier adn : les nombres
+// y sont acceptés sous forme de texte
 
 export const RACINE = 'root'
 
-const TYPES_PROPRIETES = [ 'rich_text', 'text', 'number', 'boolean' ]
+const TYPES_PROPRIETES = [ 'rich_text', 'text', 'number', 'boolean', 'list' ]
+const TYPES_SIMPLES    = [ 'text', 'number', 'boolean' ]
 const CLEFS_RESERVEES  = [ 'id', 'type', 'parent', 'order', 'hidden', 'locked', 'children' ]
 
 const liste = (valeur) =>
@@ -32,6 +37,32 @@ const lire_propriete = (brute, contexte) =>
     const propriete = typeof brute === 'string' ? { type: brute } : brute
     if (!propriete || !TYPES_PROPRIETES.includes(propriete.type))
         throw new Error(`${contexte} : type de propriété attendu parmi ${TYPES_PROPRIETES.join(', ')}`)
+
+    if (propriete.type === 'list')
+    {
+        const fields = {}
+        for (const [ nom, champ ] of Object.entries(propriete.fields ?? {}))
+        {
+            const lu = lire_propriete(champ, `${contexte}.fields.${nom}`)
+            if (!TYPES_SIMPLES.includes(lu.type))
+                throw new Error(`${contexte}.fields.${nom} : champ simple attendu (${TYPES_SIMPLES.join(', ')})`)
+            fields[nom] = lu
+        }
+        if (!Object.keys(fields).length)
+            throw new Error(`${contexte}.fields : au moins un champ attendu`)
+        if (propriete.fixed !== undefined && propriete.fixed !== null && !Array.isArray(propriete.fixed))
+            throw new Error(`${contexte}.fixed : liste attendue`)
+        const lue = {
+            type      : 'list',
+            fields,
+            min_items : nombre(propriete.min_items, `${contexte}.min_items`, 0) ?? 0,
+            max_items : nombre(propriete.max_items, `${contexte}.max_items`),
+            fixed     : propriete.fixed ?? null
+        }
+        if (lue.max_items !== null && lue.min_items > lue.max_items)
+            throw new Error(`${contexte} : min_items plus grand que max_items`)
+        return lue
+    }
 
     if (propriete.type !== 'rich_text')
     {
@@ -88,6 +119,44 @@ const lire_propriete = (brute, contexte) =>
     }
 }
 
+const OPTIONS_ENFANTS = [ 'default', 'fixed', 'values', 'min', 'max' ]
+
+// Options imposées aux propriétés des enfants : seules celles qui sont données
+const lire_proprietes_enfants = (brutes, contexte) =>
+{
+    const lues = {}
+    for (const [ nom, options ] of Object.entries(brutes ?? {}))
+    {
+        if (CLEFS_RESERVEES.includes(nom))
+            throw new Error(`${contexte}.${nom} : nom réservé (${CLEFS_RESERVEES.join(', ')})`)
+        if (!options || typeof options !== 'object' || Array.isArray(options))
+            throw new Error(`${contexte}.${nom} : options attendues (${OPTIONS_ENFANTS.join(', ')})`)
+        lues[nom] = {}
+        for (const [ clef, valeur ] of Object.entries(options))
+        {
+            if (!OPTIONS_ENFANTS.includes(clef))
+                throw new Error(`${contexte}.${nom}.${clef} : option inconnue (${OPTIONS_ENFANTS.join(', ')})`)
+            if (valeur === undefined || valeur === null)
+                continue
+            if (clef === 'values')
+            {
+                lues[nom].values = liste(valeur)
+                if (!lues[nom].values.length)
+                    throw new Error(`${contexte}.${nom}.values : au moins une valeur attendue`)
+            }
+            else if (clef === 'min' || clef === 'max')
+            {
+                lues[nom][clef] = Number(valeur)
+                if (!Number.isFinite(lues[nom][clef]))
+                    throw new Error(`${contexte}.${nom}.${clef} : nombre attendu, ${JSON.stringify(valeur)} trouvé`)
+            }
+            else
+                lues[nom][clef] = valeur
+        }
+    }
+    return lues
+}
+
 export const lire_schema = (brut) =>
 {
     if (!brut || typeof brut !== 'object')
@@ -108,10 +177,11 @@ export const lire_schema = (brut) =>
         }
 
         nodes[type] = {
-            children     : liste(description?.children),
-            min_children : nombre(description?.min_children, `${contexte}.min_children`, 0) ?? 0,
-            max_children : nombre(description?.max_children, `${contexte}.max_children`),
-            properties   : proprietes
+            children         : liste(description?.children),
+            min_children     : nombre(description?.min_children, `${contexte}.min_children`, 0) ?? 0,
+            max_children     : nombre(description?.max_children, `${contexte}.max_children`),
+            properties       : proprietes,
+            child_properties : lire_proprietes_enfants(description?.child_properties, `${contexte}.child_properties`)
         }
         if (nodes[type].min_children && !nodes[type].children.length)
             throw new Error(`${contexte}.min_children : le nœud n'accepte aucun enfant`)

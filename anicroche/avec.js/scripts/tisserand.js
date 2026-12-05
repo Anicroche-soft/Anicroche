@@ -169,6 +169,11 @@ const ouvrir = async (construire_url, ressource, options, ouverture) =>
         move    : (...args)   => trame.move(doc, ...args),
         remove  : (id)        => trame.remove(doc, id),
 
+        list_insert : (...args) => trame.list_insert(doc, ...args),
+        list_update : (...args) => trame.list_update(doc, ...args),
+        list_remove : (...args) => trame.list_remove(doc, ...args),
+        list_move   : (...args) => trame.list_move(doc, ...args),
+
         undo     : () => annulation.undo(),
         redo     : () => annulation.redo(),
         can_undo : () => annulation.canUndo(),

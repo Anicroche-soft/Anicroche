@@ -1,0 +1,103 @@
+import { test } from 'node:test'
+import assert   from 'node:assert/strict'
+import { Y, copier, synchroniser } from './commun.js'
+import { create_trame } from '../trame.js'
+
+const SCHEMA = {
+    version : 1,
+    nodes   : {
+        root  : { children: [ 'boite' ] },
+        boite : {
+            properties : {
+                fonds : {
+                    type      : 'list',
+                    max_items : 3,
+                    fields    : {
+                        couleur : { type: 'text', default: '#ffffff' },
+                        opacite : { type: 'number', default: 1, min: 0, max: 1 },
+                        visible : { type: 'boolean', default: true }
+                    }
+                }
+            }
+        }
+    }
+}
+
+const trame = create_trame(Y, SCHEMA)
+
+const nouveau = () =>
+{
+    const doc = new Y.Doc()
+    trame.init(doc)
+    return doc
+}
+
+test('liste : ajout, modification, déplacement et suppression', () =>
+{
+    const doc = nouveau()
+    const id  = trame.add(doc, { type: 'boite' })
+    assert.deepEqual(trame.read(doc, id, 'fonds'), [])
+
+    trame.list_insert(doc, id, 'fonds', null, { couleur: '#ff0000' })
+    trame.list_insert(doc, id, 'fonds', 0, { couleur: '#00ff00', opacite: 5 })
+    assert.deepEqual(trame.read(doc, id, 'fonds'), [
+        { couleur: '#00ff00', opacite: 1, visible: true },
+        { couleur: '#ff0000', opacite: 1, visible: true }
+    ])
+
+    trame.list_update(doc, id, 'fonds', 1, { visible: false, opacite: 0.5 })
+    trame.list_move(doc, id, 'fonds', 1, 0)
+    assert.deepEqual(trame.read(doc, id, 'fonds').map(fond => [ fond.couleur, fond.visible, fond.opacite ]), [ [ '#ff0000', false, 0.5 ], [ '#00ff00', true, 1 ] ])
+
+    trame.list_remove(doc, id, 'fonds', 0)
+    assert.deepEqual(trame.read(doc, id, 'fonds').map(fond => fond.couleur), [ '#00ff00' ])
+
+    // Au plus max_items éléments
+    trame.list_insert(doc, id, 'fonds')
+    trame.list_insert(doc, id, 'fonds')
+    assert.equal(trame.list_insert(doc, id, 'fonds'), false)
+    assert.equal(trame.read(doc, id, 'fonds').length, 3)
+})
+
+test('liste : copie JSON et modifications simultanées', () =>
+{
+    const doc = nouveau()
+    const id  = trame.add(doc, { type: 'boite', properties: { fonds: [ { couleur: '#123456' } ] } })
+    const copie = new Y.Doc()
+    trame.from_json(copie, trame.to_json(doc))
+    assert.deepEqual(trame.to_json(copie).root.children[0].fonds, [ { couleur: '#123456', opacite: 1, visible: true } ])
+
+    const autre = copier(doc)
+    trame.list_insert(doc, id, 'fonds', null, { couleur: '#aaaaaa' })
+    trame.list_update(autre, id, 'fonds', 0, { opacite: 0.25 })
+    synchroniser(doc, autre)
+    assert.deepEqual(trame.read(doc, id, 'fonds'), trame.read(autre, id, 'fonds'))
+    assert.deepEqual(trame.read(doc, id, 'fonds').map(fond => [ fond.couleur, fond.opacite ]), [ [ '#123456', 0.25 ], [ '#aaaaaa', 1 ] ])
+})
+
+test('liste imposée et schéma invalide', () =>
+{
+    const fige = create_trame(Y, { nodes: { root: { children: [ 'b' ] }, b: { properties: { l: { type: 'list', fixed: [], fields: { c: 'text' } } } } } })
+    const doc  = new Y.Doc()
+    fige.init(doc)
+    const id = fige.add(doc, { type: 'b', properties: { l: [ { c: 'x' } ] } })
+    assert.deepEqual(fige.read(doc, id, 'l'), [])
+    assert.equal(fige.list_insert(doc, id, 'l'), false)
+    assert.throws(() => create_trame(Y, { nodes: { root: { properties: { l: { type: 'list', fields: {} } } } } }), /au moins un champ/)
+    assert.throws(() => create_trame(Y, { nodes: { root: { properties: { l: { type: 'list', fields: { t: { type: 'rich_text', blocks: [ 'p' ] } } } } } } }), /champ simple/)
+})
+
+test('liste : nombre minimal d\'éléments', () =>
+{
+    const schema = { nodes: { root: { properties: { fond: { type: 'list', min_items: 1, max_items: 1, fields: { couleur: { type: 'text', default: '#ffffff' } } } } } } }
+    const t   = create_trame(Y, schema)
+    const doc = new Y.Doc()
+    t.init(doc)
+    assert.deepEqual(t.read(doc, 'root', 'fond'), [ { couleur: '#ffffff' } ])
+    t.list_update(doc, 'root', 'fond', 0, { couleur: '#000000' })
+    assert.deepEqual(t.read(doc, 'root', 'fond'), [ { couleur: '#000000' } ])
+    t.list_remove(doc, 'root', 'fond', 0)
+    assert.equal(t.list_insert(doc, 'root', 'fond'), false)
+    assert.deepEqual(t.read(doc, 'root', 'fond'), [ { couleur: '#000000' } ])
+    assert.throws(() => create_trame(Y, { nodes: { root: { properties: { l: { type: 'list', min_items: 2, max_items: 1, fields: { c: 'text' } } } } } }), /min_items/)
+})

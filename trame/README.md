@@ -50,6 +50,7 @@ Un type de nœud décrit :
 | `min_children` | `0` | Nombre d'enfants créés par `init` dans un document neuf, du premier type de `children` (pour la racine seulement) |
 | `max_children` | illimité | Nombre maximal d'enfants |
 | `properties` | aucune | Propriétés du nœud, par nom |
+| `child_properties` | aucune | Options imposées aux propriétés simples de ses enfants, quel que soit leur type : `{ positionne: { fixed: true }, largeur_mode: { values: [ 'fixe', 'contenu' ] } }`. Seules les options données (`default`, `fixed`, `values`, `min`, `max`) remplacent celles de la propriété de l'enfant ; une valeur par défaut qui n'est plus permise devient la première valeur permise. Un enfant déplacé suit les options de son nouveau parent |
 
 Une propriété est d'un de ces types :
 
@@ -57,6 +58,7 @@ Une propriété est d'un de ces types :
 |---|---|---|
 | `rich_text` | `blocks` (types de blocs permis au premier niveau, le premier bloc en ligne par défaut ; au moins un), `containers` (blocs qui contiennent d'autres blocs, avec les types qu'ils permettent : `{ liste_puces: [ 'element_liste' ], element_liste: [ 'paragraphe', 'liste_puces' ] }` ; les autres ont un contenu en ligne), `max_blocks`, `marks` (types de marques permis ; aucun par défaut) | Texte riche : un `Y.XmlFragment` |
 | `text`, `number`, `boolean` | `default` ; `fixed` (valeur imposée, quelle que soit la valeur stockée) ; `values` (valeurs permises d'un texte) ; `min` et `max` (bornes d'un nombre) | Valeur simple |
+| `list` | `fields` (champs de chaque élément, par nom : des propriétés simples ; au moins un) ; `min_items` (la liste lue est complétée d'éléments aux valeurs par défaut, créés à leur première modification, et ne descend pas en dessous par `list_remove`) ; `max_items` ; `fixed` (liste imposée, `[]` pour n'en permettre aucune) | Liste d'éléments : un `Y.Array` de `Y.Map`, créé au premier ajout |
 
 Les nombres peuvent être écrits en texte, et une liste d'un seul élément sans crochets : le schéma peut venir d'un fichier adn. Un schéma invalide fait échouer `create_trame` avec un message qui désigne la clef fautive. Les noms `id`, `type`, `parent`, `order`, `hidden`, `locked` et `children` sont réservés.
 
@@ -105,6 +107,8 @@ Une propriété `rich_text` est un `Y.XmlFragment`, celui qu'utilise y-prosemirr
 
 Une propriété simple se lit de même : sa valeur imposée (`fixed`) si elle en a une, sinon la valeur stockée si elle est du bon type et permise (ramenée entre `min` et `max` pour un nombre), sinon sa valeur par défaut. À la création d'un nœud (`add`, `from_json`), seules les valeurs choisies sont enregistrées, jamais une valeur imposée ni une valeur égale à la valeur par défaut : un changement du schéma (valeur par défaut, contrainte levée) s'applique ainsi aux documents existants.
 
+Une liste se lit comme une liste d'objets, un par élément, dont chaque champ se lit comme une propriété simple (un élément illisible a les valeurs par défaut de ses champs), au plus `max_items`. Ses éléments s'ajoutent et se modifient chacun de leur côté : deux modifications simultanées de champs différents, ou d'éléments différents, se conservent toutes deux.
+
 La lecture d'un texte riche respecte la propriété, quel que soit le contenu reçu :
 
 - un bloc qui n'est pas permis à son niveau devient un bloc en ligne permis, son texte gardé ; s'il contient des blocs, ce sont eux qui prennent sa place (une liste lue là où seuls des paragraphes sont permis donne ses paragraphes) ;
@@ -127,6 +131,11 @@ La lecture d'un texte riche respecte la propriété, quel que soit le contenu re
 | `remove(doc, id)` | Supprime un nœud et ses descendants |
 | `instance(doc)` | Identifiant d'instance du document (`null` s'il n'en a pas) |
 | `read(doc, id, nom)` | Valeur d'une propriété simple d'un nœud, lue comme dans `to_json` |
+| `list_insert(doc, id, nom, index, valeurs)` | Ajoute un élément à une liste (à la fin par défaut, `index` étant sa position), avec les champs donnés ; renvoie `false` si la liste est imposée ou pleine (`max_items`) |
+| `list_update(doc, id, nom, index, valeurs)` | Modifie des champs d'un élément (`null` : valeur par défaut) |
+| `list_remove(doc, id, nom, index)` | Supprime un élément |
+| `list_move(doc, id, nom, depuis, vers)` | Déplace un élément (recréé à sa nouvelle place : une modification simultanée de l'élément déplacé est perdue) |
+| `properties(doc, id)` | Propriétés d'un nœud, par nom, avec les options que son parent impose (`child_properties`) |
 | `schema`, `version` | Le schéma lu et sa version |
 
 `order_between(avant, apres)` (exportée à part) renvoie un ordre strictement entre deux autres (`null` : début ou fin).

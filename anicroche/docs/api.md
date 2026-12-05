@@ -107,7 +107,7 @@ La fonction renvoie une promesse du document (Yjs est chargé à la première ou
 | `ready` | Vrai dès que le document peut s'afficher : reçu de l'API, ou repris de sa copie locale hors connexion |
 | `closed` | Raison d'une fermeture, après laquelle le document ne se reconnecte plus : `closed` (fermé par l'API, par exemple à la parution de sa version), `too_large` (trop volumineux), `refused` (ouverture refusée, voir `refusal`) ou `replaced` (reconstruit par l'API pendant un travail hors connexion, voir ci-dessous) ; `null` sinon |
 | `refusal` | Refus de l'ouverture par l'API (`closed : 'refused'`) : `{ status, message }`, par exemple `{ status: 403, message: 'Accès refusé' }` ou un `409` pour une page à recharger ; `null` sinon. Un refus `408`, `429` ou `5xx` n'en est pas un : la connexion se retente |
-| `resolve()`, `to_json()`, `add(noeud)`, `move(id, parent, index)`, `remove(id)` | Fonctions de trame, appliquées au document |
+| `resolve()`, `to_json()`, `add(noeud)`, `move(id, parent, index)`, `remove(id)`, `list_insert(id, nom, index, valeurs)`, `list_update(id, nom, index, valeurs)`, `list_remove(id, nom, index)`, `list_move(id, nom, depuis, vers)` | Fonctions de trame, appliquées au document (les listes : propriétés `list`, voir `trame/README.md`) |
 | `undo()`, `redo()`, `can_undo()`, `can_redo()` | Annuler ou rétablir les modifications locales seulement (celles des autres restent) |
 | `track_origin(origine)` | Faire aussi annuler les modifications d'un autre outil, qui écrit avec sa propre origine de transaction (l'éditeur de texte, par exemple) |
 | `set_presence(champs)`, `presence()` | Modifier sa présence ; lire celle des autres (`[{ client, … }]`) |
