@@ -204,14 +204,16 @@
         opacity: 0.75;
     }
 
-    /* Carte des outils : le rayon et la marge des cartes (celui des boutons plus la marge) */
+    /* Carte des outils, resserrée autour de la barre : une marge de 0.5rem, et un rayon de
+       celui des boutons plus la marge */
     .page-atelier .carte-bas {
         bottom: 1rem;
         left: 50%;
         transform: translateX(-50%);
         max-width: calc(100% - 2rem);
 
-        padding: var(--l-marge);
+        padding: 0.5rem;
+        border-radius: 1rem;
         overflow-x: auto;
     }
 
