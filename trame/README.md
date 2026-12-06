@@ -58,7 +58,7 @@ Une propriété est d'un de ces types :
 |---|---|---|
 | `rich_text` | `blocks` (types de blocs permis au premier niveau, le premier bloc en ligne par défaut ; au moins un), `containers` (blocs qui contiennent d'autres blocs, avec les types qu'ils permettent : `{ liste_puces: [ 'element_liste' ], element_liste: [ 'paragraphe', 'liste_puces' ] }` ; les autres ont un contenu en ligne), `max_blocks`, `marks` (types de marques permis ; aucun par défaut) | Texte riche : un `Y.XmlFragment` |
 | `text`, `number`, `boolean` | `default` ; `fixed` (valeur imposée, quelle que soit la valeur stockée) ; `values` (valeurs permises d'un texte) ; `min` et `max` (bornes d'un nombre) | Valeur simple |
-| `list` | `fields` (champs de chaque élément, par nom : des propriétés simples ; au moins un) ; `min_items` (la liste lue est complétée d'éléments aux valeurs par défaut, créés à leur première modification, et ne descend pas en dessous par `list_remove`) ; `max_items` ; `fixed` (liste imposée, `[]` pour n'en permettre aucune) | Liste d'éléments : un `Y.Array` de `Y.Map`, créé au premier ajout |
+| `list` | `fields` (champs de chaque élément, par nom : des propriétés simples ; au moins un) ; `min_items` (la liste lue est complétée d'éléments aux valeurs par défaut, créés à leur première modification, et ne descend pas en dessous par `list_remove`) ; `max_items` ; `default` (éléments de la liste tant qu'elle n'a jamais été écrite, un seul pouvant être donné sans crochets : la première modification l'écrit avec eux, et une liste vidée reste vide) ; `fixed` (liste imposée, `[]` pour n'en permettre aucune) | Liste d'éléments : un `Y.Array` de `Y.Map`, créé au premier ajout |
 
 Les nombres peuvent être écrits en texte, et une liste d'un seul élément sans crochets : le schéma peut venir d'un fichier adn. Un schéma invalide fait échouer `create_trame` avec un message qui désigne la clef fautive. Les noms `id`, `type`, `parent`, `order`, `hidden`, `locked` et `children` sont réservés.
 
@@ -107,7 +107,7 @@ Une propriété `rich_text` est un `Y.XmlFragment`, celui qu'utilise y-prosemirr
 
 Une propriété simple se lit de même : sa valeur imposée (`fixed`) si elle en a une, sinon la valeur stockée si elle est du bon type et permise (ramenée entre `min` et `max` pour un nombre), sinon sa valeur par défaut. À la création d'un nœud (`add`, `from_json`), seules les valeurs choisies sont enregistrées, jamais une valeur imposée ni une valeur égale à la valeur par défaut : un changement du schéma (valeur par défaut, contrainte levée) s'applique ainsi aux documents existants.
 
-Une liste se lit comme une liste d'objets, un par élément, dont chaque champ se lit comme une propriété simple (un élément illisible a les valeurs par défaut de ses champs), au plus `max_items`. Ses éléments s'ajoutent et se modifient chacun de leur côté : deux modifications simultanées de champs différents, ou d'éléments différents, se conservent toutes deux.
+Une liste se lit comme une liste d'objets, un par élément (ceux de sa valeur par défaut tant qu'elle n'a jamais été écrite ; à la création d'un nœud, une liste égale à sa valeur par défaut n'est pas enregistrée), dont chaque champ se lit comme une propriété simple (un élément illisible a les valeurs par défaut de ses champs), au plus `max_items`. Ses éléments s'ajoutent et se modifient chacun de leur côté : deux modifications simultanées de champs différents, ou d'éléments différents, se conservent toutes deux.
 
 La lecture d'un texte riche respecte la propriété, quel que soit le contenu reçu :
 

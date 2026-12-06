@@ -9,7 +9,7 @@
 // max_blocks: n, marks: [types] }, les blocs de containers contenant d'autres blocs),
 // text, number ou boolean ({ type, default, fixed }, avec values pour un texte, min et max pour un
 // nombre), ou list ({ type: list, fields: { <nom> : propriété simple }, min_items: n, max_items: n,
-// fixed }) : une liste d'éléments, chacun avec ses champs (un Y.Array de Y.Map). child_properties remplace des options des propriétés simples de ses enfants, quel que
+// default: [éléments], fixed }) : une liste d'éléments, chacun avec ses champs (un Y.Array de Y.Map). child_properties remplace des options des propriétés simples de ses enfants, quel que
 // soit leur type (seules les options données). Le schéma peut venir d'un fichier adn : les nombres
 // y sont acceptés sous forme de texte
 
@@ -52,11 +52,16 @@ const lire_propriete = (brute, contexte) =>
             throw new Error(`${contexte}.fields : au moins un champ attendu`)
         if (propriete.fixed !== undefined && propriete.fixed !== null && !Array.isArray(propriete.fixed))
             throw new Error(`${contexte}.fixed : liste attendue`)
+        // Un seul élément peut être donné sans crochets (fichier adn)
+        const defaut = propriete.default === undefined || propriete.default === null ? [] : [ propriete.default ].flat()
+        if (defaut.some(element => !element || typeof element !== 'object' || Array.isArray(element)))
+            throw new Error(`${contexte}.default : liste d'éléments (objets) attendue`)
         const lue = {
             type      : 'list',
             fields,
             min_items : nombre(propriete.min_items, `${contexte}.min_items`, 0) ?? 0,
             max_items : nombre(propriete.max_items, `${contexte}.max_items`),
+            default   : defaut,
             fixed     : propriete.fixed ?? null
         }
         if (lue.max_items !== null && lue.min_items > lue.max_items)

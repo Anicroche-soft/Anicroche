@@ -6,13 +6,14 @@
 #                   propriété texte_riche liste ses types de blocs (blocs, le premier par
 #                   défaut), le nombre de blocs (nombre_blocs, par défaut 1-N) et ses marques
 #                   permises (marques, par défaut aucune) ; une liste, les champs de chaque
-#                   élément (champs : des propriétés texte, nombre ou booleen) et leur nombre
-#                   (nombre, par défaut 0-N) ;
+#                   élément (champs : des propriétés texte, nombre ou booleen), leur nombre
+#                   (nombre, par défaut 0-N) et ses éléments tant qu elle n a jamais été écrite
+#                   (defaut, que les defauts d un type de nœud peuvent remplacer) ;
 # - types_formats : formats de source, chacun avec les types de nœuds acceptés à sa racine
 #                   (noeuds), leur nombre (nombre, par défaut 1-N) et des contraintes propres
 #                   au format, qui remplacent les options de propriétés des nœuds
 #                   (contraintes : { <nœud> : { <propriété> : { blocs, nombre_blocs, marques } } }
-#                   pour un texte riche, { valeur, nombre, champs } pour une liste (valeur :
+#                   pour un texte riche, { valeur, defaut, nombre, champs } pour une liste (valeur :
 #                   [] n en permet aucun élément ; nombre, celui de ses éléments ; champs, les
 #                   contraintes de chaque champ, comme pour une propriété),
 #                   et { valeur, defaut, min, max, valeurs } sinon : valeur
@@ -93,6 +94,7 @@
                     .map(([ nom, champ ]) => [ nom, traduire_propriete(champ, dictionnaire(regle.champs)[nom], null) ])),
                 min_items : nombre.min,
                 max_items : Number.isFinite(nombre.max) ? nombre.max : null,
+                default   : regle.defaut ?? defaut ?? propriete.defaut ?? null,
                 fixed     : Array.isArray(regle.valeur) ? regle.valeur : null
             }
         }

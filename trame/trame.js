@@ -69,19 +69,25 @@ export const create_trame = (Y, schema_brut) =>
         return parent === undefined ? null : (noeuds(doc).get(parent)?.get('type') ?? null)
     }
 
+    // Éléments d'une liste jamais écrite : sa valeur par défaut (default), chacun lu comme une
+    // carte (voir lire_liste)
+    const elements_defaut = (propriete) =>
+        propriete.default.map(element => ({ get: (champ) => element[champ] }))
+
     // Liste : un objet par élément, chacun de ses champs lu comme une propriété simple (un élément
-    // qui n'est pas un Y.Map a les valeurs par défaut) ; au plus max_items éléments, et au moins
+    // qui n'est pas un Y.Map a les valeurs par défaut) ; sa valeur par défaut tant qu'elle n'a
+    // jamais été écrite (une liste vidée reste vide) ; au plus max_items éléments, et au moins
     // min_items, complétée d'éléments aux valeurs par défaut
     const lire_liste = (valeur, propriete) =>
     {
         if (propriete.fixed !== null)
             return structuredClone(propriete.fixed)
-        const elements = (valeur instanceof Y.Array ? valeur.toArray() : []).slice(0, propriete.max_items ?? Infinity)
+        const elements = (valeur instanceof Y.Array ? valeur.toArray() : elements_defaut(propriete)).slice(0, propriete.max_items ?? Infinity)
         while (elements.length < propriete.min_items)
             elements.push(null)
         return elements.map(element => Object.fromEntries(
             Object.entries(propriete.fields).map(([ champ, description ]) =>
-                [ champ, lire_propriete(element instanceof Y.Map ? element : null, champ, description) ])))
+                [ champ, lire_propriete(element instanceof Y.Map || element?.get ? element : null, champ, description) ])))
     }
 
     // Valeur lue d'une propriété, toujours conforme à son schéma : la valeur imposée, sinon la
@@ -138,6 +144,10 @@ export const create_trame = (Y, schema_brut) =>
         return element
     }
 
+    // Liste telle qu'elle se lit, pour comparer une liste donnée à la valeur par défaut
+    const liste_lue = (elements, propriete) => JSON.stringify(elements.map(element =>
+        Object.entries(propriete.fields).map(([ champ, description ]) => lire_propriete({ get: (nom) => element?.[nom] }, champ, description))))
+
     // Seules les valeurs choisies sont enregistrées : une valeur imposée, ou égale à la valeur
     // par défaut, ne l'est pas, pour qu'un changement du schéma s'applique aux documents existants
     const remplir_proprietes = (carte, type, valeurs = {}, type_parent = null) =>
@@ -146,7 +156,8 @@ export const create_trame = (Y, schema_brut) =>
         {
             if (propriete.type === 'list')
             {
-                if (Array.isArray(valeurs[nom]) && valeurs[nom].length && propriete.fixed === null)
+                if (Array.isArray(valeurs[nom]) && propriete.fixed === null
+                    && liste_lue(valeurs[nom], propriete) !== liste_lue(propriete.default, propriete))
                 {
                     const liste = new Y.Array()
                     carte.set(nom, liste)
@@ -317,8 +328,9 @@ export const create_trame = (Y, schema_brut) =>
 
     // ─── Listes ──────────────────────────────────────────────────────────────
 
-    // Y.Array d'une propriété liste d'un nœud, créé au besoin (dans une transaction), ou null si
-    // le nœud ou la propriété n'existe pas, ou si la liste est imposée
+    // Y.Array d'une propriété liste d'un nœud, créé au besoin (dans une transaction) avec les
+    // éléments de sa valeur par défaut, ou null si le nœud ou la propriété n'existe pas, ou si la
+    // liste est imposée
     const liste_noeud = (doc, id, nom) =>
     {
         const carte     = noeuds(doc).get(id)
@@ -326,7 +338,11 @@ export const create_trame = (Y, schema_brut) =>
         if (!carte || propriete?.type !== 'list' || propriete.fixed !== null)
             return null
         if (!(carte.get(nom) instanceof Y.Array))
-            carte.set(nom, new Y.Array())
+        {
+            const liste = new Y.Array()
+            carte.set(nom, liste)
+            liste.push(propriete.default.slice(0, propriete.max_items ?? Infinity).map(element => element_liste(propriete, element)))
+        }
         return { liste: carte.get(nom), propriete }
     }
 

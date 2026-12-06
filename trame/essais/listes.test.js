@@ -101,3 +101,43 @@ test('liste : nombre minimal d\'éléments', () =>
     assert.deepEqual(t.read(doc, 'root', 'fond'), [ { couleur: '#000000' } ])
     assert.throws(() => create_trame(Y, { nodes: { root: { properties: { l: { type: 'list', min_items: 2, max_items: 1, fields: { c: 'text' } } } } } }), /min_items/)
 })
+
+test('liste : valeur par défaut tant qu elle n a jamais été écrite', () =>
+{
+    const avec_defaut = create_trame(Y, { nodes: {
+        root  : { children: [ 'texte' ] },
+        texte : { properties: { peintures: { type: 'list', default: { couleur: '#000000' }, fields: {
+            couleur : { type: 'text', default: '#d9d9d9' },
+            opacite : { type: 'number', default: 1 }
+        } } } }
+    } })
+    const doc = new Y.Doc()
+    avec_defaut.init(doc)
+
+    // Lue sans être écrite, ni enregistrée à la création
+    const id = avec_defaut.add(doc, { type: 'texte' })
+    assert.deepEqual(avec_defaut.read(doc, id, 'peintures'), [ { couleur: '#000000', opacite: 1 } ])
+    assert.equal(doc.getMap('nodes').get(id).has('peintures'), false)
+    const egal = avec_defaut.add(doc, { type: 'texte', properties: { peintures: [ { couleur: '#000000', opacite: 1 } ] } })
+    assert.equal(doc.getMap('nodes').get(egal).has('peintures'), false)
+
+    // Modifiée, elle part de sa valeur par défaut
+    avec_defaut.list_update(doc, id, 'peintures', 0, { opacite: 0.5 })
+    assert.deepEqual(avec_defaut.read(doc, id, 'peintures'), [ { couleur: '#000000', opacite: 0.5 } ])
+
+    // Vidée, elle reste vide, et une liste vide se garde à la création et dans une copie
+    avec_defaut.list_remove(doc, id, 'peintures', 0)
+    assert.deepEqual(avec_defaut.read(doc, id, 'peintures'), [])
+    const vide = avec_defaut.add(doc, { type: 'texte', properties: { peintures: [] } })
+    assert.deepEqual(avec_defaut.read(doc, vide, 'peintures'), [])
+    const copie = new Y.Doc()
+    avec_defaut.from_json(copie, avec_defaut.to_json(doc))
+    assert.deepEqual(avec_defaut.to_json(copie).root.children.map(noeud => noeud.peintures.length), [ 0, 1, 0 ])
+
+    // Un ajout à une liste jamais écrite garde ses éléments par défaut
+    const ajout = avec_defaut.add(doc, { type: 'texte' })
+    avec_defaut.list_insert(doc, ajout, 'peintures', 0, { couleur: '#ff0000' })
+    assert.deepEqual(avec_defaut.read(doc, ajout, 'peintures').map(peinture => peinture.couleur), [ '#ff0000', '#000000' ])
+
+    assert.throws(() => create_trame(Y, { nodes: { root: { children: [ 'b' ] }, b: { properties: { l: { type: 'list', default: [ 1 ], fields: { c: 'text' } } } } } }), /default/)
+})
