@@ -144,11 +144,12 @@
         --c-flux: var(--c-creme);
     }
 
-    /* Au survol, un bouton non choisi prend le fond du survol des boutons du site, son icône
-       gardant sa couleur ; l outil choisi l est déjà : ni changement, ni curseur de clic */
+    /* Au survol, un bouton non choisi prend le fond analogue (crème sur le thème clair, boue
+       sur le sombre), son icône gardant sa couleur ; l outil choisi l est déjà : ni changement,
+       ni curseur de clic */
     .bouton-outil:not([aria-pressed="true"], :disabled):hover {
-        --f-fond: var(--c-plus);
-        --c-fond: var(--c-plus);
+        --f-fond: var(--c-analogue);
+        --c-fond: var(--c-analogue);
     }
 
     .bouton-outil[aria-pressed="true"] {
