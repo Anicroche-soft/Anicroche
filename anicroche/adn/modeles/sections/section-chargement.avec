@@ -1,7 +1,7 @@
 @style [
     .section-chargement {
         margin: var(--l-marge);
-        cursor: wait;
+        cursor: var(--curseur-attente, wait);
 
         --l-marge: -1rem;
         --f-fond:  var(--f-degrade-vif);
@@ -11,7 +11,7 @@
 
     .page.entree .section-chargement,
     .page.sortie .section-chargement {
-        cursor: default;
+        cursor: var(--curseur-fleche, default);
     }
 ]
 

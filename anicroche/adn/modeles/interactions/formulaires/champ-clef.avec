@@ -289,7 +289,7 @@
         width: 100%;
 
         border-radius: 0.5rem;
-        cursor: text;
+        cursor: var(--curseur-texte, text);
 
         flex-direction: row;
 
@@ -352,7 +352,7 @@
     }
 
     .champ-clef .chiffre[readonly] {
-        cursor: not-allowed;
+        cursor: var(--curseur-interdit, not-allowed);
 
         --c-flux: var(--c-vif);
     }

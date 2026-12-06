@@ -100,7 +100,7 @@
             oklch(0.65 var(--s-theme) 360)
         );
 
-        cursor: pointer;
+        cursor: var(--curseur-main, pointer);
 
         --c-focus: var(--c-vif);
     }

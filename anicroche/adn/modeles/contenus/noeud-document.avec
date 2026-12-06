@@ -89,7 +89,7 @@
             calc(100% - 2 * var(--l-bord)) calc(100% - 2 * var(--l-bord)),
             calc(2 * var(--l-bord)) calc(100% - 2 * var(--l-bord)),
             calc(2 * var(--l-bord)) calc(2 * var(--l-bord)));
-        cursor: default;
+        cursor: var(--curseur-fleche, default);
     }
 
     /* Nom d une boîte posée dans une toile, à l édition : au-dessus d elle, aligné sur sa gauche,
@@ -121,7 +121,7 @@
 
     .noeud > .nom-boite .texte-nom {
         pointer-events: auto;
-        cursor: default;
+        cursor: var(--curseur-fleche, default);
     }
 
     .noeud.en-edition > .nom-boite:hover + .noeud.en-edition::before {

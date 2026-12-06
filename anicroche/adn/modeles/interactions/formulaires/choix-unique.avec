@@ -110,7 +110,7 @@
 
     .choix-unique > legend {
         display: contents;
-        cursor: default;
+        cursor: var(--curseur-fleche, default);
     }
 
     .choix-unique > div {
@@ -167,7 +167,7 @@
         text-align: center;
 
         transition: color var(--d-animation), font-weight var(--d-animation);
-        cursor: pointer;
+        cursor: var(--curseur-main, pointer);
     }
 
     .choix-unique > div > label:has(> input:checked) {

@@ -93,7 +93,7 @@
     /* Même fond qu au survol, bordure comprise ; contenu à 75 % : la couleur pour un texte posé
        directement dans le bouton, l opacité pour les éléments (icônes, span…) */
     .bouton-action.en-attente {
-        cursor: progress;
+        cursor: var(--curseur-attente, progress);
         border-color: var(--c-plus);
         color: color-mix(in oklch, var(--c-flux) 75%, transparent);
 

@@ -10,6 +10,25 @@
         --f-fond: var(--c-theme);
         --c-fond: var(--c-theme);
         background: var(--c-theme);
+
+        /* Curseurs du site (images de $poser_curseurs, base.avec), pour l atelier seul : ailleurs,
+           les règles cursor: var(--curseur-<nom>, <mot-clef>) gardent ceux du système */
+        --curseur-fleche            : var(--image-curseur-fleche);
+        --curseur-main              : var(--image-curseur-main);
+        --curseur-texte             : var(--image-curseur-texte);
+        --curseur-croix             : var(--image-curseur-croix);
+        --curseur-saisie            : var(--image-curseur-saisie);
+        --curseur-prise             : var(--image-curseur-prise);
+        --curseur-redimensionnement : var(--image-curseur-redimensionnement);
+        --curseur-rotation          : var(--image-curseur-rotation);
+        --curseur-interdit          : var(--image-curseur-interdit);
+        --curseur-attente           : var(--image-curseur-attente);
+
+        cursor: var(--curseur-fleche, default);
+    }
+
+    #atelier [contenteditable="true"] {
+        cursor: var(--curseur-texte, text);
     }
 ]
 

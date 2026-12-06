@@ -147,7 +147,7 @@
     }
 
     .lien-action:disabled {
-        cursor: not-allowed;
+        cursor: var(--curseur-interdit, not-allowed);
         text-decoration: none;
     }
 ]

@@ -24,7 +24,7 @@
        glissant s affiche à l échelle de l écran */
     .page-atelier .toile-atelier.outil-trace .plan-infini:not(.espace, .deplacement),
     .page-atelier .toile-atelier.outil-trace .plan-infini:not(.espace, .deplacement) * {
-        cursor: crosshair;
+        cursor: var(--curseur-croix, crosshair);
     }
 
     /* Poignées du nœud sélectionné, à l échelle de l écran (placées à chaque image, voir
@@ -67,7 +67,7 @@
         top: -0.25rem;
         width: 100%;
         height: 0.5rem;
-        cursor: ns-resize;
+        cursor: var(--curseur-poignee, ns-resize);
     }
 
     .page-atelier .poignee-cote[data-cote="s"] {
@@ -78,7 +78,7 @@
         left: -0.25rem;
         width: 0.5rem;
         height: 100%;
-        cursor: ew-resize;
+        cursor: var(--curseur-poignee, ew-resize);
     }
 
     .page-atelier .poignee-cote[data-cote="e"] {
@@ -94,24 +94,20 @@
     }
 
     .page-atelier .poignee-taille:is([data-coin="nw"], [data-coin="se"]) {
-        cursor: nwse-resize;
+        cursor: var(--curseur-poignee, nwse-resize);
     }
 
     .page-atelier .poignee-taille:is([data-coin="ne"], [data-coin="sw"]) {
-        cursor: nesw-resize;
+        cursor: var(--curseur-poignee, nesw-resize);
     }
 
-    /* Pas de curseur de rotation standard : un arc à deux pointes (SVG), tourné vers le coin,
-       la main sinon */
+    /* Curseur de rotation tourné vers son coin, nœud compris (--curseur-poignee, posé à chaque
+       image, voir orienter_curseurs, comme ceux des côtés et des coins) ; la main sinon */
     .page-atelier .poignee-rotation {
         width: 1.5rem;
         height: 1.5rem;
+        cursor: var(--curseur-poignee, grab);
     }
-
-    .page-atelier .poignee-rotation[data-coin="nw"] { cursor: url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%2724%27 height=%2724%27 viewBox=%270 0 24 24%27%3E%3Cg transform=%27rotate%28-90 12 12%29%27 fill=%27none%27 stroke-linecap=%27round%27 stroke-linejoin=%27round%27%3E%3Cpath d=%27M6 9 A9 9 0 0 1 15 18 M8.5 6.75 L6 9 L8.5 11.25 M12.75 15.5 L15 18 L17.25 15.5%27 stroke=%27white%27 stroke-width=%274%27/%3E%3Cpath d=%27M6 9 A9 9 0 0 1 15 18 M8.5 6.75 L6 9 L8.5 11.25 M12.75 15.5 L15 18 L17.25 15.5%27 stroke=%27black%27 stroke-width=%271.75%27/%3E%3C/g%3E%3C/svg%3E") 12 12, grab; }
-    .page-atelier .poignee-rotation[data-coin="ne"] { cursor: url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%2724%27 height=%2724%27 viewBox=%270 0 24 24%27%3E%3Cg transform=%27rotate%280 12 12%29%27 fill=%27none%27 stroke-linecap=%27round%27 stroke-linejoin=%27round%27%3E%3Cpath d=%27M6 9 A9 9 0 0 1 15 18 M8.5 6.75 L6 9 L8.5 11.25 M12.75 15.5 L15 18 L17.25 15.5%27 stroke=%27white%27 stroke-width=%274%27/%3E%3Cpath d=%27M6 9 A9 9 0 0 1 15 18 M8.5 6.75 L6 9 L8.5 11.25 M12.75 15.5 L15 18 L17.25 15.5%27 stroke=%27black%27 stroke-width=%271.75%27/%3E%3C/g%3E%3C/svg%3E") 12 12, grab; }
-    .page-atelier .poignee-rotation[data-coin="se"] { cursor: url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%2724%27 height=%2724%27 viewBox=%270 0 24 24%27%3E%3Cg transform=%27rotate%2890 12 12%29%27 fill=%27none%27 stroke-linecap=%27round%27 stroke-linejoin=%27round%27%3E%3Cpath d=%27M6 9 A9 9 0 0 1 15 18 M8.5 6.75 L6 9 L8.5 11.25 M12.75 15.5 L15 18 L17.25 15.5%27 stroke=%27white%27 stroke-width=%274%27/%3E%3Cpath d=%27M6 9 A9 9 0 0 1 15 18 M8.5 6.75 L6 9 L8.5 11.25 M12.75 15.5 L15 18 L17.25 15.5%27 stroke=%27black%27 stroke-width=%271.75%27/%3E%3C/g%3E%3C/svg%3E") 12 12, grab; }
-    .page-atelier .poignee-rotation[data-coin="sw"] { cursor: url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%2724%27 height=%2724%27 viewBox=%270 0 24 24%27%3E%3Cg transform=%27rotate%28180 12 12%29%27 fill=%27none%27 stroke-linecap=%27round%27 stroke-linejoin=%27round%27%3E%3Cpath d=%27M6 9 A9 9 0 0 1 15 18 M8.5 6.75 L6 9 L8.5 11.25 M12.75 15.5 L15 18 L17.25 15.5%27 stroke=%27white%27 stroke-width=%274%27/%3E%3Cpath d=%27M6 9 A9 9 0 0 1 15 18 M8.5 6.75 L6 9 L8.5 11.25 M12.75 15.5 L15 18 L17.25 15.5%27 stroke=%27black%27 stroke-width=%271.75%27/%3E%3C/g%3E%3C/svg%3E") 12 12, grab; }
 
     .page-atelier .poignee-rotation[data-coin="nw"] { transform: translate(-0.5rem, -0.5rem); }
     .page-atelier .poignee-rotation[data-coin="ne"] { transform: translate(0.5rem, -0.5rem); }
@@ -165,7 +161,7 @@
     /* Place visée dans l arborescence : avant, après ou dans l entrée */
     .page-atelier .arbre-atelier.glisser-arbre,
     .page-atelier .arbre-atelier.glisser-arbre * {
-        cursor: grabbing;
+        cursor: var(--curseur-prise, grabbing);
         user-select: none;
     }
 
@@ -184,8 +180,14 @@
     /* Curseur d un nœud déplacé, une fois qu il bouge */
     .page-atelier .toile-atelier.deplacement-noeud,
     .page-atelier .toile-atelier.deplacement-noeud * {
-        cursor: grabbing !important;
+        cursor: var(--curseur-prise, grabbing) !important;
         user-select: none;
+    }
+
+    /* Pendant un geste sur une poignée, son curseur suit le nœud (--curseur-geste) */
+    .page-atelier .toile-atelier.deplacement-noeud.geste-poignee,
+    .page-atelier .toile-atelier.deplacement-noeud.geste-poignee * {
+        cursor: var(--curseur-geste, grabbing) !important;
     }
 
     .page-atelier .trace-outil {
@@ -323,7 +325,7 @@
         border-radius: 0.375rem;
 
         text-align: left;
-        cursor: pointer;
+        cursor: var(--curseur-main, pointer);
     }
 
     .page-atelier .entree-arbre > span {
@@ -1105,6 +1107,57 @@
         placer_cadres(selection)
         if (poignees)
             poignees.style.display = placer_sur(poignees, selection?.element) ? '' : 'none'
+        orienter_curseurs(selection)
+    }
+
+    // Curseurs des poignées tournés selon la rotation du nœud à l écran : rotation vers son coin,
+    // redimensionnement sur l axe de son côté ou sur la diagonale de son coin ; pendant un
+    // geste, celui de la poignée saisie suit le nœud. Une variable n est réécrite que si sa
+    // valeur change (même image pour des angles voisins, voir $curseur)
+    const ANGLES_ROTATION = { nw: -90, ne: 0, se: 90, sw: 180 }
+    const ANGLES_TAILLE   = { nw: 45, se: 45, ne: -45, sw: -45, n: 90, s: 90, e: 0, w: 0 }
+
+    const curseur_poignee = (poignee, angle) =>
+    {
+        const { rotation, position } = poignee
+        return rotation
+            ? $curseur('rotation', angle + ANGLES_ROTATION[position])
+            : $curseur('redimensionnement', angle + ANGLES_TAILLE[position])
+    }
+
+    const decrire_poignee = (poignee) => ({
+        rotation : poignee.classList.contains('poignee-rotation'),
+        position : poignee.dataset.coin ?? poignee.dataset.cote
+    })
+    const curseurs_poses = new WeakMap()
+
+    const poser_curseur = (element, variable, valeur) =>
+    {
+        if (!element)
+            return
+        const poses = curseurs_poses.get(element) ?? {}
+        curseurs_poses.set(element, poses)
+        if (poses[variable] === valeur)
+            return
+        poses[variable] = valeur
+        if (valeur)
+            element.style.setProperty(variable, valeur)
+        else
+            element.style.removeProperty(variable)
+    }
+
+    const orienter_curseurs = (selection) =>
+    {
+        const angle = selection ? angle_ecran(selection.document, selection.element) : 0
+        if (selection && poignees)
+            for (const poignee of poignees.querySelectorAll('[data-coin], [data-cote]'))
+                poser_curseur(poignee, '--curseur-poignee', curseur_poignee(decrire_poignee(poignee), angle))
+        const toile = poignees?.closest('.toile-atelier')
+        poser_curseur(toile, '--curseur-geste', geste ? curseur_poignee(geste.poignee, angle) : null)
+
+        // Le curseur de texte du nœud de texte survolé suit son sens (rotation comprise)
+        if (survole?.matches(':has(> .editeur-texte)'))
+            poser_curseur(survole, '--curseur-texte', $curseur('texte', angle_ecran($document_atelier, survole)))
     }
 
     const tourner = (x, y, angle) => ({ x: x * Math.cos(angle) - y * Math.sin(angle), y: x * Math.sin(angle) + y * Math.cos(angle) })
@@ -1139,6 +1192,7 @@
 
         geste = {
             action        : poignee.classList.contains('poignee-rotation') ? 'rotation' : 'taille',
+            poignee       : decrire_poignee(poignee),
             document,
             id,
             plan,
@@ -1157,7 +1211,7 @@
         // Tout le geste en une seule modification annulable
         document.undo_manager.stopCapturing()
         document.undo_manager.captureTimeout = Infinity
-        window.document.querySelector('.toile-atelier')?.classList.add('deplacement-noeud')
+        window.document.querySelector('.toile-atelier')?.classList.add('deplacement-noeud', 'geste-poignee')
         window.addEventListener('pointermove', sur_mouvement_poignee)
         window.addEventListener('pointerup', finir_geste)
         window.addEventListener('pointercancel', finir_geste)
@@ -1244,7 +1298,7 @@
         window.removeEventListener('pointermove', sur_mouvement_poignee)
         window.removeEventListener('pointerup', finir_geste)
         window.removeEventListener('pointercancel', finir_geste)
-        window.document.querySelector('.toile-atelier')?.classList.remove('deplacement-noeud')
+        window.document.querySelector('.toile-atelier')?.classList.remove('deplacement-noeud', 'geste-poignee')
         if (geste)
         {
             geste.document.undo_manager.captureTimeout = geste.capture

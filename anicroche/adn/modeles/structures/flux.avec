@@ -272,7 +272,7 @@
     /* Seule une notification qui mène à une adresse ou à une action se présente comme
        cliquable */
     .flux .bulle-notification.actionnable {
-        cursor: pointer;
+        cursor: var(--curseur-main, pointer);
     }
 
     /* Pendant le glissement, la bulle suit le pointeur sans délai */

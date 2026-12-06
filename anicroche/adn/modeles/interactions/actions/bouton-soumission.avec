@@ -48,7 +48,7 @@
     .bouton-soumission:disabled:hover {
         border-color: var(--c-vif);
 
-        cursor: not-allowed;
+        cursor: var(--curseur-interdit, not-allowed);
 
         --f-fond: transparent;
         --c-fond: var(--c-analogue);
@@ -73,7 +73,7 @@
     /* Même fond qu au survol, bordure comprise ; contenu à 75 % : la couleur pour un texte posé
        directement dans le bouton, l opacité pour les éléments (icônes, span…) */
     .bouton-soumission.en-attente {
-        cursor: progress;
+        cursor: var(--curseur-attente, progress);
         border-color: var(--c-plus);
         color: color-mix(in oklch, var(--c-flux) 75%, transparent);
 

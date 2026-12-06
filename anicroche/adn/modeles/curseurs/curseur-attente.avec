@@ -1,0 +1,3 @@
+# Attente (chargement, action en cours) : un sablier
+<svg .curseur .curseur-attente data-curseur="attente" data-repli="progress" data-trait viewBox="0 0 32 32">
+    <path d="M11 8 H21 M11 24 H21 M12 8 C12 13 16 14 16 16 C16 18 12 19 12 24 M20 8 C20 13 16 14 16 16 C16 18 20 19 20 24">

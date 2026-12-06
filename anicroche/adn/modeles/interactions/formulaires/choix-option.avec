@@ -18,7 +18,7 @@
         flex-direction: row;
         align-items: center;
 
-        cursor: pointer;
+        cursor: var(--curseur-main, pointer);
 
         --c-focus: var(--c-vif);
         --p-fonte: var(--p-champ);
@@ -26,7 +26,7 @@
     }
 
     .choix-option > div:has(> select[disabled]) {
-        cursor: not-allowed;
+        cursor: var(--curseur-interdit, not-allowed);
 
         --c-flux: var(--c-vif);
     }
@@ -56,11 +56,11 @@
         width: 0rem;
         flex-grow: 1;
 
-        cursor: pointer;
+        cursor: var(--curseur-main, pointer);
     }
 
     .choix-option > div > select[disabled] {
-        cursor: not-allowed;
+        cursor: var(--curseur-interdit, not-allowed);
     }
 
     .choix-option .fleche {

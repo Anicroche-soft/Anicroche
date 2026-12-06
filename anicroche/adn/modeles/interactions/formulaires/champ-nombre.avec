@@ -18,7 +18,7 @@
         flex-direction: row;
         align-items: center;
 
-        cursor: text;
+        cursor: var(--curseur-texte, text);
 
         --c-focus: var(--c-vif);
         --p-fonte: var(--p-champ);

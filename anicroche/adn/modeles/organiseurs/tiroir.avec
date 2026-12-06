@@ -777,12 +777,12 @@
         margin: -1rem;
         padding: 1rem;
 
-        cursor: grab;
+        cursor: var(--curseur-saisie, grab);
         touch-action: none;
     }
 
     .grossier .tiroir.glissement > .entete-tiroir {
-        cursor: grabbing;
+        cursor: var(--curseur-prise, grabbing);
     }
 
     .tiroir .barre-tiroir {

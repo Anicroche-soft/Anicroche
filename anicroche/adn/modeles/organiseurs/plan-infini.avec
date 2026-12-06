@@ -16,12 +16,12 @@
 
     .plan-infini.deplacement,
     .plan-infini.deplacement * {
-        cursor: grabbing;
+        cursor: var(--curseur-prise, grabbing);
         user-select: none;
     }
 
-    .plan-infini.espace {
-        cursor: grab;
+    .plan-infini.espace:not(.deplacement) {
+        cursor: var(--curseur-saisie, grab);
     }
 
     /* Le calque n a pas de taille : son origine est le point (0, 0) du plan, et son contenu
@@ -83,7 +83,7 @@
         border-radius: 0.5rem;
 
         font-variant-numeric: tabular-nums;
-        cursor: pointer;
+        cursor: var(--curseur-main, pointer);
     }
 ]
 

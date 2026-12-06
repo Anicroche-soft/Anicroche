@@ -192,7 +192,7 @@
     }
 
     a, button {
-        cursor: pointer;
+        cursor: var(--curseur-main, pointer);
     }
 
     /* Par défaut, un fieldset ne rétrécit pas sous la largeur de son contenu (min-content) :

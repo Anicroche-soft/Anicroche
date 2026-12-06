@@ -7,7 +7,7 @@
 
     .champ-liste-donnees > legend {
         display: contents;
-        cursor: default;
+        cursor: var(--curseur-fleche, default);
     }
 
     .champ-liste-donnees .element {
@@ -30,7 +30,7 @@
         white-space: nowrap;
         text-overflow: ellipsis;
 
-        cursor: not-allowed;
+        cursor: var(--curseur-interdit, not-allowed);
 
         --c-flux: var(--c-vif);
         --p-fonte: var(--p-champ);

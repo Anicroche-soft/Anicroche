@@ -64,7 +64,7 @@
 
     .champ-heure > legend {
         display: contents;
-        cursor: default;
+        cursor: var(--curseur-fleche, default);
     }
 
     .champ-heure > .parties {
@@ -89,7 +89,7 @@
         flex-direction: row;
         align-items: center;
 
-        cursor: pointer;
+        cursor: var(--curseur-main, pointer);
 
         --c-focus: var(--c-vif);
         --p-fonte: var(--p-champ);
@@ -126,7 +126,7 @@
         width: 0rem;
         flex-grow: 1;
 
-        cursor: pointer;
+        cursor: var(--curseur-main, pointer);
     }
 
     .champ-heure .partie > select:has(> option[value=""]:checked) {

@@ -1211,6 +1211,144 @@
             $poser_teinte(teinte)
     }
 
+    // Curseurs du site : chaque SVG data-curseur du conteneur (modèles de curseurs/) devient une
+    // image, posée dans --image-curseur-<nom> sur <html> et rendue par $curseur. Une image de
+    // curseur est un document à part, où les variables CSS ne parviennent pas : ses couleurs y
+    // sont écrites résolues, crème pour contour et vif pour remplissage (valeurs de fill et
+    // stroke, celles du SVG par défaut). Point actif au centre du viewBox, sauf data-x / data-y.
+    // Au-delà de 32 pixels, les navigateurs masquent un curseur près des bords de la fenêtre : le
+    // dessin, contour compris, tient dans son viewBox. Un curseur orientable tourne autour du
+    // centre, par pas de PAS_ORIENTATION degrés (une image par angle, gardée jusqu au prochain
+    // changement de couleurs)
+    const ECHELLE_CURSEUR  = 1
+    const PAS_ORIENTATION  = 2
+
+    let patrons_curseurs = new Map()
+    let images_curseurs  = new Map()
+
+    const couleur_curseur = (contexte, sonde, valeur) =>
+    {
+        sonde.style.color = valeur
+        contexte.clearRect(0, 0, 1, 1)
+        contexte.fillStyle = getComputedStyle(sonde).color
+        contexte.fillRect(0, 0, 1, 1)
+        const [ r, v, b ] = contexte.getImageData(0, 0, 1, 1).data
+        return `rgb(${r} ${v} ${b})`
+    }
+
+    // Style commun, que les tracés des modèles n ont pas à répéter : une forme pleine, contour à
+    // cheval sur le bord ; avec data-trait, des traits, chacun repris deux fois, large en contour
+    // dessous et fin en remplissage dessus
+    const TRAIT_CONTOUR     = 4
+    const TRAIT_REMPLISSAGE = 1.75
+
+    const peindre_curseur = (image, trait) =>
+    {
+        image.setAttribute('stroke-linecap',  'round')
+        image.setAttribute('stroke-linejoin', 'round')
+        if (!trait)
+        {
+            image.setAttribute('fill',         'remplissage')
+            image.setAttribute('stroke',       'contour')
+            image.setAttribute('stroke-width', 2)
+            return
+        }
+        image.setAttribute('fill', 'none')
+        const calque = (couleur, epaisseur, contenu) =>
+        {
+            const groupe = document.createElementNS('http://www.w3.org/2000/svg', 'g')
+            groupe.setAttribute('stroke',       couleur)
+            groupe.setAttribute('stroke-width', epaisseur)
+            groupe.append(...contenu)
+            return groupe
+        }
+        const contenu = [ ...image.childNodes ]
+        image.append(
+            calque('contour',     TRAIT_CONTOUR,     contenu.map(noeud => noeud.cloneNode(true))),
+            calque('remplissage', TRAIT_REMPLISSAGE, contenu))
+    }
+
+    const image_curseur = (patron, angle) =>
+    {
+        const { svg, x, y, cx, cy } = patron
+        const image = svg.cloneNode(true)
+        let actif   = patron.actif
+        if (angle)
+        {
+            const groupe = document.createElementNS('http://www.w3.org/2000/svg', 'g')
+            groupe.setAttribute('transform', `rotate(${angle} ${cx} ${cy})`)
+            groupe.append(...image.childNodes)
+            image.append(groupe)
+            const radians = angle * Math.PI / 180
+            const dx = actif.x - cx
+            const dy = actif.y - cy
+            actif = { x: cx + dx * Math.cos(radians) - dy * Math.sin(radians), y: cy + dx * Math.sin(radians) + dy * Math.cos(radians) }
+        }
+        const actif_x = Math.round((actif.x - x) * ECHELLE_CURSEUR)
+        const actif_y = Math.round((actif.y - y) * ECHELLE_CURSEUR)
+        const donnees = encodeURIComponent(new XMLSerializer().serializeToString(image))
+        return `url("data:image/svg+xml,${donnees}") ${actif_x} ${actif_y}, ${patron.repli}`
+    }
+
+    // Valeur CSS de cursor pour un curseur, tourné d angle degrés s il est orientable ; null
+    // avant que les curseurs soient prêts
+    $curseur = (nom, angle = 0) =>
+    {
+        const patron = patrons_curseurs.get(nom)
+        if (!patron)
+            return null
+        const pas  = patron.orientable ? (((Math.round(angle / PAS_ORIENTATION) * PAS_ORIENTATION) % 360) + 360) % 360 : 0
+        const clef = `${nom} ${pas}`
+        if (!images_curseurs.has(clef))
+            images_curseurs.set(clef, image_curseur(patron, pas))
+        return images_curseurs.get(clef)
+    }
+
+    // Lues une image plus tard : la teinte et le thème, reconstruits à côté, peuvent finir après
+    $poser_curseurs = (conteneur) => requestAnimationFrame(() =>
+    {
+        const toile    = document.createElement('canvas')
+        toile.width    = 1
+        toile.height   = 1
+        const contexte = toile.getContext?.('2d', { willReadFrequently: true })
+        if (!contexte || !conteneur.isConnected)
+            return
+
+        const couleurs = {
+            contour     : couleur_curseur(contexte, conteneur, 'var(--c-creme)'),
+            remplissage : couleur_curseur(contexte, conteneur, 'var(--c-vif)')
+        }
+        conteneur.style.removeProperty('color')
+
+        patrons_curseurs = new Map()
+        images_curseurs  = new Map()
+        for (const svg of conteneur.querySelectorAll('svg[data-curseur]'))
+        {
+            const { x, y, width, height } = svg.viewBox.baseVal
+
+            const image = svg.cloneNode(true)
+            image.removeAttribute('class')
+            image.setAttribute('width',   width  * ECHELLE_CURSEUR)
+            image.setAttribute('height',  height * ECHELLE_CURSEUR)
+            peindre_curseur(image, svg.hasAttribute('data-trait'))
+            for (const element of [ image, ...image.querySelectorAll('*') ])
+                for (const attribut of [ 'fill', 'stroke' ])
+                    if (couleurs[element.getAttribute(attribut)])
+                        element.setAttribute(attribut, couleurs[element.getAttribute(attribut)])
+
+            patrons_curseurs.set(svg.dataset.curseur, {
+                svg        : image,
+                x, y,
+                cx         : x + width / 2,
+                cy         : y + height / 2,
+                actif      : { x: Number(svg.dataset.x ?? x + width / 2), y: Number(svg.dataset.y ?? y + height / 2) },
+                repli      : svg.dataset.repli ?? 'default',
+                orientable : svg.hasAttribute('data-orientable')
+            })
+            document.documentElement.style.setProperty(`--image-curseur-${svg.dataset.curseur}`, $curseur(svg.dataset.curseur))
+        }
+    })
+
     // Région la plus probable d une langue (fr → FR, en → US), si elle est l une des siennes
     $region_probable = (langue) =>
     {
@@ -1605,3 +1743,17 @@ flux
 
 @key [$theme_site()]
     <div hidden @mount="$poser_theme($theme_site())">
+
+# Puis les curseurs, pour prendre les nouvelles couleurs
+@key [[$teinte_site(), $theme_site()]]
+    <div hidden @mount="$poser_curseurs($node)">
+        curseur-fleche
+        curseur-main
+        curseur-texte
+        curseur-croix
+        curseur-saisie
+        curseur-prise
+        curseur-redimensionnement
+        curseur-rotation
+        curseur-interdit
+        curseur-attente

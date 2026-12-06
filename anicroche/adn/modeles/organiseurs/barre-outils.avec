@@ -153,12 +153,12 @@
     }
 
     .bouton-outil[aria-pressed="true"] {
-        cursor: default;
+        cursor: var(--curseur-fleche, default);
     }
 
     .bouton-outil:disabled {
         opacity: 0.4;
-        cursor: default;
+        cursor: var(--curseur-fleche, default);
     }
 
     /* Un trait sépare les groupes de boutons */

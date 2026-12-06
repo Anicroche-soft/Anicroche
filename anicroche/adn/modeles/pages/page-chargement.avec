@@ -2,11 +2,11 @@
     /* La navigation attend aussi : liens et boutons gardent leur propre curseur (règle a,
        button de index) */
     .page-chargement .navigation {
-        cursor: wait;
+        cursor: var(--curseur-attente, wait);
     }
 
     .page-chargement:is(.entree, .sortie) .navigation {
-        cursor: default;
+        cursor: var(--curseur-fleche, default);
     }
 ]
 
