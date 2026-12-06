@@ -62,7 +62,7 @@
         width: 0.625rem;
         height: 0.625rem;
         border: 0.125rem solid var(--c-vif);
-        border-radius: 0.125rem;
+        border-radius: 0.1875rem;
         background: var(--c-theme);
     }
 
