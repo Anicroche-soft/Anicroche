@@ -101,7 +101,7 @@
 
 @script [
     const ZOOM_MIN    = 0.1
-    const ZOOM_MAX    = 32
+    const ZOOM_MAX    = 50
     const ZOOM_GRILLE = 5
     const PAS_POINTS  = 24
     const MARGE       = 48
