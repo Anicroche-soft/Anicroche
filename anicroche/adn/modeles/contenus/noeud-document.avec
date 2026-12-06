@@ -10,14 +10,23 @@
         column-gap: var(--ecart-horizontal, 0);
     }
 
-    /* À l édition, les contours d un nœud sont tracés sur son bord, à l intérieur, sans occuper
-       de place, par-dessus son contenu : en pointillés au survol (::before), plein au focus ou à
-       la sélection (::after, qui recouvre le premier), chacun apparaissant et s effaçant en
-       douceur. Leur épaisseur ne suit pas le zoom d un plan infini (--zoom-plan) : ils sont
+    /* Dans un plan infini, le texte d un document part de 16 pixels du document, comme le site
+       de 1 rem (voir --px-plan dans plan-infini et $style_noeud) */
+    .calque-plan .noeud[data-id="root"] {
+        --l-fonte: calc(16 * var(--px-plan));
+    }
+
+    /* À l édition, les contours d un nœud sont tracés à cheval sur son bord (moitié dehors,
+       moitié dedans), sans occuper de place, par-dessus son contenu : en pointillés au survol
+       (::before), plein au focus ou à la sélection (::after, qui recouvre le premier), chacun
+       apparaissant et s effaçant en douceur. Leur épaisseur ne suit pas le zoom d un plan infini (--zoom-plan) : ils sont
        tracés à l échelle de l écran (agrandis du zoom, puis réduits d autant), car le navigateur
        arrondit les épaisseurs et les tailles des masques trop fines à l échelle du plan ; une
        ombre intérieure plutôt qu un outline, et des pointillés découpés par un masque. Seule
-       leur couleur change en douceur (currentColor), jamais leur épaisseur */
+       leur couleur change en douceur (currentColor), jamais leur épaisseur. Leur décalage hors du
+       nœud passe aussi par la transformation : en top et left, à l échelle du plan, il serait
+       arrondi au 64e de pixel, soit à rien à fort zoom. L atelier trace les siens au-dessus de
+       la toile, pour qu ils restent au premier plan (voir page-atelier) */
     .noeud.en-edition {
         --l-contour: 0.125rem;
         --l-tiret:   0.25rem;
@@ -29,9 +38,9 @@
         position: absolute;
         top: 0;
         left: 0;
-        width: calc(100% * var(--zoom-plan, 1));
-        height: calc(100% * var(--zoom-plan, 1));
-        transform: scale(calc(1 / var(--zoom-plan, 1)));
+        width: calc(100% * var(--zoom-plan, 1) + var(--l-contour));
+        height: calc(100% * var(--zoom-plan, 1) + var(--l-contour));
+        transform: scale(calc(1 / var(--zoom-plan, 1))) translate(calc(-0.5 * var(--l-contour)), calc(-0.5 * var(--l-contour)));
         transform-origin: 0 0;
         pointer-events: none;
 
@@ -66,11 +75,11 @@
         --l-bord: 0.25rem;
 
         position: absolute;
-        top: calc(-1 * var(--l-bord) / var(--zoom-plan, 1));
-        left: calc(-1 * var(--l-bord) / var(--zoom-plan, 1));
+        top: 0;
+        left: 0;
         width: calc(100% * var(--zoom-plan, 1) + 2 * var(--l-bord));
         height: calc(100% * var(--zoom-plan, 1) + 2 * var(--l-bord));
-        transform: scale(calc(1 / var(--zoom-plan, 1)));
+        transform: scale(calc(1 / var(--zoom-plan, 1))) translate(calc(-1 * var(--l-bord)), calc(-1 * var(--l-bord)));
         transform-origin: 0 0;
 
         clip-path: polygon(evenodd,
