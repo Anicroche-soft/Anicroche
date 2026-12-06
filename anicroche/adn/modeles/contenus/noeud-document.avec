@@ -148,7 +148,7 @@
     .texte-riche {
         display: flex;
         flex-direction: column;
-        gap: var(--ecart-vertical, 0.75rem);
+        gap: var(--ecart-vertical, calc(12 * var(--px-plan, 0.0625rem)));
         white-space: pre-wrap;
         overflow-wrap: break-word;
     }

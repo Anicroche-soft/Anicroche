@@ -90,8 +90,12 @@
 # Plan infini : son contenu (@stud), placé à l'origine du plan, se déplace (molette, deux doigts
 # sur le pavé tactile, glissement sur le fond, du clic du milieu ou avec Espace enfoncé, d'un
 # doigt sur un écran tactile) et se zoome (Ctrl et molette, pincement), sans limite de place ;
-# il s'affiche d'abord cadré sur son contenu. Le calque expose sa vue (data-x, data-y, data-zoom, et --zoom-plan pour son contenu),
-# pour placer un nœud à l'endroit visé, ou mesurer sans le zoom. $clef : nom sous lequel la vue est gardée sur
+# il s'affiche d'abord cadré sur son contenu. Son contenu se mesure en pixels du plan (--px-plan, posée sur le calque) : un
+# pixel du plan vaut un pixel de l'appareil (1 / devicePixelRatio pixel CSS), le zoom compensant la densité de l'écran, pour
+# que le navigateur, qui arrondit ce qu'il peint au pixel de l'appareil compté avant le zoom, peigne les coordonnées entières
+# à leur place exacte ; la densité est suivie (zoom du navigateur, autre écran). Le calque expose sa vue (data-x, data-y,
+# data-zoom, pixels de l'écran par pixel du plan, et --zoom-plan, l'échelle CSS de son contenu), pour placer un nœud à
+# l'endroit visé, ou mesurer sans le zoom. $clef : nom sous lequel la vue est gardée sur
 # l'appareil (localStorage plan-infini:<clef>, effacé à la déconnexion), sinon elle ne l'est pas
 # Sans $commandes, ses commandes de zoom ne s'affichent pas : la page les place elle-même, et le
 # plan reçoit ses ordres par l'événement commande-plan ({ facteur } ou { cadrer }), et annonce
@@ -110,16 +114,18 @@
     // Zoom affiché par les commandes, en pour cent
     $pourcentage_plan = 100
 
-    // Vue de cette instance : décalage du calque (x, y, en pixels de l écran) et zoom
+    // Vue de cette instance : décalage du calque (x, y, en pixels de l écran) et zoom (pixels
+    // de l écran par pixel du plan)
     const vue = { x: 0, y: 0, zoom: 1 }
-    let element      = null
-    let calque       = null
-    let grille       = null
-    let observateur  = null
-    let enregistreur = null
-    let espace       = false
-    const pointeurs  = new Map()
-    let geste        = null
+    let element       = null
+    let calque        = null
+    let grille        = null
+    let observateur   = null
+    let enregistreur  = null
+    let espace        = false
+    const pointeurs   = new Map()
+    let geste         = null
+    let media_densite = null
 
     const clef_vue = $clef === null || $clef === undefined ? null : `${PREFIXE}${$clef}`
 
@@ -127,9 +133,11 @@
     {
         if (!calque)
             return
-        calque.style.transform = `translate(${vue.x}px, ${vue.y}px) scale(${vue.zoom})`
+        const densite = window.devicePixelRatio || 1
+        calque.style.transform = `translate(${vue.x}px, ${vue.y}px) scale(${vue.zoom * densite})`
         calque.dataset.zoom    = String(vue.zoom)
-        calque.style.setProperty('--zoom-plan', String(vue.zoom))
+        calque.style.setProperty('--zoom-plan', String(vue.zoom * densite))
+        calque.style.setProperty('--px-plan', `${1 / densite}px`)
         calque.dataset.x       = String(vue.x)
         calque.dataset.y       = String(vue.y)
         element.style.backgroundSize     = `${PAS_POINTS * vue.zoom}px ${PAS_POINTS * vue.zoom}px`
@@ -137,7 +145,7 @@
         if (grille)
         {
             grille.style.visibility = vue.zoom < ZOOM_GRILLE ? '' : 'visible'
-            grille.style.setProperty('--l-trait', `${1 / (window.devicePixelRatio || 1)}px`)
+            grille.style.setProperty('--l-trait', `${1 / densite}px`)
             grille.style.maskSize     = `${vue.zoom}px ${vue.zoom}px`
             grille.style.maskPosition = `${vue.x}px ${vue.y}px`
         }
@@ -346,6 +354,20 @@
             $zoomer_plan(evenement.detail.facteur)
     }
 
+    // Une requête média ne suit qu une densité : elle est remplacée à chaque changement
+    const suivre_densite = () =>
+    {
+        media_densite?.removeEventListener('change', sur_densite)
+        media_densite = window.matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`)
+        media_densite.addEventListener('change', sur_densite)
+    }
+
+    const sur_densite = () =>
+    {
+        suivre_densite()
+        appliquer()
+    }
+
     $monter_plan = () =>
     {
         element = $node
@@ -360,12 +382,15 @@
         element.addEventListener('pointercancel', sur_relache)
         window.addEventListener('keydown', sur_touche)
         window.addEventListener('keyup', sur_touche)
+        suivre_densite()
         vue_initiale()
     }
 
     $demonter_plan = () =>
     {
         observateur?.disconnect()
+        media_densite?.removeEventListener('change', sur_densite)
+        media_densite = null
         window.removeEventListener('keydown', sur_touche)
         window.removeEventListener('keyup', sur_touche)
         element = null

@@ -159,18 +159,14 @@
             .find(element => element.dataset.document === document.provider.url)
             ?.querySelector(`.noeud[data-id="${CSS.escape(id)}"]`)
 
-    // Pixels de réglage par pixel affiché (16 par rem, quelle que soit la taille du texte)
-    const echelle = () => 16 / parseFloat(getComputedStyle(window.document.documentElement).fontSize)
-
-    // Rectangle d un élément sans le zoom du plan infini qui le contient (data-zoom, voir
-    // plan-infini) : les réglages sont en pixels du document
+    // Rectangle d un élément en pixels du document (voir $echelle_ecran), unité des réglages
     const mesurer = (element) =>
     {
         const rect = element?.getBoundingClientRect()
         if (!rect)
             return null
-        const zoom = Number(element.closest('[data-zoom]')?.dataset.zoom) || 1
-        return { left: rect.left / zoom, top: rect.top / zoom, width: rect.width / zoom, height: rect.height / zoom }
+        const echelle = $echelle_ecran(element)
+        return { left: rect.left / echelle, top: rect.top / echelle, width: rect.width / echelle, height: rect.height / echelle }
     }
 
     // Choix d un mode de taille : sans selon le contenu pour un nœud libre (ses enfants
@@ -314,14 +310,14 @@
                 const rect = mesurer(element_noeud(document, enfant.id))
                 return [ enfant.id, {
                     positionne : true,
-                    x          : rect && boite ? Math.round((rect.left - boite.left) * echelle()) : 0,
-                    y          : rect && boite ? Math.round((rect.top - boite.top) * echelle()) : 0
+                    x          : rect && boite ? Math.round(rect.left - boite.left) : 0,
+                    y          : rect && boite ? Math.round(rect.top - boite.top) : 0
                 } ]
             }))
             changements[id] = {}
             for (const [ axe, mesure ] of [ [ 'largeur', 'width' ], [ 'hauteur', 'height' ] ])
                 if (document.trame.read(document.doc, id, `${axe}_mode`) === 'contenu')
-                    Object.assign(changements[id], { [`${axe}_mode`]: 'fixe', [axe]: Math.round((boite?.[mesure] ?? 0) * echelle()) })
+                    Object.assign(changements[id], { [`${axe}_mode`]: 'fixe', [axe]: Math.round(boite?.[mesure] ?? 0) })
             ecrire(document, changements)
             return
         }
@@ -348,7 +344,7 @@
         {
             const { document, id } = $selection_edition
             const rect = mesurer(element_noeud(document, id))
-            return regler({ [nom]: valeur, [axe]: Math.round((axe === 'largeur' ? rect?.width : rect?.height) * echelle()) || 0 })
+            return regler({ [nom]: valeur, [axe]: Math.round(axe === 'largeur' ? rect?.width : rect?.height) || 0 })
         }
         regler({ [nom]: valeur })
     }

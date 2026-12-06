@@ -7,13 +7,14 @@
         caret-color: var(--c-vif);
     }
 
-    /* Curseurs et sélections des autres (y-prosemirror) */
+    /* Curseurs et sélections des autres (y-prosemirror), en pixels du document comme le texte
+       (voir $style_noeud) */
     .editeur-texte .ProseMirror-yjs-cursor {
         position: relative;
-        margin-left: -0.0625rem;
-        margin-right: -0.0625rem;
-        border-left: 0.0625rem solid;
-        border-right: 0.0625rem solid;
+        margin-left: calc(-1 * var(--px-plan, 0.0625rem));
+        margin-right: calc(-1 * var(--px-plan, 0.0625rem));
+        border-left: calc(1 * var(--px-plan, 0.0625rem)) solid;
+        border-right: calc(1 * var(--px-plan, 0.0625rem)) solid;
         word-break: normal;
         pointer-events: none;
     }
@@ -21,12 +22,12 @@
     .editeur-texte .ProseMirror-yjs-cursor > div {
         position: absolute;
         top: -1.25em;
-        left: -0.0625rem;
-        padding: 0 0.25rem;
-        border-radius: 0.25rem 0.25rem 0.25rem 0;
+        left: calc(-1 * var(--px-plan, 0.0625rem));
+        padding: 0 calc(4 * var(--px-plan, 0.0625rem));
+        border-radius: calc(4 * var(--px-plan, 0.0625rem)) calc(4 * var(--px-plan, 0.0625rem)) calc(4 * var(--px-plan, 0.0625rem)) 0;
 
         color: var(--c-blanc);
-        font-size: 0.75rem;
+        font-size: calc(12 * var(--px-plan, 0.0625rem));
         line-height: 1.25em;
         white-space: nowrap;
         user-select: none;

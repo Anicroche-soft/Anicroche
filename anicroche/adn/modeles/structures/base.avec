@@ -173,9 +173,10 @@
     // ─── Rendu des nœuds des documents ───────────────────────────────────────
 
     // Styles d un nœud d après ses réglages (groupes_proprietes d apicroche/adn/app.adn), pour
-    // la lecture comme pour l éditeur (voir noeud-document) : valeurs en pixels, affichées en rem
-    // (16 px = 1 rem). parent : le nœud parent (null pour la racine, posée dans une colonne)
-    const rem            = (px) => `${(Number(px) || 0) / 16}rem`
+    // la lecture comme pour l éditeur (voir noeud-document) : valeurs en pixels du document, qui
+    // valent --px-plan (un pixel de l appareil dans un plan infini, voir plan-infini), sinon
+    // 1/16 rem. parent : le nœud parent (null pour la racine, posée dans une colonne)
+    const px             = (valeur) => `calc(${Number(valeur) || 0} * var(--px-plan, 0.0625rem))`
     const JUSTIFICATIONS = { debut: 'flex-start', centre: 'center', fin: 'flex-end', reparti: 'space-between' }
     const ALIGNEMENTS    = { debut: 'flex-start', centre: 'center', fin: 'flex-end', etire: 'stretch' }
 
@@ -193,7 +194,7 @@
             case 'souligne'   : return 'text-decoration-line: underline'
             case 'barre'      : return 'text-decoration-line: line-through'
             case 'police'     : return `--p-fonte: ${POLICES[valeur] ?? POLICES.sans}`
-            case 'taille'     : return Number(valeur) > 0 ? `--l-fonte: ${rem(valeur)}` : ''
+            case 'taille'     : return Number(valeur) > 0 ? `--l-fonte: ${px(valeur)}` : ''
             case 'interligne' : return Number(valeur) > 0 ? `--interligne: ${Number(valeur)}` : ''
             default           : return ''
         }
@@ -220,9 +221,39 @@
     // Nom d un nœud dans l éditeur : le sien (une boîte), sinon le libellé de son type
     $nom_noeud = (noeud) => (typeof noeud?.nom === 'string' && noeud.nom.trim()) || ($types_noeuds?.[noeud?.type]?.libelle ?? noeud?.type ?? '')
 
+    // Longueur d un pixel du document à l endroit d un élément, en pixels CSS (avant le zoom d un
+    // plan infini)
+    $px_document = (element) =>
+        parseFloat(getComputedStyle(element).getPropertyValue('--px-plan'))
+            || parseFloat(getComputedStyle(window.document.documentElement).fontSize) / 16
+
+    // Taille exacte d un élément en pixels CSS (avant le zoom d un plan infini) : offsetWidth et
+    // offsetHeight l arrondissent au pixel CSS
+    $taille_exacte = (element) =>
+    {
+        const style = getComputedStyle(element)
+        return { largeur: parseFloat(style.width) || 0, hauteur: parseFloat(style.height) || 0 }
+    }
+
+    // Taille d un nœud en pixels du document
+    $taille_noeud = (element) =>
+    {
+        const { largeur, hauteur } = $taille_exacte(element)
+        const pixel = $px_document(element)
+        return { largeur: largeur / pixel, hauteur: hauteur / pixel }
+    }
+
+    // Pixels de l écran par pixel du document à l endroit d un élément : le zoom du plan infini
+    // qui le contient (data-zoom), sinon la longueur d un pixel du document
+    $echelle_ecran = (element) =>
+    {
+        const calque = element.closest('[data-zoom]')
+        return calque ? Number(calque.dataset.zoom) || 1 : $px_document(element)
+    }
+
     // Place du nom d une boîte de toile (voir noeud-document) à son premier affichage : son coin
     // en haut à gauche, avant que $placer_nom_boite ne le pose sur elle
-    $style_nom_boite = (noeud) => `left: ${rem(noeud.x)}; top: ${rem(noeud.y)}`
+    $style_nom_boite = (noeud) => `left: ${px(noeud.x)}; top: ${px(noeud.y)}`
 
     // Pose le nom d une boîte de toile sur elle (même place, taille et rotation, d après son
     // élément), et son ancre au début du côté dont la normale monte le plus à l écran, tournée de
@@ -241,11 +272,12 @@
         // Hauteur à l écran de la normale de chaque côté : haut, droite, bas, gauche
         const hauteurs = [ -Math.cos(radians), Math.sin(radians), Math.cos(radians), -Math.sin(radians) ]
         const cote     = hauteurs.reduce((meilleur, hauteur, i) => hauteur < hauteurs[meilleur] - 1e-6 ? i : meilleur, 0)
+        const style    = getComputedStyle(boite)
         Object.assign(nom.style, {
-            left   : `${boite.offsetLeft}px`,
-            top    : `${boite.offsetTop}px`,
-            width  : `${boite.offsetWidth}px`,
-            height : `${boite.offsetHeight}px`,
+            left   : style.left,
+            top    : style.top,
+            width  : style.width,
+            height : style.height,
             rotate : `${degres}deg`
         })
         Object.assign(ancre.style, {
@@ -277,8 +309,7 @@
         if (!degres || element.style.position === 'absolute')
             return element.style.removeProperty('margin')
         const radians = degres * Math.PI / 180
-        const largeur = element.offsetWidth
-        const hauteur = element.offsetHeight
+        const { largeur, hauteur } = $taille_exacte(element)
         const cos     = Math.abs(Math.cos(radians))
         const sin     = Math.abs(Math.sin(radians))
         const marge_x = (largeur * cos + hauteur * sin - largeur) / 2
@@ -338,11 +369,11 @@
         if (noeud.alignement_secondaire)
             styles['align-items'] = ALIGNEMENTS[noeud.alignement_secondaire] ?? 'stretch'
         if (noeud.ecart_vertical !== undefined)
-            styles['--ecart-vertical'] = rem(noeud.ecart_vertical)
+            styles['--ecart-vertical'] = px(noeud.ecart_vertical)
         if (noeud.ecart_horizontal !== undefined)
-            styles['--ecart-horizontal'] = rem(noeud.ecart_horizontal)
+            styles['--ecart-horizontal'] = px(noeud.ecart_horizontal)
         if ([ 'haut', 'droite', 'bas', 'gauche' ].some(cote => noeud[`marge_${cote}`] !== undefined))
-            styles.padding = [ 'haut', 'droite', 'bas', 'gauche' ].map(cote => rem(noeud[`marge_${cote}`])).join(' ')
+            styles.padding = [ 'haut', 'droite', 'bas', 'gauche' ].map(cote => px(noeud[`marge_${cote}`])).join(' ')
         if (noeud.rogner)
             styles.overflow = 'hidden'
 
@@ -350,7 +381,7 @@
         if (noeud.police)
             styles['--p-fonte'] = POLICES[noeud.police] ?? POLICES.sans
         if (noeud.taille_texte !== undefined)
-            styles['--l-fonte'] = rem(noeud.taille_texte)
+            styles['--l-fonte'] = px(noeud.taille_texte)
         if (noeud.interligne !== undefined)
             styles['--interligne'] = String(noeud.interligne)
 
@@ -360,8 +391,8 @@
         {
             const freres = parent.children ?? []
             styles.position  = 'absolute'
-            styles.left      = rem(noeud.x)
-            styles.top       = rem(noeud.y)
+            styles.left      = px(noeud.x)
+            styles.top       = px(noeud.y)
             styles['z-index'] = String(freres.length - freres.indexOf(noeud))
         }
 
@@ -375,7 +406,7 @@
                 continue
             const principal = (axe === 'largeur') === en_ligne
             if (mode === 'fixe')
-                styles[propriete] = rem(noeud[axe])
+                styles[propriete] = px(noeud[axe])
             if (positionne)
             {
                 if (mode === 'contenant')
@@ -393,9 +424,9 @@
                 styles['align-self'] = 'flex-start'
 
             if (noeud[`${axe}_min`] !== null && noeud[`${axe}_min`] !== undefined)
-                styles[`min-${propriete}`] = rem(noeud[`${axe}_min`])
+                styles[`min-${propriete}`] = px(noeud[`${axe}_min`])
             if (noeud[`${axe}_max`] !== null && noeud[`${axe}_max`] !== undefined)
-                styles[`max-${propriete}`] = rem(noeud[`${axe}_max`])
+                styles[`max-${propriete}`] = px(noeud[`${axe}_max`])
         }
 
         return Object.entries(styles).map(([ propriete, valeur ]) => `${propriete}: ${valeur}`).join('; ')
