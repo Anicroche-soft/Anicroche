@@ -29,7 +29,8 @@
 
     /* Poignées du nœud sélectionné, à l échelle de l écran (placées à chaque image, voir
        placer_poignees) : un carré à chaque coin pour la taille, et autour de chacun, à
-       l extérieur, une zone pour la rotation */
+       l extérieur, une zone pour la rotation ; chaque côté, sans poignée visible, change la
+       taille sur son axe (une bande à cheval sur lui, sous les coins) */
     .page-atelier .poignees-atelier {
         position: absolute;
         z-index: 1;
@@ -56,6 +57,32 @@
     .page-atelier .poignees-atelier > [data-coin="se"],
     .page-atelier .poignees-atelier > [data-coin="sw"] {
         top: 100%;
+    }
+
+    .page-atelier .poignees-atelier > .poignee-cote {
+        translate: none;
+    }
+
+    .page-atelier .poignee-cote:is([data-cote="n"], [data-cote="s"]) {
+        top: -0.25rem;
+        width: 100%;
+        height: 0.5rem;
+        cursor: ns-resize;
+    }
+
+    .page-atelier .poignee-cote[data-cote="s"] {
+        top: calc(100% - 0.25rem);
+    }
+
+    .page-atelier .poignee-cote:is([data-cote="w"], [data-cote="e"]) {
+        left: -0.25rem;
+        width: 0.5rem;
+        height: 100%;
+        cursor: ew-resize;
+    }
+
+    .page-atelier .poignee-cote[data-cote="e"] {
+        left: calc(100% - 0.25rem);
     }
 
     .page-atelier .poignee-taille {
@@ -91,9 +118,48 @@
     .page-atelier .poignee-rotation[data-coin="se"] { transform: translate(0.5rem, 0.5rem); }
     .page-atelier .poignee-rotation[data-coin="sw"] { transform: translate(-0.5rem, 0.5rem); }
 
-    /* Boîte où irait le nœud déplacé, s il était lâché */
-    .page-atelier .toile-atelier .noeud.en-edition.cible-depot::after {
+    /* Contours des nœuds, toujours au premier plan : tracés dans un calque au-dessus de la
+       toile (placés à chaque image, voir placer_cadre), et non sur les nœuds (noeud-document),
+       que leurs frères suivants et leurs enfants positionnés recouvriraient. À cheval sur le
+       bord, comme ceux de noeud-document : plein pour le nœud sélectionné et pour la boîte où
+       irait le nœud déplacé, en pointillés partant du coin en haut à gauche pour le nœud survolé.
+       Seule leur couleur change en douceur */
+    .page-atelier .toile-atelier .noeud.en-edition::before,
+    .page-atelier .toile-atelier .noeud.en-edition::after {
+        content: none;
+    }
+
+    .page-atelier .cadre-atelier {
+        --l-contour: 0.125rem;
+        --l-tiret:   0.25rem;
+
+        position: absolute;
+        z-index: 1;
+        pointer-events: none;
+
+        color: transparent;
+        box-shadow: inset 0 0 0 var(--l-contour) currentColor;
+        transition: color var(--d-animation);
+    }
+
+    .page-atelier .cadre-atelier.visible {
         color: var(--c-vif);
+    }
+
+    .page-atelier .cadre-survol {
+        --tirets-horizontaux: repeating-linear-gradient(to right, black 0 var(--l-tiret), transparent var(--l-tiret) calc(2 * var(--l-tiret)));
+        --tirets-verticaux:   repeating-linear-gradient(to bottom, black 0 var(--l-tiret), transparent var(--l-tiret) calc(2 * var(--l-tiret)));
+
+        mask-image:    var(--tirets-horizontaux), var(--tirets-horizontaux), var(--tirets-verticaux), var(--tirets-verticaux);
+        mask-position: top, bottom, left, right;
+        mask-size:     100% var(--l-contour), 100% var(--l-contour), var(--l-contour) 100%, var(--l-contour) 100%;
+        mask-repeat:   no-repeat;
+    }
+
+    /* La racine d une toile n a pas de taille : la bande de son bord, à cheval sur lui, n en
+       ferait qu un point à l origine */
+    .page-atelier .toile-atelier .noeud.en-edition[data-id="root"] > .bord-noeud {
+        display: none;
     }
 
     /* Place visée dans l arborescence : avant, après ou dans l entrée */
@@ -476,23 +542,38 @@
     // $style_noeud)
     const point_plan = (plan, client_x, client_y) =>
     {
-        const calque  = plan.querySelector(':scope > .calque-plan')
-        const boite   = plan.getBoundingClientRect()
-        const zoom    = Number(calque?.dataset.zoom) || 1
-        const echelle = 16 / parseFloat(getComputedStyle(window.document.documentElement).fontSize)
+        const calque = plan.querySelector(':scope > .calque-plan')
+        const boite  = plan.getBoundingClientRect()
+        const zoom   = Number(calque?.dataset.zoom) || 1
         return {
-            x : (client_x - boite.left - (Number(calque?.dataset.x) || 0)) / zoom * echelle,
-            y : (client_y - boite.top - (Number(calque?.dataset.y) || 0)) / zoom * echelle
+            x : (client_x - boite.left - (Number(calque?.dataset.x) || 0)) / zoom,
+            y : (client_y - boite.top - (Number(calque?.dataset.y) || 0)) / zoom
         }
     }
 
-    // Point de l écran dans une boîte, dans les unités des réglages
+    // Rotation d un nœud à l écran, en degrés : la sienne et celles des boîtes qui le contiennent
+    const angle_ecran = (document, element) =>
+    {
+        let angle = 0
+        for (let noeud = element; noeud && noeud.dataset.id !== 'root'; noeud = noeud.parentElement?.closest('.noeud'))
+            angle += lire_noeud(document, noeud.dataset.id, 'rotation') ?? 0
+        return angle
+    }
+
+    // Point de l écran dans une boîte, en pixels du document, depuis son coin en haut à gauche
+    // sans rotation : ramené autour de son centre (celui de son rectangle à l écran, même
+    // tournée)
     const point_boite = (element, client_x, client_y) =>
     {
         const rect    = element.getBoundingClientRect()
-        const zoom    = Number(element.closest('[data-zoom]')?.dataset.zoom) || 1
-        const echelle = 16 / parseFloat(getComputedStyle(window.document.documentElement).fontSize)
-        return { x: (client_x - rect.left) / zoom * echelle, y: (client_y - rect.top) / zoom * echelle }
+        const zoom    = $echelle_ecran(element)
+        const taille  = $taille_noeud(element)
+        const radians = angle_ecran($document_atelier, element) * Math.PI / 180
+        const local   = tourner(client_x - (rect.left + rect.width / 2), client_y - (rect.top + rect.height / 2), -radians)
+        return {
+            x : local.x / zoom + taille.largeur / 2,
+            y : local.y / zoom + taille.hauteur / 2
+        }
     }
 
     // Outil de la toile : selection (clics et sélection des nœuds), texte ou boite. Avec un outil
@@ -813,7 +894,7 @@
         element.style.removeProperty('translate')
         const rect  = element.getBoundingClientRect()
         const zoom  = zoom_plan(plan)
-        const decal = `${(x - prise.x - rect.left) / zoom}px ${(y - prise.y - rect.top) / zoom}px`
+        const decal = `calc(${(x - prise.x - rect.left) / zoom} * var(--px-plan)) calc(${(y - prise.y - rect.top) / zoom} * var(--px-plan))`
         element.style.translate = decal
         const nom = nom_boite(deplacement.id)
         if (nom)
@@ -905,8 +986,9 @@
 
     // Le nœud sélectionné dans la toile porte des poignées, placées à chaque image sur son
     // élément (zoom, déplacement, modifications d autres, texte qui s allonge). Un coin change sa
-    // taille (fixe désormais), le coin opposé restant en place, rotation comprise ; Maj garde ses
-    // proportions. Autour d un coin, on le tourne autour de son centre ; Maj par pas de 15°. Les
+    // taille (fixe désormais), le coin opposé restant en place, rotation comprise ; un côté, la
+    // seule taille sur son axe, le côté opposé restant en place ; Maj garde ses proportions.
+    // Autour d un coin, on le tourne autour de son centre ; Maj par pas de 15°. Les
     // modifications d un même geste s annulent d un coup
     let poignees = null
     let boucle   = null
@@ -919,6 +1001,59 @@
         const document = $document_atelier
         if (!document || $selection_edition?.document !== document || $selection_edition.id === 'root')
             return null
+    // ─── Contours : sélection, survol, dépôt ─────────────────────────────────
+
+    // Nœud sous le pointeur (souris ou stylet) : le plus profond, ou la boîte dont le nom est
+    // survolé ; ni la racine, ni rien hors de la toile
+    let cadres  = null
+    let survole = null
+    // Derniers nœuds des cadres de survol et de dépôt : un cadre qui s efface les suit encore
+    const derniers = { survol: null, depot: null }
+
+    const sur_survol = (evenement) =>
+    {
+        if (evenement.pointerType === 'touch')
+            return
+        const cible = evenement.target
+        const nom   = cible?.closest?.('.toile-atelier .nom-boite')
+        survole = nom ? element_toile(nom.dataset.boite) : cible?.closest?.('.toile-atelier .noeud.en-edition:not([data-id="root"])') ?? null
+    }
+
+    // Pose un élément du calque des contours ou des poignées sur un nœud à l écran (centre,
+    // taille et rotation), agrandi de marge, et l affiche s il est visible ; sans nœud, il
+    // s efface sur place
+    const placer_sur = (calque, element, marge = '0px', visible = true) =>
+    {
+        const plan = element?.isConnected ? element.closest('.plan-infini') : null
+        calque.classList.toggle('visible', !!plan && visible)
+        if (!plan)
+            return false
+        const rect   = element.getBoundingClientRect()
+        const base   = calque.parentElement.getBoundingClientRect()
+        const zoom   = zoom_plan(plan)
+        const taille = $taille_noeud(element)
+        Object.assign(calque.style, {
+            left      : `${rect.left + rect.width / 2 - base.left}px`,
+            top       : `${rect.top + rect.height / 2 - base.top}px`,
+            width     : `calc(${taille.largeur * zoom}px + ${marge})`,
+            height    : `calc(${taille.hauteur * zoom}px + ${marge})`,
+            transform : `translate(-50%, -50%) rotate(${angle_ecran($document_atelier, element)}deg)`
+        })
+        return true
+    }
+
+    const placer_cadres = (selection) =>
+    {
+        if (!cadres)
+            return
+        const depot = deplacement?.cible_marquee ?? null
+        derniers.survol = survole ?? derniers.survol
+        derniers.depot  = depot ?? derniers.depot
+        placer_sur(cadres.selection, selection?.element, 'var(--l-contour)')
+        placer_sur(cadres.survol, derniers.survol, 'var(--l-contour)', !!survole && survole !== selection?.element)
+        placer_sur(cadres.depot, derniers.depot, 'var(--l-contour)', !!depot)
+    }
+
         const element = element_toile($selection_edition.id)
         return element ? { document, id: $selection_edition.id, element } : null
     }
@@ -930,7 +1065,9 @@
             $placer_nom_boite(nom)
     }
 
+    // Sens de chaque coin et de chaque côté sur les deux axes (0 : axe inchangé)
     // Sans nœud sélectionné dans la toile affichée (tout désélectionné, nœud supprimé, ici ou
+    const COTES = { n: [ 0, -1 ], e: [ 1, 0 ], s: [ 0, 1 ], w: [ -1, 0 ] }
     // par un autre, autre toile), c est la toile elle-même, sa racine, qui l est : ses réglages restent affichés
     const selectionner_toile_par_defaut = () =>
     {
@@ -946,36 +1083,18 @@
         boucle = requestAnimationFrame(placer_poignees)
         selectionner_toile_par_defaut()
         placer_noms()
-        if (!poignees)
-            return
         const selection = selection_toile()
-        const plan      = selection?.element.closest('.plan-infini')
-        if (!selection || !plan)
-        {
-            poignees.style.display = 'none'
-            return
-        }
-        const rect  = selection.element.getBoundingClientRect()
-        const base  = poignees.parentElement.getBoundingClientRect()
-        const zoom  = zoom_plan(plan)
-        const angle = lire_noeud(selection.document, selection.id, 'rotation') ?? 0
-        Object.assign(poignees.style, {
-            display   : '',
-            left      : `${rect.left + rect.width / 2 - base.left}px`,
-            top       : `${rect.top + rect.height / 2 - base.top}px`,
-            width     : `${selection.element.offsetWidth * zoom}px`,
-            height    : `${selection.element.offsetHeight * zoom}px`,
-            transform : `translate(-50%, -50%) rotate(${angle}deg)`
-        })
+        placer_cadres(selection)
+        if (poignees)
+            poignees.style.display = placer_sur(poignees, selection?.element) ? '' : 'none'
     }
 
-    const echelle_reglages = () => 16 / parseFloat(getComputedStyle(window.document.documentElement).fontSize)
     const tourner = (x, y, angle) => ({ x: x * Math.cos(angle) - y * Math.sin(angle), y: x * Math.sin(angle) + y * Math.cos(angle) })
     const modulo  = (angle) => ((angle % 360) + 360) % 360
 
     $saisir_poignee = (evenement) =>
     {
-        const poignee   = evenement.target.closest('[data-coin]')
+        const poignee   = evenement.target.closest('[data-coin], [data-cote]')
         const selection = selection_toile()
         if (evenement.button !== 0 || !evenement.isPrimary || !poignee || !selection || geste)
             return
@@ -986,33 +1105,34 @@
         $quitter_texte(plan)
 
         const lire    = (nom) => lire_noeud(document, id, nom)
-        const echelle = echelle_reglages()
         const noeud   = document.resolve().nodes.get(id)
         const rect    = element.getBoundingClientRect()
         const angle   = lire('rotation') ?? 0
-        const largeur = lire('largeur_mode') === 'fixe' ? lire('largeur') : element.offsetWidth * echelle
-        const hauteur = lire('hauteur_mode') === 'fixe' ? lire('hauteur') : element.offsetHeight * echelle
-        const [ sx, sy ] = COINS[poignee.dataset.coin]
+        const taille  = $taille_noeud(element)
+        const largeur = lire('largeur_mode') === 'fixe' ? lire('largeur') : taille.largeur
+        const hauteur = lire('hauteur_mode') === 'fixe' ? lire('hauteur') : taille.hauteur
+        const [ sx, sy ] = COINS[poignee.dataset.coin] ?? COTES[poignee.dataset.cote]
 
-        // Coin opposé, fixe, dans les unités des réglages du parent
+        // Coin opposé (milieu du côté opposé pour un côté), fixe, en pixels du document du parent
         const x0 = lire('x') ?? 0
         const y0 = lire('y') ?? 0
         const radians = angle * Math.PI / 180
         const decale  = tourner(-sx * largeur / 2, -sy * hauteur / 2, radians)
 
         geste = {
-            action     : poignee.classList.contains('poignee-rotation') ? 'rotation' : 'taille',
+            action        : poignee.classList.contains('poignee-rotation') ? 'rotation' : 'taille',
             document,
             id,
             plan,
-            parent     : noeud?.parent?.id === 'root' ? null : element_toile(noeud?.parent?.id ?? ''),
-            pointeur   : evenement.pointerId,
-            depart     : { x: evenement.clientX, y: evenement.clientY },
-            positionne : lire('positionne') === true,
+            parent        : noeud?.parent?.id === 'root' ? null : element_toile(noeud?.parent?.id ?? ''),
+            pointeur      : evenement.pointerId,
+            depart        : { x: evenement.clientX, y: evenement.clientY },
+            positionne    : lire('positionne') === true,
             sx, sy, largeur, hauteur, angle, radians,
-            fixe       : { x: x0 + largeur / 2 + decale.x, y: y0 + hauteur / 2 + decale.y },
-            centre     : { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 },
-            capture    : document.undo_manager.captureTimeout
+            radians_ecran : angle_ecran(document, element) * Math.PI / 180,
+            fixe          : { x: x0 + largeur / 2 + decale.x, y: y0 + hauteur / 2 + decale.y },
+            centre        : { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 },
+            capture       : document.undo_manager.captureTimeout
         }
         geste.angle_depart = Math.atan2(evenement.clientY - geste.centre.y, evenement.clientX - geste.centre.x)
 
@@ -1051,26 +1171,29 @@
             // Pointeur dans le parent, ramené dans le repère du nœud depuis le coin fixe
             const point = geste.parent ? point_boite(geste.parent, evenement.clientX, evenement.clientY) : point_plan(geste.plan, evenement.clientX, evenement.clientY)
             const local = tourner(point.x - geste.fixe.x, point.y - geste.fixe.y, -radians)
-            largeur = sx * local.x
-            hauteur = sy * local.y
+            largeur = sx ? sx * local.x : geste.largeur
+            hauteur = sy ? sy * local.y : geste.hauteur
         }
         else
         {
-            const facteur = echelle_reglages() / zoom_plan(geste.plan)
-            const local   = tourner((evenement.clientX - geste.depart.x) * facteur, (evenement.clientY - geste.depart.y) * facteur, -radians)
+            const facteur = 1 / zoom_plan(geste.plan)
+            const local   = tourner((evenement.clientX - geste.depart.x) * facteur, (evenement.clientY - geste.depart.y) * facteur, -geste.radians_ecran)
             largeur = geste.largeur + sx * local.x
             hauteur = geste.hauteur + sy * local.y
         }
-        if (evenement.shiftKey && geste.largeur > 0 && geste.hauteur > 0)
+        // Maj garde les proportions : d après l axe du côté tiré, ou le plus agrandi pour un coin
+        const proportions = evenement.shiftKey && geste.largeur > 0 && geste.hauteur > 0
+        if (proportions)
         {
-            const rapport = Math.max(largeur / geste.largeur, hauteur / geste.hauteur)
+            const rapport = !sx ? hauteur / geste.hauteur : !sy ? largeur / geste.largeur : Math.max(largeur / geste.largeur, hauteur / geste.hauteur)
             largeur = geste.largeur * rapport
             hauteur = geste.hauteur * rapport
         }
         largeur = Math.max(1, Math.round(largeur))
         hauteur = Math.max(1, Math.round(hauteur))
 
-        // Le coin fixe reste en place : nouveau centre, puis coin en haut à gauche sans rotation
+        // Le coin fixe (le milieu du côté opposé pour un côté) reste en place : nouveau centre,
+        // puis coin en haut à gauche sans rotation
         if (geste.positionne)
         {
             const decale = tourner(sx * largeur / 2, sy * hauteur / 2, radians)
@@ -1078,10 +1201,16 @@
         }
         document.doc.transact(() =>
         {
-            carte.set('largeur_mode', 'fixe')
-            carte.set('largeur', largeur)
-            carte.set('hauteur_mode', 'fixe')
-            carte.set('hauteur', hauteur)
+            if (sx || proportions)
+            {
+                carte.set('largeur_mode', 'fixe')
+                carte.set('largeur', largeur)
+            }
+            if (sy || proportions)
+            {
+                carte.set('hauteur_mode', 'fixe')
+                carte.set('hauteur', hauteur)
+            }
             if (place)
             {
                 carte.set('x', place.x)
@@ -1292,12 +1421,30 @@
         finir_deplacement()
         finir_glisser_arbre()
         finir_geste()
+    // Les poignées, posées sur la toile mais hors du plan, lui passent la molette : le
+    // navigateur zoomerait sinon toute la page (Ctrl et molette, pincement du pavé tactile)
+    const relayer_molette = (evenement) =>
+    {
+        const plan = poignees?.parentElement.querySelector('.plan-infini')
+        if (!plan)
+            return
+        evenement.preventDefault()
+        plan.dispatchEvent(new WheelEvent('wheel', evenement))
+    }
+
         cancelAnimationFrame(boucle)
         poignees = null
         $outil_atelier = 'selection'
         $oublier_selection()
     }
 
+        poignees.addEventListener('wheel', relayer_molette, { passive: false })
+        cadres   = {
+            selection : $node.querySelector('.cadre-selection'),
+            survol    : $node.querySelector('.cadre-survol'),
+            depot     : $node.querySelector('.cadre-depot')
+        }
+        window.addEventListener('pointermove', sur_survol)
     $monter_atelier = () =>
     {
         const noeud = $node
@@ -1311,7 +1458,12 @@
         await new Promise(resoudre => setTimeout(resoudre, parseFloat(getComputedStyle($node).transitionDuration) * 1000 || 0))
     }
 
+        poignees?.removeEventListener('wheel', relayer_molette)
     // La page n est affichée qu une fois l anicroche chargée : le routeur montre d ici là son
+        window.removeEventListener('pointermove', sur_survol)
+        cadres   = null
+        survole  = null
+        Object.assign(derniers, { survol: null, depot: null })
     // modèle d attente, en plein écran
     await $charger_atelier()
 ]
@@ -1348,7 +1500,14 @@ $puce  = creer
                     <span .titre-atelier>
                         "$titre_atelier"
                 @if [$format = grand]
+                <div .cadre-atelier .cadre-survol>
+                <div .cadre-atelier .cadre-depot>
+                <div .cadre-atelier .cadre-selection>
                     defilement [vertical]
+                    <span .poignee-cote data-cote="n">
+                    <span .poignee-cote data-cote="e">
+                    <span .poignee-cote data-cote="s">
+                    <span .poignee-cote data-cote="w">
                         toiles-atelier
                 @if [$connexion_atelier]
                     <span .connexion-atelier>
