@@ -96,13 +96,15 @@
        sur une ligne, à taille constante quel que soit le zoom, et lisible sur le fond de la
        toile (--f-toile) : gris à 75 % de luminosité sur un fond qui en a moins de 50 %, à 25 %
        sur les autres. Il est posé dans la racine, à côté de la boîte, pour qu une boîte qui rogne
-       ne le coupe pas. Le texte du nom (et lui seul) sélectionne ou déplace la boîte comme elle,
+       ne le coupe pas, et au-dessus de toutes les boîtes (dont le z-index suit l ordre, voir
+       $style_noeud). Le texte du nom (et lui seul) sélectionne ou déplace la boîte comme elle,
        et son survol la montre.
        Le nom recouvre la boîte (même place, taille et rotation, voir $placer_nom_boite dans
        base.avec), et son ancre se pose au début du côté le plus haut,
        tournée d autant : le nom suit la rotation, au-dessus du côté le plus droit */
     .noeud > .nom-boite {
         position: absolute;
+        z-index: 2147483647;
         width: 0;
         height: 0;
         pointer-events: none;
