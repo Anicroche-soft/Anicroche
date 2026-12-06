@@ -48,7 +48,7 @@
     const formats = dictionnaire($app.types_formats)
 
     // Réglages de la racine de tout format (la position n a de sens que pour un enfant)
-    const GROUPES_RACINE    = [ 'disposition', 'taille', 'espacements', 'debordement', 'remplissage' ]
+    const GROUPES_RACINE    = [ 'disposition', 'taille', 'espacements', 'debordement', 'peinture' ]
     const OPTIONS_REGLAGE   = [ 'valeur', 'defaut', 'min', 'max', 'valeurs' ]
     const NOM_RACINE_ADN    = 'racine'
     const CLEF_ENFANTS      = 'enfants'

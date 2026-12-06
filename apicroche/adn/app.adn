@@ -99,10 +99,13 @@ groupes_proprietes : {
     debordement : {
         rogner : { type : booleen, defaut : :( }
     }
-    # Fonds d un nœud, superposés : le premier de la liste s affiche au-dessus des autres.
-    # Seulement des couleurs pour l instant (plus tard, des dégradés et des images)
-    remplissage : {
-        fonds : {
+    # Peintures d un nœud, superposées : la première de la liste s affiche au-dessus des autres.
+    # Celles d une boîte peignent son fond, celles d un texte ses lettres (sans peinture, il est
+    # transparent ; une liste imposée par le format lui laisse la couleur du site ; l atelier
+    # donne à un texte qu il crée une peinture noire ou blanche, selon son fond). Seulement des
+    # couleurs pour l instant (plus tard, des dégradés et des images)
+    peinture : {
+        peintures : {
             type   : liste
             champs : {
                 type    : { type : texte, valeurs : [ couleur ], defaut : couleur }
@@ -124,7 +127,7 @@ types_noeuds : {
     # Boîte : contient d autres nœuds, qu elle dispose (ou qui y sont placés librement)
     boite : {
         libelle : Boîte
-        groupes : [ disposition, position, taille, espacements, debordement, remplissage ]
+        groupes : [ disposition, position, taille, espacements, debordement, peinture ]
         enfants : [ boite, texte ]
         # Nom affiché au-dessus d une boîte de toile, à l édition, et dans l arborescence
         proprietes : {
@@ -139,7 +142,7 @@ types_noeuds : {
     }
     texte : {
         libelle    : Texte
-        groupes    : [ position, taille, espacements, debordement, remplissage, typographie ]
+        groupes    : [ position, taille, espacements, debordement, peinture, typographie ]
         defauts    : {
             ecart_vertical : 12
         }
@@ -177,7 +180,7 @@ types_formats : {
                 ecart_vertical        : { valeur : 12 }
                 ecart_horizontal      : { valeur : 12 }
                 rogner                : { valeur : :( }
-                fonds                 : { valeur : [] }
+                peintures             : { valeur : [] }
             }
             texte : {
                 contenu : {
@@ -198,7 +201,7 @@ types_formats : {
                 ecart_vertical   : { valeur : 12 }
                 ecart_horizontal : { valeur : 12 }
                 rogner           : { valeur : :( }
-                fonds            : { valeur : [] }
+                peintures        : { valeur : [] }
                 rotation         : { valeur : 0 }
             }
         }
@@ -220,7 +223,7 @@ types_formats : {
                 ecart_vertical        : { valeur : 12 }
                 ecart_horizontal      : { valeur : 12 }
                 rogner                : { valeur : :( }
-                fonds                 : { valeur : [] }
+                peintures             : { valeur : [] }
             }
             texte : {
                 # La police, la taille et l interligne du texte sont imposés, même à une portion
@@ -240,7 +243,7 @@ types_formats : {
                 police           : { valeur : sans }
                 taille_texte     : { valeur : 16 }
                 interligne       : { valeur : 1.25 }
-                fonds            : { valeur : [] }
+                peintures        : { valeur : [] }
                 rotation         : { valeur : 0 }
             }
         }
@@ -264,8 +267,8 @@ types_formats : {
                 marge_bas    : { valeur : 0 }
                 marge_gauche : { valeur : 0 }
                 rogner       : { valeur : :( }
-                # Le fond de la toile : une seule couleur, opaque
-                fonds        : {
+                # La peinture de la toile, son fond : une seule couleur, opaque
+                peintures    : {
                     nombre : 1-1
                     champs : {
                         couleur : { defaut : "#ffffff" }

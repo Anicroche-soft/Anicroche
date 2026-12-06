@@ -287,17 +287,47 @@
         })
     }
 
-    // Couleur d un fond, seulement sous la forme #rgb à #rrggbbaa (elle entre dans un style)
-    const COULEUR_FOND = /^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i
+    // Couleur d une peinture, seulement sous la forme #rgb à #rrggbbaa (elle entre dans un style)
+    const COULEUR_PEINTURE = /^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i
 
-    // Couleurs des fonds visibles d un nœud (groupe remplissage), la première au-dessus
-    const couleurs_fonds = (fonds) => (Array.isArray(fonds) ? fonds : [])
-        .filter(fond => fond?.visible !== false && fond?.type === 'couleur' && COULEUR_FOND.test(fond.couleur ?? ''))
-        .map(fond =>
-        {
-            const opacite = Math.round(Math.min(1, Math.max(0, Number(fond.opacite ?? 1))) * 1000) / 10
-            return `color-mix(in srgb, ${fond.couleur} ${opacite}%, transparent)`
-        })
+    // Peintures visibles d un nœud (groupe peinture), la première au-dessus
+    const peintures_visibles = (peintures) => (Array.isArray(peintures) ? peintures : [])
+        .filter(peinture => peinture?.visible !== false && peinture?.type === 'couleur' && COULEUR_PEINTURE.test(peinture.couleur ?? ''))
+
+    const opacite_peinture = (peinture) => Math.min(1, Math.max(0, Number(peinture.opacite ?? 1)))
+
+    // Couleurs des peintures visibles, la première au-dessus
+    const couleurs_peintures = (peintures) => peintures_visibles(peintures)
+        .map(peinture => `color-mix(in srgb, ${peinture.couleur} ${Math.round(opacite_peinture(peinture) * 1000) / 10}%, transparent)`)
+
+    // Superpose deux couleurs { rouge, vert, bleu (0 à 255), alpha (0 à 1) }, dessus sur dessous
+    $superposer_couleurs = (dessus, dessous) =>
+    {
+        const alpha = dessus.alpha + dessous.alpha * (1 - dessus.alpha)
+        if (alpha <= 0)
+            return { rouge: 0, vert: 0, bleu: 0, alpha: 0 }
+        const canal = (nom) => (dessus[nom] * dessus.alpha + dessous[nom] * dessous.alpha * (1 - dessus.alpha)) / alpha
+        return { rouge: canal('rouge'), vert: canal('vert'), bleu: canal('bleu'), alpha }
+    }
+
+    // Peintures visibles d un nœud superposées (la première au-dessus des suivantes, chacune
+    // d après son opacité et celle de sa couleur), en une seule couleur
+    $composer_peintures = (peintures) => peintures_visibles(peintures).reduceRight((dessous, peinture) =>
+    {
+        const chiffres = peinture.couleur.slice(1)
+        const longs    = chiffres.length > 4 ? chiffres : [ ...chiffres ].map(chiffre => chiffre + chiffre).join('')
+        const [ rouge, vert, bleu, alpha = 255 ] = longs.match(/../g).map(paire => parseInt(paire, 16))
+        return $superposer_couleurs({ rouge, vert, bleu, alpha: alpha / 255 * opacite_peinture(peinture) }, dessous)
+    }, { rouge: 0, vert: 0, bleu: 0, alpha: 0 })
+
+    // Couleur d un texte : ses peintures composées, que le texte, ses soulignements et sa
+    // sélection suivent ; transparente sans peinture visible
+    const couleur_texte = (peintures) =>
+    {
+        const { rouge, vert, bleu, alpha } = $composer_peintures(peintures)
+        const arrondi = (valeur) => Math.round(valeur * 1000) / 1000
+        return `rgb(${arrondi(rouge)} ${arrondi(vert)} ${arrondi(bleu)} / ${arrondi(alpha)})`
+    }
 
     // Un nœud tourné dans le flux occupe la place de son rectangle tourné (le rectangle qui le
     // contient, à l écran) : la rotation CSS ne change pas la mise en page, des marges la
@@ -344,15 +374,21 @@
         couleur ? plan.style.setProperty('--f-toile', couleur) : plan.style.removeProperty('--f-toile')
     }
 
-    $style_noeud = (noeud, parent = null) =>
+    $style_noeud = (noeud, parent = null, schema = null) =>
     {
         const styles = {}
 
-        // Fonds en couches d images : une couleur est un dégradé d une seule couleur, pour se
-        // superposer aux autres. Ceux de la racine deviennent celui du plan infini qui la
-        // contient (le premier), la racine d une toile n ayant pas de taille (voir
-        // $propager_fond_toile)
-        const couleurs = couleurs_fonds(noeud.fonds)
+        // Peintures en couches d images sur le fond : une couleur est un dégradé d une seule
+        // couleur, pour se superposer aux autres. Celles de la racine deviennent le fond du plan
+        // infini qui la contient (la première), la racine d une toile n ayant pas de taille (voir
+        // $propager_fond_toile). Celles d un texte peignent ses lettres : --c-flux, la couleur que
+        // chaque élément du site prend, passe à ses descendants ; quand le format impose ses
+        // peintures (schema), ou sans liste (copie antérieure), il garde la couleur du site
+        const texte    = noeud.type === 'texte'
+        const imposees = Array.isArray(schema?.nodes?.[noeud.type]?.properties?.peintures?.fixed)
+        const couleurs = texte ? [] : couleurs_peintures(noeud.peintures)
+        if (texte && !imposees && Array.isArray(noeud.peintures))
+            styles['--c-flux'] = couleur_texte(noeud.peintures)
         if (couleurs.length && parent)
             styles['background-image'] = couleurs.map(couleur => `linear-gradient(${couleur}, ${couleur})`).join(', ')
         if (couleurs.length && !parent)
@@ -1339,7 +1375,7 @@
             return
         const chercher = (json) => json.id === id ? json : (json.children ?? []).map(chercher).find(Boolean)
         const json     = chercher(document.to_json().root)
-        // Textes riches d après le schéma : une liste vide (fonds) ressemblerait à un texte vide
+        // Textes riches d après le schéma : une liste vide (peintures) ressemblerait à un texte vide
         const textes   = Object.entries(document.trame.properties(document.doc, id))
             .filter(([ , propriete ]) => propriete.type === 'rich_text')
             .map(([ nom ]) => json?.[nom] ?? [])

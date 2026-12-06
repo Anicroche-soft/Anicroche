@@ -538,7 +538,23 @@
             texte?.focus()
         })
 
-    // Point de l écran (clientX, clientY) dans les unités des réglages (voir plan-infini et
+    // Peinture d un texte neuf : noire sur un fond clair, blanche sur un fond sombre. Le fond est
+    // celui de ses parents, superposés jusqu au premier opaque (la toile l est toujours), sur du
+    // blanc au-delà ; clair au-dessus de 50 % de luminosité (L* de CIELAB, comme le nom des
+    // boîtes)
+    const peinture_texte = (document, parent) =>
+    {
+        let fond = { rouge: 0, vert: 0, bleu: 0, alpha: 0 }
+        for (let noeud = document.resolve().nodes.get(parent); noeud && fond.alpha < 1; noeud = noeud.parent)
+            fond = $superposer_couleurs(fond, $composer_peintures(lire_noeud(document, noeud.id, 'peintures')))
+        fond = $superposer_couleurs(fond, { rouge: 255, vert: 255, bleu: 255, alpha: 1 })
+        const lineaire  = (canal) => (canal /= 255) <= 0.04045 ? canal / 12.92 : ((canal + 0.055) / 1.055) ** 2.4
+        const luminance = 0.2126 * lineaire(fond.rouge) + 0.7152 * lineaire(fond.vert) + 0.0722 * lineaire(fond.bleu)
+        const clarte    = luminance > 216 / 24389 ? 116 * Math.cbrt(luminance) - 16 : luminance * 24389 / 27
+        return [ { type: 'couleur', couleur: clarte > 50 ? '#000000' : '#ffffff' } ]
+    }
+
+    // Point de l écran (clientX, clientY) en pixels du document (voir plan-infini et
     // $style_noeud)
     const point_plan = (plan, client_x, client_y) =>
     {
@@ -690,6 +706,8 @@
                 hauteur_mode : 'fixe',
                 hauteur      : Math.max(1, Math.round(Math.abs(b.y - a.y)))
             })
+        if (type === 'texte')
+            proprietes.peintures = peinture_texte(document, parent)
         const id = document.add({ type, parent, properties: proprietes })
         $outil_atelier = 'selection'
         selectionner_apres_affichage(document, id)
@@ -982,25 +1000,6 @@
             })
     }
 
-    // ─── Poignées : taille et rotation ───────────────────────────────────────
-
-    // Le nœud sélectionné dans la toile porte des poignées, placées à chaque image sur son
-    // élément (zoom, déplacement, modifications d autres, texte qui s allonge). Un coin change sa
-    // taille (fixe désormais), le coin opposé restant en place, rotation comprise ; un côté, la
-    // seule taille sur son axe, le côté opposé restant en place ; Maj garde ses proportions.
-    // Autour d un coin, on le tourne autour de son centre ; Maj par pas de 15°. Les
-    // modifications d un même geste s annulent d un coup
-    let poignees = null
-    let boucle   = null
-    let geste    = null
-
-    const COINS = { nw: [ -1, -1 ], ne: [ 1, -1 ], se: [ 1, 1 ], sw: [ -1, 1 ] }
-
-    const selection_toile = () =>
-    {
-        const document = $document_atelier
-        if (!document || $selection_edition?.document !== document || $selection_edition.id === 'root')
-            return null
     // ─── Contours : sélection, survol, dépôt ─────────────────────────────────
 
     // Nœud sous le pointeur (souris ou stylet) : le plus profond, ou la boîte dont le nom est
@@ -1054,6 +1053,27 @@
         placer_sur(cadres.depot, derniers.depot, 'var(--l-contour)', !!depot)
     }
 
+    // ─── Poignées : taille et rotation ───────────────────────────────────────
+
+    // Le nœud sélectionné dans la toile porte des poignées, placées à chaque image sur son
+    // élément (zoom, déplacement, modifications d autres, texte qui s allonge). Un coin change sa
+    // taille (fixe désormais), le coin opposé restant en place, rotation comprise ; un côté, la
+    // seule taille sur son axe, le côté opposé restant en place ; Maj garde ses proportions.
+    // Autour d un coin, on le tourne autour de son centre ; Maj par pas de 15°. Les
+    // modifications d un même geste s annulent d un coup
+    let poignees = null
+    let boucle   = null
+    let geste    = null
+
+    // Sens de chaque coin et de chaque côté sur les deux axes (0 : axe inchangé)
+    const COINS = { nw: [ -1, -1 ], ne: [ 1, -1 ], se: [ 1, 1 ], sw: [ -1, 1 ] }
+    const COTES = { n: [ 0, -1 ], e: [ 1, 0 ], s: [ 0, 1 ], w: [ -1, 0 ] }
+
+    const selection_toile = () =>
+    {
+        const document = $document_atelier
+        if (!document || $selection_edition?.document !== document || $selection_edition.id === 'root')
+            return null
         const element = element_toile($selection_edition.id)
         return element ? { document, id: $selection_edition.id, element } : null
     }
@@ -1065,9 +1085,7 @@
             $placer_nom_boite(nom)
     }
 
-    // Sens de chaque coin et de chaque côté sur les deux axes (0 : axe inchangé)
     // Sans nœud sélectionné dans la toile affichée (tout désélectionné, nœud supprimé, ici ou
-    const COTES = { n: [ 0, -1 ], e: [ 1, 0 ], s: [ 0, 1 ], w: [ -1, 0 ] }
     // par un autre, autre toile), c est la toile elle-même, sa racine, qui l est : ses réglages restent affichés
     const selectionner_toile_par_defaut = () =>
     {
@@ -1403,12 +1421,30 @@
         action()
     }
 
+    // Les poignées, posées sur la toile mais hors du plan, lui passent la molette : le
+    // navigateur zoomerait sinon toute la page (Ctrl et molette, pincement du pavé tactile)
+    const relayer_molette = (evenement) =>
+    {
+        const plan = poignees?.parentElement.querySelector('.plan-infini')
+        if (!plan)
+            return
+        evenement.preventDefault()
+        plan.dispatchEvent(new WheelEvent('wheel', evenement))
+    }
+
     $ecouter_atelier = () =>
     {
         $node.addEventListener('vue-plan', sur_vue_plan)
         $node.addEventListener('pointerdown', sur_appui_trace, { capture: true })
         $node.addEventListener('pointerdown', sur_appui_deplacement)
         poignees = $node.querySelector('.poignees-atelier')
+        poignees.addEventListener('wheel', relayer_molette, { passive: false })
+        cadres   = {
+            selection : $node.querySelector('.cadre-selection'),
+            survol    : $node.querySelector('.cadre-survol'),
+            depot     : $node.querySelector('.cadre-depot')
+        }
+        window.addEventListener('pointermove', sur_survol)
         boucle   = requestAnimationFrame(placer_poignees)
         $ecouter_selection()
         window.addEventListener('keydown', sur_touche_atelier)
@@ -1421,30 +1457,17 @@
         finir_deplacement()
         finir_glisser_arbre()
         finir_geste()
-    // Les poignées, posées sur la toile mais hors du plan, lui passent la molette : le
-    // navigateur zoomerait sinon toute la page (Ctrl et molette, pincement du pavé tactile)
-    const relayer_molette = (evenement) =>
-    {
-        const plan = poignees?.parentElement.querySelector('.plan-infini')
-        if (!plan)
-            return
-        evenement.preventDefault()
-        plan.dispatchEvent(new WheelEvent('wheel', evenement))
-    }
-
         cancelAnimationFrame(boucle)
+        poignees?.removeEventListener('wheel', relayer_molette)
         poignees = null
+        window.removeEventListener('pointermove', sur_survol)
+        cadres   = null
+        survole  = null
+        Object.assign(derniers, { survol: null, depot: null })
         $outil_atelier = 'selection'
         $oublier_selection()
     }
 
-        poignees.addEventListener('wheel', relayer_molette, { passive: false })
-        cadres   = {
-            selection : $node.querySelector('.cadre-selection'),
-            survol    : $node.querySelector('.cadre-survol'),
-            depot     : $node.querySelector('.cadre-depot')
-        }
-        window.addEventListener('pointermove', sur_survol)
     $monter_atelier = () =>
     {
         const noeud = $node
@@ -1458,12 +1481,7 @@
         await new Promise(resoudre => setTimeout(resoudre, parseFloat(getComputedStyle($node).transitionDuration) * 1000 || 0))
     }
 
-        poignees?.removeEventListener('wheel', relayer_molette)
     // La page n est affichée qu une fois l anicroche chargée : le routeur montre d ici là son
-        window.removeEventListener('pointermove', sur_survol)
-        cadres   = null
-        survole  = null
-        Object.assign(derniers, { survol: null, depot: null })
     // modèle d attente, en plein écran
     await $charger_atelier()
 ]
@@ -1482,7 +1500,14 @@ $puce  = creer
                     @if [$toile_affichee]
                         plan-infini [$clef : "$anicroche_gestion.id/$toile_affichee.nom", $commandes : :(, $grille : :)]
                             editeur-source [$toile_affichee, $atelier : :)]
+                <div .cadre-atelier .cadre-survol>
+                <div .cadre-atelier .cadre-depot>
+                <div .cadre-atelier .cadre-selection>
                 <div .poignees-atelier data-garder-selection style="display: none" @pointerdown="$saisir_poignee($event)">
+                    <span .poignee-cote data-cote="n">
+                    <span .poignee-cote data-cote="e">
+                    <span .poignee-cote data-cote="s">
+                    <span .poignee-cote data-cote="w">
                     <span .poignee-rotation data-coin="nw">
                     <span .poignee-rotation data-coin="ne">
                     <span .poignee-rotation data-coin="se">
@@ -1500,14 +1525,7 @@ $puce  = creer
                     <span .titre-atelier>
                         "$titre_atelier"
                 @if [$format = grand]
-                <div .cadre-atelier .cadre-survol>
-                <div .cadre-atelier .cadre-depot>
-                <div .cadre-atelier .cadre-selection>
                     defilement [vertical]
-                    <span .poignee-cote data-cote="n">
-                    <span .poignee-cote data-cote="e">
-                    <span .poignee-cote data-cote="s">
-                    <span .poignee-cote data-cote="w">
                         toiles-atelier
                 @if [$connexion_atelier]
                     <span .connexion-atelier>

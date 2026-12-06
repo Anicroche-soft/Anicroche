@@ -47,17 +47,17 @@
         opacity: 0.75;
     }
 
-    .reglages-noeud .ligne-fond {
+    .reglages-noeud .ligne-peinture {
         flex-direction: row;
         align-items: center;
         gap: 0.25rem;
     }
 
-    .reglages-noeud .ligne-fond.masque > :is(.couleur-fond, .opacite-fond) {
+    .reglages-noeud .ligne-peinture.masque > :is(.couleur-peinture, .opacite-peinture) {
         opacity: 0.4;
     }
 
-    .reglages-noeud .couleur-fond {
+    .reglages-noeud .couleur-peinture {
         flex-shrink: 0;
         width: 2rem;
         height: 2rem;
@@ -67,7 +67,7 @@
         cursor: pointer;
     }
 
-    .reglages-noeud .opacite-fond {
+    .reglages-noeud .opacite-peinture {
         width: 0;
         flex-grow: 1;
         height: 2rem;
@@ -79,7 +79,7 @@
         --p-fonte: var(--p-champ);
     }
 
-    .reglages-noeud .bouton-fond {
+    .reglages-noeud .bouton-peinture {
         flex-shrink: 0;
         justify-content: center;
         align-items: center;
@@ -89,7 +89,7 @@
         cursor: pointer;
     }
 
-    .reglages-noeud .bouton-fond:disabled {
+    .reglages-noeud .bouton-peinture:disabled {
         opacity: 0.3;
         cursor: default;
     }
@@ -230,27 +230,27 @@
             })
 
         // Les réglages qui ouvrent une rubrique : sans aucun, le format impose la mise en page
-        const rubriques = [ 'direction', 'positionne', 'x', 'largeur_mode', 'hauteur_mode', 'marge_haut', 'ecart_vertical', 'rogner', 'fonds', 'rotation' ]
+        const rubriques = [ 'direction', 'positionne', 'x', 'largeur_mode', 'hauteur_mode', 'marge_haut', 'ecart_vertical', 'rogner', 'peintures', 'rotation' ]
 
-        // Fonds, avec leur rang et leur opacité en pour cent
-        const fonds = Array.isArray(valeurs.fonds)
-            ? valeurs.fonds.map((fond, index) => ({ ...fond, index, pourcentage: Math.round(fond.opacite * 100), titre_visibilite: fond.visible ? "Masquer" : "Afficher", dernier: index === valeurs.fonds.length - 1 }))
+        // Peintures, avec leur rang et leur opacité en pour cent
+        const peintures = Array.isArray(valeurs.peintures)
+            ? valeurs.peintures.map((peinture, index) => ({ ...peinture, index, pourcentage: Math.round(peinture.opacite * 100), titre_visibilite: peinture.visible ? "Masquer" : "Afficher", dernier: index === valeurs.peintures.length - 1 }))
             : []
 
-        // Ce que le format laisse faire des fonds : en ajouter ou en retirer (selon leur nombre),
-        // les ordonner, régler leur opacité ou les masquer
-        const liste_fonds  = proprietes.fonds
-        const regles_fonds = liste_fonds?.type === 'list' ? {
-            ajout       : fonds.length < (liste_fonds.max_items ?? Infinity),
-            suppression : fonds.length > (liste_fonds.min_items ?? 0),
-            ordre       : fonds.length > 1,
-            opacite     : liste_fonds.fields.opacite?.fixed === null,
-            visible     : liste_fonds.fields.visible?.fixed === null
+        // Ce que le format laisse faire des peintures : en ajouter ou en retirer (selon leur
+        // nombre), les ordonner, régler leur opacité ou les masquer
+        const liste_peintures  = proprietes.peintures
+        const regles_peintures = liste_peintures?.type === 'list' ? {
+            ajout       : peintures.length < (liste_peintures.max_items ?? Infinity),
+            suppression : peintures.length > (liste_peintures.min_items ?? 0),
+            ordre       : peintures.length > 1,
+            opacite     : liste_peintures.fields.opacite?.fixed === null,
+            visible     : liste_peintures.fields.visible?.fixed === null
         } : {}
 
         return {
-            fonds,
-            regles_fonds,
+            peintures,
+            regles_peintures,
             choix_largeur : choix_taille(libre, permises.largeur_mode),
             choix_hauteur : choix_taille(libre, permises.hauteur_mode),
             id           : noeud.id,
@@ -359,28 +359,29 @@
     }
 
     $regler_case   = () => regler({ [nom_reglage()]: $event.target.checked })
-    // Fonds (liste fonds du groupe remplissage) : le premier de la liste s affiche au-dessus ; un
-    // nouveau fond s ajoute en haut. L événement est passé par le gabarit (boucle des fonds)
-    const sur_fonds = (action) =>
+    // Peintures (liste peintures du groupe peinture) : la première de la liste s affiche
+    // au-dessus ; une nouvelle peinture s ajoute en haut. L événement est passé par le gabarit
+    // (boucle des peintures)
+    const sur_peintures = (action) =>
     {
         const { document, id } = $selection_edition ?? {}
         if (document && document.doc.getMap('nodes').get(id))
             action(document, id)
     }
 
-    $ajouter_fond   = () => sur_fonds((document, id) => document.list_insert(id, 'fonds', 0, { type: 'couleur' }))
-    $supprimer_fond = (index) => sur_fonds((document, id) => document.list_remove(id, 'fonds', index))
-    $deplacer_fond  = (index, vers) => sur_fonds((document, id) => document.list_move(id, 'fonds', index, vers))
-    $basculer_fond  = (index, visible) => sur_fonds((document, id) => document.list_update(id, 'fonds', index, { visible: !visible }))
+    $ajouter_peinture   = () => sur_peintures((document, id) => document.list_insert(id, 'peintures', 0, { type: 'couleur' }))
+    $supprimer_peinture = (index) => sur_peintures((document, id) => document.list_remove(id, 'peintures', index))
+    $deplacer_peinture  = (index, vers) => sur_peintures((document, id) => document.list_move(id, 'peintures', index, vers))
+    $basculer_peinture  = (index, visible) => sur_peintures((document, id) => document.list_update(id, 'peintures', index, { visible: !visible }))
 
-    $regler_couleur_fond = (evenement, index) =>
-        sur_fonds((document, id) => document.list_update(id, 'fonds', index, { couleur: evenement.target.value }))
+    $regler_couleur_peinture = (evenement, index) =>
+        sur_peintures((document, id) => document.list_update(id, 'peintures', index, { couleur: evenement.target.value }))
 
-    $regler_opacite_fond = (evenement, index) =>
+    $regler_opacite_peinture = (evenement, index) =>
     {
         const valeur = Number(evenement.target.value)
         if (evenement.target.value !== '' && Number.isFinite(valeur))
-            sur_fonds((document, id) => document.list_update(id, 'fonds', index, { opacite: Math.min(100, Math.max(0, valeur)) / 100 }))
+            sur_peintures((document, id) => document.list_update(id, 'peintures', index, { opacite: Math.min(100, Math.max(0, valeur)) / 100 }))
     }
 
     $regler_texte  = () => regler({ [nom_reglage()]: $event.target.value.trim() || null })
@@ -757,27 +758,27 @@ $texte_panneau    = $lire_texte($texte_actif, $version_texte, $selection_edition
                     "Débordement"
                 case-a-cocher ["Rogner le contenu qui dépasse", reglage-rogner, $coche : $reglages_panneau.valeurs.rogner, $action : $regler_case]
 
-        @if [$reglages_panneau.disponibles.fonds]
+        @if [$reglages_panneau.disponibles.peintures]
             <div .rubrique-reglages>
                 <div .entete-rubrique>
                     <h3>
-                        "Remplissage"
-                    @if [$reglages_panneau.regles_fonds.ajout]
-                        <button .bouton-fond type="button" title="Ajouter un fond (au-dessus des autres)" @click="$ajouter_fond()">
+                        "Peinture"
+                    @if [$reglages_panneau.regles_peintures.ajout]
+                        <button .bouton-peinture type="button" title="Ajouter une peinture (au-dessus des autres)" @click="$ajouter_peinture()">
                             "+"
-                @for-each [$fond] of [$reglages_panneau.fonds]
-                    <div .ligne-fond [! $fond.visible] ? .masque>
-                        <input .couleur-fond type="color" title="Couleur" value="$fond.couleur" @change="$regler_couleur_fond($event, $fond.index)">
-                        @if [$reglages_panneau.regles_fonds.opacite]
-                            <input .opacite-fond type="number" title="Opacité (%)" min="0" max="100" value="$fond.pourcentage" @change="$regler_opacite_fond($event, $fond.index)">
-                        @if [$reglages_panneau.regles_fonds.ordre]
-                            <button .bouton-fond type="button" title="Monter (au-dessus)" [$fond.index = 0] ? disabled @click="$deplacer_fond($fond.index, $fond.index - 1)">
+                @for-each [$peinture] of [$reglages_panneau.peintures]
+                    <div .ligne-peinture [! $peinture.visible] ? .masque>
+                        <input .couleur-peinture type="color" title="Couleur" value="$peinture.couleur" @change="$regler_couleur_peinture($event, $peinture.index)">
+                        @if [$reglages_panneau.regles_peintures.opacite]
+                            <input .opacite-peinture type="number" title="Opacité (%)" min="0" max="100" value="$peinture.pourcentage" @change="$regler_opacite_peinture($event, $peinture.index)">
+                        @if [$reglages_panneau.regles_peintures.ordre]
+                            <button .bouton-peinture type="button" title="Monter (au-dessus)" [$peinture.index = 0] ? disabled @click="$deplacer_peinture($peinture.index, $peinture.index - 1)">
                                 icone-fleche-haut
-                            <button .bouton-fond type="button" title="Descendre (en dessous)" [$fond.dernier] ? disabled @click="$deplacer_fond($fond.index, $fond.index + 1)">
+                            <button .bouton-peinture type="button" title="Descendre (en dessous)" [$peinture.dernier] ? disabled @click="$deplacer_peinture($peinture.index, $peinture.index + 1)">
                                 icone-fleche-bas
-                        @if [$reglages_panneau.regles_fonds.visible]
-                            <button .bouton-fond type="button" title="$fond.titre_visibilite" @click="$basculer_fond($fond.index, $fond.visible)">
-                                icone-oeil [$fond.visible]
-                        @if [$reglages_panneau.regles_fonds.suppression]
-                            <button .bouton-fond type="button" title="Supprimer" @click="$supprimer_fond($fond.index)">
+                        @if [$reglages_panneau.regles_peintures.visible]
+                            <button .bouton-peinture type="button" title="$peinture.titre_visibilite" @click="$basculer_peinture($peinture.index, $peinture.visible)">
+                                icone-oeil [$peinture.visible]
+                        @if [$reglages_panneau.regles_peintures.suppression]
+                            <button .bouton-peinture type="button" title="Supprimer" @click="$supprimer_peinture($peinture.index)">
                                 "×"

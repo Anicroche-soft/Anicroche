@@ -245,7 +245,7 @@
     [$document] ? .en-edition
     data-type="$noeud.type"
     data-id="$noeud.id"
-    style="$style_noeud($noeud, $parent)"
+    style="$style_noeud($noeud, $parent, $schema)"
     @mount="$monter_noeud_document($node)"
     [$document] ? @click="$choisir_noeud_edition($event, $document)"
     [$document] ? @focusin="$choisir_noeud_edition($event, $document)"

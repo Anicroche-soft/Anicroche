@@ -94,7 +94,7 @@
         const element = conteneur?.querySelector(`.noeud[data-id="${CSS.escape(noeud.id)}"]`)
         if (element)
         {
-            element.style.cssText = $style_noeud(noeud, parent)
+            element.style.cssText = $style_noeud(noeud, parent, $schema_editeur)
             $suivre_rotation(element)
         }
         if (element && !parent)
