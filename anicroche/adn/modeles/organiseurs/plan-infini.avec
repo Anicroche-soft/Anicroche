@@ -129,6 +129,7 @@
     let enregistreur  = null
     let espace        = false
     const pointeurs   = new Map()
+    let vue_seule     = false
     let geste         = null
     let media_densite = null
     let finesse       = 1
@@ -314,14 +315,20 @@
         if (tactile && pointeurs.size === 0 && !sur_le_fond(evenement.target))
             return
 
+        // Le clic du milieu et Espace ne font que déplacer la vue : l appui ne va pas plus loin
+        // (base.avec désélectionnerait), et le clic qui suit le relâchement est bloqué
+        vue_seule = !tactile && (evenement.button === 1 || espace)
+        if (vue_seule)
+            evenement.stopPropagation()
+
         pointeurs.set(evenement.pointerId, { x: evenement.clientX, y: evenement.clientY })
         element.setPointerCapture?.(evenement.pointerId)
         element.classList.add('deplacement')
         // Ni sélection de texte, ni défilement automatique du clic du milieu ; le navigateur ne
         // retire alors plus le focus ni la sélection de texte : un appui sur le fond quitte le
-        // texte en cours d édition
+        // texte en cours d édition, sauf pour ne faire que déplacer la vue
         evenement.preventDefault()
-        if (sur_le_fond(evenement.target))
+        if (!vue_seule && sur_le_fond(evenement.target))
         {
             if (element.contains(window.document.activeElement))
                 window.document.activeElement.blur()
@@ -363,10 +370,18 @@
 
     const sur_relache = (evenement) =>
     {
-        pointeurs.delete(evenement.pointerId)
+        if (!pointeurs.delete(evenement.pointerId))
+            return
         geste = null
         if (!pointeurs.size)
             element?.classList.remove('deplacement')
+        if (vue_seule && !pointeurs.size)
+        {
+            vue_seule = false
+            const bloquer = (clic) => clic.stopPropagation()
+            window.addEventListener('click', bloquer, { capture: true, once: true })
+            setTimeout(() => window.removeEventListener('click', bloquer, { capture: true }))
+        }
     }
 
     // Espace enfoncé (hors d un texte en cours d édition ou d un bouton qui a le focus) : glisser

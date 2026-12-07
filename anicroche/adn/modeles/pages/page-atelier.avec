@@ -2120,6 +2120,7 @@
         const vise = nom_vise(evenement.target)
         const { document, id } = $selection_edition ?? {}
         appui_nom = vise && evenement.button === 0 && evenement.isPrimary && document === $document_atelier && id === vise.id
+            && !evenement.target.closest('.plan-infini.espace')
             ? { ...vise, x: evenement.clientX, y: evenement.clientY }
             : null
     }
