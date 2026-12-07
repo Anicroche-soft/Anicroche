@@ -238,15 +238,19 @@
     // pas ses parents, qui reçoivent aussi l événement. L événement et le document sont passés
     // par le gabarit, et le nœud lu sur l élément qui écoute (currentTarget) : la fonction peut
     // venir d une autre instance (imbriquée), dont $event, $node et $noeud ne sont pas les siens
+    // Maj et clic l ajoute à la sélection, ou l en retire (sur la racine, il ne change rien)
     $choisir_noeud_edition = (evenement, document) =>
     {
+        const choisir = (id) => evenement.type === 'click' && evenement.shiftKey
+            ? id !== 'root' && $basculer_noeud(document, id)
+            : $selectionner_noeud(document, id)
         // Le nom d une boîte, posé dans la racine, sélectionne sa boîte
         const nom = evenement.target.closest('.nom-boite')
         if (nom)
-            return $selectionner_noeud(document, nom.dataset.boite)
+            return choisir(nom.dataset.boite)
         const element = evenement.currentTarget
         if (evenement.target.closest('.noeud') === element)
-            $selectionner_noeud(document, element.dataset.id)
+            choisir(element.dataset.id)
     }
 ]
 

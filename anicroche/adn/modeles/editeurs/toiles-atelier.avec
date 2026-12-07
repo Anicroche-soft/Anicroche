@@ -29,8 +29,8 @@
                         <button
                             .choix-arbre
                             type="button"
-                            [$selection_edition.id = $entree.id] ? aria-pressed="true" : aria-pressed="false"
-                            @click="$choisir_noeud_arbre($entree.id)"
+                            [$entree.id -{ $selection_edition.ids] ? aria-pressed="true" : aria-pressed="false"
+                            @click="$choisir_noeud_arbre($event, $entree.id)"
                             @pointerdown="$saisir_entree_arbre($event, $entree.id)"
                         >
                             @if [$entree.type = root]

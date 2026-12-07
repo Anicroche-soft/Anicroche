@@ -1648,11 +1648,13 @@
     // appellent $ecouter_selection et $oublier_selection. Un clic ou le focus hors des nœuds
     // désélectionne, sauf dans les réglages et les zones marquées data-garder-selection (zones
     // de l atelier, boutons qui ouvrent les tiroirs), ainsi qu Échap ; les flèches
-    // déplacent le nœud sélectionné
+    // déplacent les nœuds sélectionnés
 
-    // Nœud sélectionné dans l un des documents (ses réglages s affichent dans le panneau ou le
-    // tiroir) : { document, id }. $version_edition change avec la structure ou les réglages d un
-    // document (voir editeur-source), pour que le panneau se relise
+    // Nœuds sélectionnés dans l un des documents (leurs réglages s affichent dans le panneau ou
+    // le tiroir) : { document, id, ids }. ids : tous les nœuds sélectionnés, sans ceux dont un
+    // ancêtre l est (il les emporte) ; id : le principal (le dernier choisi), dont le texte
+    // s édite et le nom se modifie. $version_edition change avec la structure ou les réglages
+    // d un document (voir editeur-source), pour que le panneau se relise
     $selection_edition = null
     $version_edition   = 0
 
@@ -1661,7 +1663,7 @@
     $texte_actif   = null
     $version_texte = 0
 
-    let element_selectionne = null
+    let elements_selectionnes = []
 
     // Un nœud de texte quitté vide (sélection d un autre nœud, clic ailleurs, sortie de
     // l édition) est supprimé, sauf si son parent descendrait sous son minimum d enfants (la
@@ -1695,23 +1697,63 @@
         [ ...window.document.querySelectorAll(`.noeud.en-edition[data-id="${CSS.escape(id)}"]`) ]
             .find(element => element.closest('.editeur-source')?.dataset.document === document.provider.url) ?? null
 
-    // Marque l élément du nœud sélectionné ; à rappeler quand son élément a pu être recréé (nœud
-    // déplacé)
+    // Marque les éléments des nœuds sélectionnés ; à rappeler quand leurs éléments ont pu être
+    // recréés (nœuds déplacés)
     $marquer_selection = () =>
     {
-        element_selectionne?.classList.remove('selectionne')
-        const { document, id } = $selection_edition ?? {}
-        element_selectionne = document ? element_noeud(document, id) : null
-        element_selectionne?.classList.add('selectionne')
+        for (const element of elements_selectionnes)
+            element.classList.remove('selectionne')
+        const { document, ids = [] } = $selection_edition ?? {}
+        elements_selectionnes = document ? ids.map(id => element_noeud(document, id)).filter(Boolean) : []
+        for (const element of elements_selectionnes)
+            element.classList.add('selectionne')
     }
 
-    $selectionner_noeud = (document, id) =>
+    $selectionner_noeud = (document, id) => $selectionner_noeuds(document, [ id ])
+
+    // Sans les nœuds disparus, ni ceux dont un ancêtre est aussi choisi, ni la racine avec
+    // d autres ; principal : le dernier choisi qui reste. Sans nœud, tout est désélectionné
+    $selectionner_noeuds = (document, ids, principal = null) =>
     {
-        if ($selection_edition?.document === document && $selection_edition?.id === id)
+        const noeuds = document.resolve().nodes
+        let gardes   = [ ...new Set(ids) ].filter(id => noeuds.has(id))
+        if (gardes.length > 1)
+            gardes = gardes.filter(id => id !== 'root')
+        gardes = gardes.filter(id =>
+        {
+            for (let parent = noeuds.get(id).parent; parent; parent = parent.parent)
+                if (gardes.includes(parent.id))
+                    return false
+            return true
+        })
+        if (!gardes.length)
+            return deselectionner()
+        const id = gardes.includes(principal) ? principal : gardes.at(-1)
+        if ($selection_edition?.document === document && $selection_edition.id === id
+            && $selection_edition.ids.length === gardes.length && gardes.every(autre => $selection_edition.ids.includes(autre)))
             return
-        retirer_si_vide($selection_edition)
-        $selection_edition = { document, id }
+        if ($selection_edition?.id !== id)
+            retirer_si_vide($selection_edition)
+        $selection_edition = { document, id, ids: gardes }
         $marquer_selection()
+    }
+
+    // Maj et clic : ajoute le nœud à la sélection (il remplace ses ancêtres et ses descendants
+    // choisis), ou l en retire
+    $basculer_noeud = (document, id) =>
+    {
+        const selection = $selection_edition?.document === document ? $selection_edition.ids.filter(autre => autre !== 'root') : []
+        if (selection.includes(id))
+            return $selectionner_noeuds(document, selection.filter(autre => autre !== id))
+        const noeuds  = document.resolve().nodes
+        const parente = (haut, bas) =>
+        {
+            for (let noeud = noeuds.get(bas)?.parent; noeud; noeud = noeud.parent)
+                if (noeud.id === haut)
+                    return true
+            return false
+        }
+        $selectionner_noeuds(document, [ ...selection.filter(autre => !parente(autre, id) && !parente(id, autre)), id ], id)
     }
 
     const garder_selection = (cible) => !!cible?.closest?.('.noeud.en-edition, .panneau-reglages, [data-tiroir="reglages"], [data-garder-selection]')
@@ -1719,9 +1761,10 @@
     const deselectionner = () =>
     {
         retirer_si_vide($selection_edition)
-        element_selectionne?.classList.remove('selectionne')
-        element_selectionne = null
-        $selection_edition  = null
+        for (const element of elements_selectionnes)
+            element.classList.remove('selectionne')
+        elements_selectionnes = []
+        $selection_edition    = null
     }
 
     const sur_evenement_hors = (evenement) =>
@@ -1769,23 +1812,29 @@
         arrowdown  : { dx: 0, dy: 1 }
     }
 
+    // Plusieurs nœuds sélectionnés : seuls les positionnés se déplacent, ensemble
     const deplacer_selection = (fleche, grand_pas) =>
     {
-        const { document, id } = $selection_edition ?? {}
+        const { document, id, ids = [] } = $selection_edition ?? {}
         const noeud = document && id !== 'root' ? document.resolve().nodes.get(id) : null
         if (!noeud?.parent)
             return
         const lire = (id, nom) => document.trame.read(document.doc, id, nom)
 
-        if ($noeud_positionne(document, noeud.id))
+        const positionnes = ids.filter(autre => $noeud_positionne(document, autre))
+        if (ids.length > 1 || positionnes.length)
         {
             const pas = grand_pas ? 10 : 1
             document.doc.transact(() =>
             {
-                if (fleche.dx)
-                    noeud.map.set('x', (lire(noeud.id, 'x') ?? 0) + fleche.dx * pas)
-                if (fleche.dy)
-                    noeud.map.set('y', (lire(noeud.id, 'y') ?? 0) + fleche.dy * pas)
+                for (const autre of positionnes)
+                {
+                    const carte = document.doc.getMap('nodes').get(autre)
+                    if (fleche.dx)
+                        carte?.set('x', (lire(autre, 'x') ?? 0) + fleche.dx * pas)
+                    if (fleche.dy)
+                        carte?.set('y', (lire(autre, 'y') ?? 0) + fleche.dy * pas)
+                }
             })
             return
         }
@@ -1863,9 +1912,9 @@
         window.document.removeEventListener('keydown', sur_echap)
         window.document.removeEventListener('keydown', sur_fleche)
         retirer_si_vide($selection_edition)
-        element_selectionne = null
-        $selection_edition  = null
-        $texte_actif        = null
+        elements_selectionnes = []
+        $selection_edition    = null
+        $texte_actif          = null
     }
 
     // ─── Notifications ───────────────────────────────────────────────────────

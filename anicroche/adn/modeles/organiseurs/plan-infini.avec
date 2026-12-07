@@ -105,7 +105,9 @@
 # en pixels de l'écran, sans marge à ajouter), quand d'autres éléments le recouvrent : le cadrage
 # et le zoom des commandes s'y rapportent
 # Avec $grille, la grille des pixels apparaît à partir d'un zoom de 500 %
-@args [$clef : :o, $commandes : :), $grille : :(, $zone : :o]
+# Sans $fond, glisser sur le fond au clic gauche (souris ou stylet) ne déplace pas la vue : la page
+# s'en sert (une zone de sélection), et c'est à elle de quitter le texte en cours d'édition
+@args [$clef : :o, $commandes : :), $grille : :(, $zone : :o, $fond : :)]
 
 @script [
     const ZOOM_MIN    = 0.1
@@ -310,7 +312,7 @@
     const sur_appui = (evenement) =>
     {
         const tactile = evenement.pointerType === 'touch'
-        if (!tactile && !(evenement.button === 1 || espace || (evenement.button === 0 && sur_le_fond(evenement.target))))
+        if (!tactile && !(evenement.button === 1 || espace || ($fond && evenement.button === 0 && sur_le_fond(evenement.target))))
             return
         if (tactile && pointeurs.size === 0 && !sur_le_fond(evenement.target))
             return

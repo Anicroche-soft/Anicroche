@@ -148,7 +148,7 @@
     }
 ]
 
-# Réglages du nœud sélectionné dans l éditeur ($selection_edition et $version_edition, voir
+# Réglages des nœuds sélectionnés dans l éditeur ($selection_edition et $version_edition, voir
 # section-edition-anicroche), dans le panneau latéral ou dans le tiroir : seuls ceux dont dispose
 # son type, et que son format n impose pas. Chaque modification s écrit dans le document, partagée
 # en direct et annulable comme les autres
@@ -219,13 +219,23 @@
         }
     }
 
-    // Réglages lus pour le panneau, ou null sans sélection (ou si le nœud a disparu)
+    // Les réglages qui ouvrent une rubrique : sans aucun, le format impose la mise en page
+    const RUBRIQUES = [ 'direction', 'positionne', 'x', 'largeur_mode', 'hauteur_mode', 'marge_haut', 'ecart_vertical', 'rogner', 'peintures', 'rotation' ]
+
+    // Réglages lus pour le panneau, ou null sans sélection (ou si les nœuds ont disparu) : ceux
+    // du nœud sélectionné, ou ceux que plusieurs ont en commun (voir fusionner_reglages)
     $lire_reglages = (selection, version) =>
     {
         const document = selection?.document
         if (!document || document.status === 'closed')
             return null
-        const noeud = document.resolve().nodes.get(selection.id)
+        const lus = (selection.ids ?? [ selection.id ]).map(id => lire_reglages_noeud(document, id)).filter(Boolean)
+        return lus.length > 1 ? fusionner_reglages(lus, selection.id) : lus[0] ?? null
+    }
+
+    const lire_reglages_noeud = (document, id) =>
+    {
+        const noeud = document.resolve().nodes.get(id)
         if (!noeud)
             return null
 
@@ -248,8 +258,6 @@
             .filter(([ , propriete ]) => Array.isArray(propriete.values))
             .map(([ nom, propriete ]) => [ nom, propriete.values ]))
 
-        // Les réglages qui ouvrent une rubrique : sans aucun, le format impose la mise en page
-        const rubriques = [ 'direction', 'positionne', 'x', 'largeur_mode', 'hauteur_mode', 'marge_haut', 'ecart_vertical', 'rogner', 'peintures', 'rotation' ]
 
         // Peintures, avec leur opacité en pour cent
         const peintures = Array.isArray(valeurs.peintures)
@@ -272,12 +280,62 @@
             choix_largeur : choix_taille(libre, permises.largeur_mode),
             choix_hauteur : choix_taille(libre, permises.hauteur_mode),
             id           : noeud.id,
-            impose       : !rubriques.some(nom => disponibles[nom]),
+            impose       : !RUBRIQUES.some(nom => disponibles[nom]),
             disponibles,
             valeurs,
+            mixtes       : {},
             permises,
             libre,
             parent_libre : !!noeud.parent && est_libre(document, noeud.parent)
+        }
+    }
+
+    // Plusieurs nœuds : les réglages qu ils ont tous, une valeur qui diffère de l un à l autre
+    // étant vide (mixtes) ; leurs peintures, si elles sont les mêmes (une peinture ajoutée
+    // remplace sinon celles de chacun)
+    const fusionner_reglages = (lus, id) =>
+    {
+        const egales  = (a, b) => JSON.stringify(a) === JSON.stringify(b)
+        const premier = lus[0]
+
+        const disponibles = Object.fromEntries(Object.keys(premier.disponibles)
+            .filter(nom => lus.every(lu => lu.disponibles[nom]))
+            .map(nom => [ nom, true ]))
+        const valeurs = {}
+        const mixtes  = {}
+        for (const nom of Object.keys(premier.valeurs).filter(nom => lus.every(lu => nom in lu.valeurs)))
+        {
+            const meme = lus.every(lu => egales(lu.valeurs[nom], premier.valeurs[nom]))
+            valeurs[nom] = meme ? premier.valeurs[nom] : null
+            if (!meme)
+                mixtes[nom] = true
+        }
+        const permises = Object.fromEntries(Object.entries(premier.permises)
+            .filter(([ nom ]) => lus.every(lu => lu.permises[nom]))
+            .map(([ nom, liste ]) => [ nom, liste.filter(valeur => lus.every(lu => lu.permises[nom].includes(valeur))) ]))
+
+        const libre_un = lus.some(lu => lu.libre)
+        const melees   = !!mixtes.peintures
+        const regles   = lus.map(lu => lu.regles_peintures)
+        return {
+            peintures        : melees ? [] : premier.peintures,
+            peintures_mixtes : melees,
+            regles_peintures : {
+                ajout       : melees || regles.every(regle => regle.ajout),
+                suppression : !melees && regles.every(regle => regle.suppression),
+                opacite     : regles.every(regle => regle.opacite),
+                visible     : regles.every(regle => regle.visible)
+            },
+            choix_largeur : choix_taille(libre_un, permises.largeur_mode),
+            choix_hauteur : choix_taille(libre_un, permises.hauteur_mode),
+            id,
+            impose       : !RUBRIQUES.some(nom => disponibles[nom]),
+            disponibles,
+            valeurs,
+            mixtes,
+            permises,
+            libre        : lus.every(lu => lu.libre),
+            parent_libre : lus.every(lu => lu.parent_libre)
         }
     }
 
@@ -294,12 +352,23 @@
         })
     }
 
-    const regler = (reglages) =>
+    // Nœuds sélectionnés encore présents : { document, ids }. Un réglage s écrit dans chacun,
+    // éventuellement d après lui (par_noeud : id → réglages)
+    const selectionnes = () =>
     {
-        const { document, id } = $selection_edition ?? {}
-        if (document && document.doc.getMap('nodes').get(id))
-            ecrire(document, { [id]: reglages })
+        const { document, ids = [] } = $selection_edition ?? {}
+        const noeuds = document?.doc.getMap('nodes')
+        return { document, ids: noeuds ? ids.filter(id => noeuds.get(id)) : [] }
     }
+
+    const regler_chacun = (par_noeud) =>
+    {
+        const { document, ids } = selectionnes()
+        if (ids.length)
+            ecrire(document, Object.fromEntries(ids.map(id => [ id, par_noeud(id, document) ])))
+    }
+
+    const regler = (reglages) => regler_chacun(() => reglages)
 
     // Les champs sont nommés reglage-<nom> : l action lit le réglage et la valeur dans l événement
     const nom_reglage = () => $event.target.name.replace(/^reglage-/, '')
@@ -323,35 +392,40 @@
     // contenu
     const regler_direction = (direction) =>
     {
-        const { document, id } = $selection_edition
-        const noeud = document.resolve().nodes.get(id)
-        const boite = mesurer(element_noeud(document, id))
-        const changements = { [id]: { direction } }
-        if (direction === 'libre')
+        const { document, ids } = selectionnes()
+        const changements = {}
+        for (const id of ids)
         {
-            for (const enfant of noeud.children)
-                changements[enfant.id] = document.trame.read(document.doc, enfant.id, 'positionne') === true
-                    ? { positionne: null }
-                    : place_affichee(document, enfant.id, id)
-            for (const [ axe, mesure ] of [ [ 'largeur', 'width' ], [ 'hauteur', 'height' ] ])
-                if (document.trame.read(document.doc, id, `${axe}_mode`) === 'contenu')
-                    Object.assign(changements[id], { [`${axe}_mode`]: 'fixe', [axe]: Math.round(boite?.[mesure] ?? 0) })
+            const noeud = document.resolve().nodes.get(id)
+            const boite = mesurer(element_noeud(document, id))
+            changements[id] = { direction }
+            if (direction === 'libre')
+            {
+                for (const enfant of noeud.children)
+                    changements[enfant.id] = document.trame.read(document.doc, enfant.id, 'positionne') === true
+                        ? { positionne: null }
+                        : place_affichee(document, enfant.id, id)
+                for (const [ axe, mesure ] of [ [ 'largeur', 'width' ], [ 'hauteur', 'height' ] ])
+                    if (document.trame.read(document.doc, id, `${axe}_mode`) === 'contenu')
+                        Object.assign(changements[id], { [`${axe}_mode`]: 'fixe', [axe]: Math.round(boite?.[mesure] ?? 0) })
+            }
+            else if (est_libre(document, noeud))
+                changements[id][direction === 'horizontale' ? 'largeur_mode' : 'hauteur_mode'] = 'contenu'
         }
-        else if (est_libre(document, noeud))
-            changements[id][direction === 'horizontale' ? 'largeur_mode' : 'hauteur_mode'] = 'contenu'
-        ecrire(document, changements)
+        if (ids.length)
+            ecrire(document, changements)
     }
 
     // Positionné par exception : il part de la place où il est affiché
     $regler_positionne = () =>
     {
-        const { document, id } = $selection_edition ?? {}
-        const noeud = document?.resolve().nodes.get(id)
-        if (!noeud?.parent)
-            return
         if (!$event.target.checked)
             return regler({ positionne: null })
-        regler({ positionne: true, ...place_affichee(document, id, noeud.parent.id) })
+        regler_chacun((id, document) =>
+        {
+            const parent = document.resolve().nodes.get(id)?.parent
+            return parent ? { positionne: true, ...place_affichee(document, id, parent.id) } : {}
+        })
     }
 
     // Une taille qui devient fixe part de la taille affichée
@@ -364,11 +438,11 @@
 
         const axe = { largeur_mode: 'largeur', hauteur_mode: 'hauteur' }[nom]
         if (axe && valeur === 'fixe')
-        {
-            const { document, id } = $selection_edition
-            const rect = mesurer(element_noeud(document, id))
-            return regler({ [nom]: valeur, [axe]: Math.round(axe === 'largeur' ? rect?.width : rect?.height) || 0 })
-        }
+            return regler_chacun((id, document) =>
+            {
+                const rect = mesurer(element_noeud(document, id))
+                return { [nom]: valeur, [axe]: Math.round(axe === 'largeur' ? rect?.width : rect?.height) || 0 }
+            })
         regler({ [nom]: valeur })
     }
 
@@ -387,12 +461,19 @@
     // (boucle des peintures)
     const sur_peintures = (action) =>
     {
-        const { document, id } = $selection_edition ?? {}
-        if (document && document.doc.getMap('nodes').get(id))
-            action(document, id)
+        const { document, ids } = selectionnes()
+        if (ids.length)
+            document.doc.transact(() => ids.forEach(id => action(document, id)))
     }
 
-    $ajouter_peinture   = () => sur_peintures((document, id) => document.list_insert(id, 'peintures', 0, { type: 'couleur' }))
+    // Des peintures qui diffèrent d un nœud à l autre sont toutes remplacées par la nouvelle
+    $ajouter_peinture = () => sur_peintures((document, id) =>
+    {
+        if ($reglages_panneau?.peintures_mixtes)
+            for (let rang = (document.trame.read(document.doc, id, 'peintures') ?? []).length - 1; rang >= 0; rang--)
+                document.list_remove(id, 'peintures', rang)
+        document.list_insert(id, 'peintures', 0, { type: 'couleur' })
+    })
     $supprimer_peinture = (index) => sur_peintures((document, id) => document.list_remove(id, 'peintures', index))
     $basculer_peinture  = (index, visible) => sur_peintures((document, id) => document.list_update(id, 'peintures', index, { visible: !visible }))
 
@@ -744,11 +825,11 @@ $rangs_peintures  = $rangs_peintures_de($reglages_panneau)
                     case-a-cocher ["Positionné", reglage-positionne, $coche : $reglages_panneau.valeurs.positionne, $action : $regler_positionne]
                 @if [$reglages_panneau.valeurs.positionne]
                     <div .rangee-reglages>
-                        champ-nombre ["X", reglage-x, $valeur : $reglages_panneau.valeurs.x, $action : $regler_nombre]
-                        champ-nombre ["Y", reglage-y, $valeur : $reglages_panneau.valeurs.y, $action : $regler_nombre]
+                        champ-nombre ["X", reglage-x, $valeur : $reglages_panneau.valeurs.x, $vide : [$reglages_panneau.mixtes.x] ? "Mixte" : '', $action : $regler_nombre]
+                        champ-nombre ["Y", reglage-y, $valeur : $reglages_panneau.valeurs.y, $vide : [$reglages_panneau.mixtes.y] ? "Mixte" : '', $action : $regler_nombre]
                 @if [$reglages_panneau.disponibles.rotation]
                     <div .rangee-reglages>
-                        champ-nombre ["Rotation", reglage-rotation, $valeur : $reglages_panneau.valeurs.rotation, $unite : '°', $action : $regler_rotation]
+                        champ-nombre ["Rotation", reglage-rotation, $valeur : $reglages_panneau.valeurs.rotation, $unite : '°', $vide : [$reglages_panneau.mixtes.rotation] ? "Mixte" : '', $action : $regler_rotation]
 
         @if [$reglages_panneau.disponibles.largeur_mode | $reglages_panneau.disponibles.hauteur_mode]
             rubrique ["Taille"]
@@ -756,16 +837,16 @@ $rangs_peintures  = $rangs_peintures_de($reglages_panneau)
                     choix-unique ["Largeur", reglage-largeur_mode, $reglages_panneau.choix_largeur, $action : $regler_choix, $valeur : $reglages_panneau.valeurs.largeur_mode]
                     <div .rangee-reglages>
                         @if [$reglages_panneau.valeurs.largeur_mode = fixe]
-                            champ-nombre ["Largeur", reglage-largeur, $valeur : $reglages_panneau.valeurs.largeur, $min : 0, $action : $regler_nombre]
-                        champ-nombre ["Minimum", reglage-largeur_min, $valeur : $reglages_panneau.valeurs.largeur_min, $min : 0, $vide : "Aucun", $action : $regler_nombre]
-                        champ-nombre ["Maximum", reglage-largeur_max, $valeur : $reglages_panneau.valeurs.largeur_max, $min : 0, $vide : "Aucun", $action : $regler_nombre]
+                            champ-nombre ["Largeur", reglage-largeur, $valeur : $reglages_panneau.valeurs.largeur, $min : 0, $vide : [$reglages_panneau.mixtes.largeur] ? "Mixte" : '', $action : $regler_nombre]
+                        champ-nombre ["Minimum", reglage-largeur_min, $valeur : $reglages_panneau.valeurs.largeur_min, $min : 0, $vide : [$reglages_panneau.mixtes.largeur_min] ? "Mixte" : "Aucun", $action : $regler_nombre]
+                        champ-nombre ["Maximum", reglage-largeur_max, $valeur : $reglages_panneau.valeurs.largeur_max, $min : 0, $vide : [$reglages_panneau.mixtes.largeur_max] ? "Mixte" : "Aucun", $action : $regler_nombre]
                 @if [$reglages_panneau.disponibles.hauteur_mode]
                     choix-unique ["Hauteur", reglage-hauteur_mode, $reglages_panneau.choix_hauteur, $action : $regler_choix, $valeur : $reglages_panneau.valeurs.hauteur_mode]
                     <div .rangee-reglages>
                         @if [$reglages_panneau.valeurs.hauteur_mode = fixe]
-                            champ-nombre ["Hauteur", reglage-hauteur, $valeur : $reglages_panneau.valeurs.hauteur, $min : 0, $action : $regler_nombre]
-                        champ-nombre ["Minimum", reglage-hauteur_min, $valeur : $reglages_panneau.valeurs.hauteur_min, $min : 0, $vide : "Aucun", $action : $regler_nombre]
-                        champ-nombre ["Maximum", reglage-hauteur_max, $valeur : $reglages_panneau.valeurs.hauteur_max, $min : 0, $vide : "Aucun", $action : $regler_nombre]
+                            champ-nombre ["Hauteur", reglage-hauteur, $valeur : $reglages_panneau.valeurs.hauteur, $min : 0, $vide : [$reglages_panneau.mixtes.hauteur] ? "Mixte" : '', $action : $regler_nombre]
+                        champ-nombre ["Minimum", reglage-hauteur_min, $valeur : $reglages_panneau.valeurs.hauteur_min, $min : 0, $vide : [$reglages_panneau.mixtes.hauteur_min] ? "Mixte" : "Aucun", $action : $regler_nombre]
+                        champ-nombre ["Maximum", reglage-hauteur_max, $valeur : $reglages_panneau.valeurs.hauteur_max, $min : 0, $vide : [$reglages_panneau.mixtes.hauteur_max] ? "Mixte" : "Aucun", $action : $regler_nombre]
 
         @if [$reglages_panneau.disponibles.marge_haut | $reglages_panneau.disponibles.ecart_vertical]
             rubrique ["Espacements"]
@@ -773,26 +854,26 @@ $rangs_peintures  = $rangs_peintures_de($reglages_panneau)
                     choix-unique ["Marge intérieure", reglage-mode-marges, $choix_reglages.marges, $action : $choisir_mode_marges, $valeur : $mode_marges_de($reglages_panneau.valeurs)]
                     <div .rangee-reglages>
                         @if [$mode_marges_de($reglages_panneau.valeurs) = une]
-                            champ-nombre ["Marge", reglage-marge, $valeur : $reglages_panneau.valeurs.marge_haut, $min : 0, $action : $regler_marge]
+                            champ-nombre ["Marge", reglage-marge, $valeur : $reglages_panneau.valeurs.marge_haut, $min : 0, $vide : [$reglages_panneau.mixtes.marge_haut] ? "Mixte" : '', $action : $regler_marge]
                         @else-if [$mode_marges_de($reglages_panneau.valeurs) = axes]
-                            champ-nombre ["Verticale", reglage-marge_verticale, $valeur : $reglages_panneau.valeurs.marge_haut, $min : 0, $action : $regler_marge]
-                            champ-nombre ["Horizontale", reglage-marge_horizontale, $valeur : $reglages_panneau.valeurs.marge_gauche, $min : 0, $action : $regler_marge]
+                            champ-nombre ["Verticale", reglage-marge_verticale, $valeur : $reglages_panneau.valeurs.marge_haut, $min : 0, $vide : [$reglages_panneau.mixtes.marge_haut] ? "Mixte" : '', $action : $regler_marge]
+                            champ-nombre ["Horizontale", reglage-marge_horizontale, $valeur : $reglages_panneau.valeurs.marge_gauche, $min : 0, $vide : [$reglages_panneau.mixtes.marge_gauche] ? "Mixte" : '', $action : $regler_marge]
                         @else
-                            champ-nombre ["Haut", reglage-marge_haut, $valeur : $reglages_panneau.valeurs.marge_haut, $min : 0, $action : $regler_marge]
-                            champ-nombre ["Droite", reglage-marge_droite, $valeur : $reglages_panneau.valeurs.marge_droite, $min : 0, $action : $regler_marge]
-                            champ-nombre ["Bas", reglage-marge_bas, $valeur : $reglages_panneau.valeurs.marge_bas, $min : 0, $action : $regler_marge]
-                            champ-nombre ["Gauche", reglage-marge_gauche, $valeur : $reglages_panneau.valeurs.marge_gauche, $min : 0, $action : $regler_marge]
+                            champ-nombre ["Haut", reglage-marge_haut, $valeur : $reglages_panneau.valeurs.marge_haut, $min : 0, $vide : [$reglages_panneau.mixtes.marge_haut] ? "Mixte" : '', $action : $regler_marge]
+                            champ-nombre ["Droite", reglage-marge_droite, $valeur : $reglages_panneau.valeurs.marge_droite, $min : 0, $vide : [$reglages_panneau.mixtes.marge_droite] ? "Mixte" : '', $action : $regler_marge]
+                            champ-nombre ["Bas", reglage-marge_bas, $valeur : $reglages_panneau.valeurs.marge_bas, $min : 0, $vide : [$reglages_panneau.mixtes.marge_bas] ? "Mixte" : '', $action : $regler_marge]
+                            champ-nombre ["Gauche", reglage-marge_gauche, $valeur : $reglages_panneau.valeurs.marge_gauche, $min : 0, $vide : [$reglages_panneau.mixtes.marge_gauche] ? "Mixte" : '', $action : $regler_marge]
                 @if [$reglages_panneau.disponibles.ecart_vertical]
                     @if [$reglages_panneau.disponibles.direction]
                         choix-unique ["Écart entre les enfants", reglage-mode-ecart, $choix_reglages.ecart, $action : $choisir_mode_ecart, $valeur : $mode_ecart_de($reglages_panneau.valeurs)]
                         <div .rangee-reglages>
                             @if [$mode_ecart_de($reglages_panneau.valeurs) = une]
-                                champ-nombre ["Écart", reglage-ecart, $valeur : $reglages_panneau.valeurs.ecart_vertical, $min : 0, $action : $regler_ecart]
+                                champ-nombre ["Écart", reglage-ecart, $valeur : $reglages_panneau.valeurs.ecart_vertical, $min : 0, $vide : [$reglages_panneau.mixtes.ecart_vertical] ? "Mixte" : '', $action : $regler_ecart]
                             @else
-                                champ-nombre ["Vertical", reglage-ecart_vertical, $valeur : $reglages_panneau.valeurs.ecart_vertical, $min : 0, $action : $regler_ecart]
-                                champ-nombre ["Horizontal", reglage-ecart_horizontal, $valeur : $reglages_panneau.valeurs.ecart_horizontal, $min : 0, $action : $regler_ecart]
+                                champ-nombre ["Vertical", reglage-ecart_vertical, $valeur : $reglages_panneau.valeurs.ecart_vertical, $min : 0, $vide : [$reglages_panneau.mixtes.ecart_vertical] ? "Mixte" : '', $action : $regler_ecart]
+                                champ-nombre ["Horizontal", reglage-ecart_horizontal, $valeur : $reglages_panneau.valeurs.ecart_horizontal, $min : 0, $vide : [$reglages_panneau.mixtes.ecart_horizontal] ? "Mixte" : '', $action : $regler_ecart]
                     @else
-                        champ-nombre ["Écart entre les paragraphes", reglage-ecart_vertical, $valeur : $reglages_panneau.valeurs.ecart_vertical, $min : 0, $action : $regler_ecart]
+                        champ-nombre ["Écart entre les paragraphes", reglage-ecart_vertical, $valeur : $reglages_panneau.valeurs.ecart_vertical, $min : 0, $vide : [$reglages_panneau.mixtes.ecart_vertical] ? "Mixte" : '', $action : $regler_ecart]
 
         @if [$reglages_panneau.disponibles.rogner]
             rubrique ["Débordement"]
@@ -803,8 +884,11 @@ $rangs_peintures  = $rangs_peintures_de($reglages_panneau)
                 "Peinture"
                 $action       : [$reglages_panneau.regles_peintures.ajout] ? $ajouter_peinture : :(
                 $icone_action : icone-plus
-                $titre_action : "Ajouter une peinture (au-dessus des autres)"
+                $titre_action : [$reglages_panneau.peintures_mixtes] ? "Remplacer les peintures par une seule" : "Ajouter une peinture (au-dessus des autres)"
             ]
+                @if [$reglages_panneau.peintures_mixtes]
+                    indication
+                        "Les éléments sélectionnés n'ont pas les mêmes peintures."
                 @for-each [$rang] of [$rangs_peintures]
                     <div .ligne-peinture [! $reglages_panneau.peintures[$rang].visible] ? .masque>
                         <div .champ-peinture>
