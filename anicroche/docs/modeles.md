@@ -380,6 +380,8 @@ Une balise s'écrit avec les chevrons HTML, suivie d'attributs optionnels :
     "enfant"
 ```
 
+Les styles de base d'avec.js (`avec.js/index.html`) affichent en `flex` la plupart des balises de structure (`div`, `section`, `main`, `form`…) ; un élément qui porte l'attribut `hidden` reste toujours masqué (`display: none !important`), quelles que soient les règles `display` des modèles.
+
 ### Attributs
 
 | Syntaxe | Effet |

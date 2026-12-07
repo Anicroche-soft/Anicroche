@@ -107,7 +107,7 @@
             .map(source => ({
                 ...source,
                 nom       : `source-${source.role}-${source.position}`,
-                etiquette : source.max === 1 ? source.libelle : `${source.libelle} ${source.position}`
+                etiquette : $etiquette_source(source)
             }))
         // Les toiles s ajoutent dans l atelier
         $ajouts_edition    = type.sources

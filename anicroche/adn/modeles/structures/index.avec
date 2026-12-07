@@ -58,6 +58,70 @@
         return null
     }
 
+    // Changement d enveloppe (mise en page de la route, voir base), au rythme d un changement de
+    // page du corps : le rideau couvre d abord l ancienne page, qui garde sa route d ici là,
+    // puis l enveloppe change dessous, et il ne se lève que sur la nouvelle page construite
+    $rideau = false
+
+    let route_affichee = null
+    let route_visee    = null
+    let bascule        = false
+
+    const enveloppe = (route) => route?.layout === 'atelier' ? '#atelier' : '#corps'
+
+    const attendre_image = () => new Promise(resoudre => requestAnimationFrame(resoudre))
+
+    const attendre_transition = async (element) =>
+    {
+        await attendre_image()
+        const duree = parseFloat(getComputedStyle(element).transitionDuration) * 1000 || 0
+        await new Promise(resoudre => setTimeout(resoudre, duree))
+    }
+
+    // Modèles d attente et transitions d entrée ou de sortie terminés dans l enveloppe
+    const attendre_page = async (route) =>
+    {
+        for (;;)
+        {
+            const conteneur = document.querySelector(enveloppe(route))
+            if (conteneur && !conteneur.querySelector('#chargement, .page-chargement, .entree, .sortie'))
+                return
+            await attendre_image()
+        }
+    }
+
+    const basculer_enveloppe = async () =>
+    {
+        $rideau = true
+        await attendre_transition(document.querySelector('#rideau'))
+
+        // L adresse a pu changer encore pendant ce temps : la dernière route l emporte
+        route_affichee = route_visee
+        bascule        = false
+        $route         = route_affichee
+
+        await attendre_page(route_affichee)
+        if (!bascule)
+            $rideau = false
+    }
+
+    $suivre_route = (route) =>
+    {
+        if (!route_affichee || (!bascule && enveloppe(route) === enveloppe(route_affichee)))
+        {
+            route_affichee = route
+            return route
+        }
+
+        route_visee = route
+        if (!bascule)
+        {
+            bascule = true
+            queueMicrotask(basculer_enveloppe)
+        }
+        return route_affichee
+    }
+
     // Adresse actuelle de chaque page à adresse fixe ($routes, dans app.adn), par le nom de sa
     // route : celle de son dernier onglet affiché pour une page dont les onglets ont chacun leur
     // adresse, sinon son adresse. Une ancre vers un nom de route y prend son adresse (voir
@@ -363,7 +427,7 @@
 
 $title = [$titre] ? "$titre – $app.config.name" : :o
 
-$route = $trouver_route($path)
+$route = $suivre_route($trouver_route($path))
 
 -base
 

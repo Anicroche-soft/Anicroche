@@ -299,6 +299,9 @@ const analyser_count = (count) =>
 const lire_chaine_optionnelle = (objet, cle) =>
     objet && typeof objet[cle] === 'string' ? objet[cle].trim() : null
 
+// Identifiant stable d'un champ order (voir @fields)
+const TAILLE_ID_STABLE = 16
+
 const resoudre_type_sql = (type_sans, taille, est_deterministe) =>
 {
     const { min, max } = analyser_taille(taille)
@@ -591,6 +594,22 @@ const transformer_modele = (annotations) =>
             if (variante === champ.name || !primary.includes(variante))
                 throw new Error(`@fields : variants de \`${champ.name}\` : \`${variante}\` doit être un autre champ de @primary`)
         champ.group = primary.filter(nom => nom !== champ.name && !champ.variants.includes(nom))
+
+        // Identifiant stable de l'entrée, commun à ses variantes, qui ne change pas quand elle se
+        // déplace : écrit par le magasin seul, et lisible comme la position
+        const nom_stable = `${champ.name}_stable_id`
+        if (champs.some(autre => autre.name === nom_stable))
+            throw new Error(`@fields : \`${nom_stable}\` est réservé à l'identifiant stable du champ order \`${champ.name}\``)
+        const stable = transformer_champ({
+            name            : nom_stable,
+            type            : 'char',
+            size            : String(TAILLE_ID_STABLE),
+            can_search      : champ.can_search,
+            restrict_search : champ.restrict_search
+        }, [])
+        stable.stable_of = champ.name
+        champ.stable_id  = nom_stable
+        champs.push(stable)
     }
 
     if (rules?.order !== null && rules?.order !== undefined)

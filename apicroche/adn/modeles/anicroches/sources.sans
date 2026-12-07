@@ -34,6 +34,7 @@
         can_search   : ':)'
         can_update   : ':)'
         prior_update : $verifier_deplacement_source($request)
+        post_update  : $annoncer_ordre_sources($request)
     }
 
     # Une source vaut pour les versions suivantes tant qu elle n y est pas remplacée : la
@@ -205,6 +206,12 @@
         $add_to_data('position', $values.position)
     }
 
+    // Les pages qui ont un document de l anicroche ouvert (l atelier) relisent l ordre des sources
+    $annoncer_ordre_sources = ($request) =>
+    {
+        $notify_shared('source', { id_anicroche: $request.params.id_anicroche }, { type: 'ordre_sources', role: $request.params.role })
+    }
+
     $verifier_modification_source = async ($request) =>
     {
         await $exiger_gestion_anicroche($request.params.id_anicroche)
@@ -213,7 +220,8 @@
     }
 
     // La position est commune à toutes les versions : déplacer une source changerait l ordre
-    // d une version parue ou programmée
+    // d une version parue ou programmée. Ses documents ouverts suivent la source (identifiant
+    // stable de la position)
     $verifier_deplacement_source = async ($request) =>
     {
         await $verifier_modification_source($request)

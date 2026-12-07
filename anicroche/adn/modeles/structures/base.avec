@@ -13,7 +13,7 @@
     // de la page : { <nom> : { libelle, identifiant, auteurs, administration, exceptions,
     // sources } } et { <nom> : { proprietaire, format, maximum, defaut, portee, hors_connexion,
     // public } }, et types de nœuds et formats des sources : { <type> : { libelle } } et
-    // { <format> : { min, max, schema } } (schema : celui de trame)
+    // { <format> : { libelle, pluriel, min, max, schema } } (schema : celui de trame)
     $types_anicroches = {}
     $types_parametres = {}
     $types_noeuds     = {}
@@ -86,6 +86,19 @@
     $est_legale = (anicroche) => $a_specificite(anicroche, 'legalite')
 
     $soumise_au_preavis = (anicroche) => $a_specificite(anicroche, 'preavis')
+
+    // Adresse d une source dans une version, celle de son document (son état, voir
+    // editeur-source), et le nom de sa copie locale, qui suit la source quand elle change de
+    // position. Une valeur vide s écrit - dans une adresse de l API
+    const segment_source = (valeur) => valeur === '' ? '-' : encodeURIComponent(valeur)
+
+    $adresse_source = (id_anicroche, source, numero) =>
+        `source/${encodeURIComponent(id_anicroche)}/${encodeURIComponent(source.role)}/${source.position}/${numero}/${segment_source(source.langue)}/${segment_source(source.region)}`
+
+    $adresse_etat_source = (id_anicroche, source, numero) => `${$adresse_source(id_anicroche, source, numero)}/etat`
+
+    $copie_etat_source = (source, numero) =>
+        `source/${source.position_stable_id}/${numero}/${segment_source(source.langue)}/${segment_source(source.region)}/etat`
 
     // Sources d une version (telles que les donne $charger_anicroche : une source par rôle, ou
     // une liste pour un rôle à plusieurs sources), dans l ordre des rôles du type puis des
@@ -174,8 +187,7 @@
 
     // Styles d un nœud d après ses réglages (groupes_proprietes d apicroche/adn/app.adn), pour
     // la lecture comme pour l éditeur (voir noeud-document) : valeurs en pixels du document, qui
-    // valent --px-plan (un pixel de l appareil dans un plan infini, voir plan-infini), sinon
-    // 1/16 rem. parent : le nœud parent (null pour la racine, posée dans une colonne)
+    // valent --px-plan (dans un plan infini, voir plan-infini), sinon 1/16 rem. parent : le nœud parent (null pour la racine, posée dans une colonne)
     const px             = (valeur) => `calc(${Number(valeur) || 0} * var(--px-plan, 0.0625rem))`
     const JUSTIFICATIONS = { debut: 'flex-start', centre: 'center', fin: 'flex-end', reparti: 'space-between' }
     const ALIGNEMENTS    = { debut: 'flex-start', centre: 'center', fin: 'flex-end', etire: 'stretch' }
@@ -218,8 +230,38 @@
 
     $lien_morceau = (morceau) => $lien_sur(morceau?.marks?.find(marque => marque.type === 'lien')?.attrs?.href)
 
-    // Nom d un nœud dans l éditeur : le sien (une boîte), sinon le libellé de son type
-    $nom_noeud = (noeud) => (typeof noeud?.nom === 'string' && noeud.nom.trim()) || ($types_noeuds?.[noeud?.type]?.libelle ?? noeud?.type ?? '')
+    // Étiquette d une source : le libellé de son rôle, suivi de sa position si le type
+    // d anicroche en accepte plusieurs
+    $etiquette_source = (source) => source.max === 1 ? source.libelle : `${source.libelle} ${source.position}`
+
+    // Étiquette d un document de source (dans l atelier, une toile) : de même, avec le libellé de
+    // son format (« Toile 2 ») et non celui de son rôle
+    $etiquette_document_source = (source) =>
+    {
+        const libelle = $types_formats[source.format]?.libelle ?? source.libelle
+        return source.max === 1 ? libelle : `${libelle} ${source.position}`
+    }
+
+    // Première ligne non vide des textes riches d un nœud (copie JSON), coupée à limite
+    // caractères ; vide sans texte
+    $premiere_ligne = (noeud, limite = 40) =>
+    {
+        const texte = (morceaux) => (morceaux ?? []).map(morceau => morceau.text ?? texte(morceau.content)).join('')
+        const blocs = (liste) => (liste ?? []).flatMap(bloc => bloc.content?.some(morceau => morceau.type !== 'text') ? blocs(bloc.content) : [ bloc ])
+        const ligne = $textes_riches(noeud)
+            .flatMap(blocs)
+            .flatMap(bloc => texte(bloc.content).split('\n'))
+            .map(ligne => ligne.trim())
+            .find(Boolean) ?? ''
+        return ligne.length > limite ? `${ligne.slice(0, limite).trimEnd()}…` : ligne
+    }
+
+    // Nom d un nœud (copie JSON) dans l éditeur : le sien, sinon un nom automatique, la première
+    // ligne de son texte, ou le libellé de son type ; pour la racine, l étiquette de sa source
+    $nom_noeud = (noeud, etiquette_racine = null) =>
+        (typeof noeud?.nom === 'string' && noeud.nom.trim())
+        || (noeud?.id === 'root' ? etiquette_racine ?? "Document" : $premiere_ligne(noeud))
+        || ($types_noeuds?.[noeud?.type]?.libelle ?? noeud?.type ?? '')
 
     // Longueur d un pixel du document à l endroit d un élément, en pixels CSS (avant le zoom d un
     // plan infini)
@@ -374,6 +416,14 @@
         couleur ? plan.style.setProperty('--f-toile', couleur) : plan.style.removeProperty('--f-toile')
     }
 
+    // Un nœud est positionné dans un parent libre, ou par exception dans le flux d un autre
+    $noeud_positionne = (document, id) =>
+    {
+        const noeud = document.resolve().nodes.get(id)
+        return !!noeud?.parent && (document.trame.read(document.doc, noeud.parent.id, 'direction') === 'libre'
+            || document.trame.read(document.doc, id, 'positionne') === true)
+    }
+
     $style_noeud = (noeud, parent = null, schema = null) =>
     {
         const styles = {}
@@ -421,8 +471,9 @@
         if (noeud.interligne !== undefined)
             styles['--interligne'] = String(noeud.interligne)
 
-        // Positionné : hors du flux, depuis le bord du parent ; le premier enfant passe au-dessus
-        const positionne = !!parent && noeud.positionne === true
+        // Positionné (dans un parent libre, ou par exception) : hors du flux, depuis le bord du
+        // parent ; le premier enfant passe au-dessus
+        const positionne = !!parent && (parent.direction === 'libre' || noeud.positionne === true)
         if (positionne)
         {
             const freres = parent.children ?? []
@@ -443,6 +494,10 @@
             const principal = (axe === 'largeur') === en_ligne
             if (mode === 'fixe')
                 styles[propriete] = px(noeud[axe])
+            // Selon son contenu, un texte ne va à la ligne qu à ses retours (ou à sa largeur
+            // maximale), jamais faute de place
+            if (mode === 'contenu' && axe === 'largeur' && texte)
+                styles.width = 'max-content'
             if (positionne)
             {
                 if (mode === 'contenant')
@@ -1211,29 +1266,62 @@
             $poser_teinte(teinte)
     }
 
+    // Teinte du profil (--t-profil, sans profil celle du site) : la sélection de texte dans une
+    // source la prend (voir noeud-document)
+    $appliquer_teinte_profil = () =>
+    {
+        const teinte = $profil ? $teinte_profil($profil) : null
+        if (teinte === null)
+            document.documentElement.style.removeProperty('--t-profil')
+        else
+            document.documentElement.style.setProperty('--t-profil', teinte)
+    }
+
     // Curseurs du site : chaque SVG data-curseur du conteneur (modèles de curseurs/) devient une
     // image, posée dans --image-curseur-<nom> sur <html> et rendue par $curseur. Une image de
     // curseur est un document à part, où les variables CSS ne parviennent pas : ses couleurs y
     // sont écrites résolues, crème pour contour et vif pour remplissage (valeurs de fill et
-    // stroke, celles du SVG par défaut). Point actif au centre du viewBox, sauf data-x / data-y.
-    // Au-delà de 32 pixels, les navigateurs masquent un curseur près des bords de la fenêtre : le
-    // dessin, contour compris, tient dans son viewBox. Un curseur orientable tourne autour du
-    // centre, par pas de PAS_ORIENTATION degrés (une image par angle, gardée jusqu au prochain
-    // changement de couleurs)
+    // stroke, celles du SVG par défaut). Point visé en data-x / data-y, dans le repère du
+    // viewBox (son centre sans eux). Au-delà de 32 pixels, les navigateurs masquent un curseur
+    // près des bords de la fenêtre : le dessin, contour compris, tient dans son viewBox. Un
+    // curseur orientable tourne autour du centre, par pas de PAS_ORIENTATION degrés (une image
+    // par angle, gardée jusqu au prochain changement de couleurs), son point visé avec lui
     const ECHELLE_CURSEUR  = 1
     const PAS_ORIENTATION  = 2
 
     let patrons_curseurs = new Map()
     let images_curseurs  = new Map()
 
-    const couleur_curseur = (contexte, sonde, valeur) =>
+    // Couleur CSS (variables comprises) résolue en { rouge, vert, bleu (0 à 255), alpha (0 à 1) },
+    // sous le thème et la teinte de la sonde, un élément de la page ; null sans canevas (rendu
+    // côté serveur)
+    let contexte_couleurs = null
+
+    $couleur_rgba = (sonde, valeur) =>
     {
+        if (!contexte_couleurs)
+        {
+            const toile  = document.createElement('canvas')
+            toile.width  = 1
+            toile.height = 1
+            contexte_couleurs = toile.getContext?.('2d', { willReadFrequently: true }) ?? null
+        }
+        if (!contexte_couleurs || !sonde?.isConnected)
+            return null
+        const avant = sonde.style.color
         sonde.style.color = valeur
-        contexte.clearRect(0, 0, 1, 1)
-        contexte.fillStyle = getComputedStyle(sonde).color
-        contexte.fillRect(0, 0, 1, 1)
-        const [ r, v, b ] = contexte.getImageData(0, 0, 1, 1).data
-        return `rgb(${r} ${v} ${b})`
+        contexte_couleurs.clearRect(0, 0, 1, 1)
+        contexte_couleurs.fillStyle = getComputedStyle(sonde).color
+        sonde.style.color = avant
+        contexte_couleurs.fillRect(0, 0, 1, 1)
+        const [ rouge, vert, bleu, alpha ] = contexte_couleurs.getImageData(0, 0, 1, 1).data
+        return { rouge, vert, bleu, alpha: alpha / 255 }
+    }
+
+    const couleur_curseur = (sonde, valeur) =>
+    {
+        const { rouge, vert, bleu } = $couleur_rgba(sonde, valeur)
+        return `rgb(${rouge} ${vert} ${bleu})`
     }
 
     // Style commun, que les tracés des modèles n ont pas à répéter : une forme pleine, contour à
@@ -1268,24 +1356,28 @@
             calque('remplissage', TRAIT_REMPLISSAGE, contenu))
     }
 
+    // Tourne le dessin d un curseur autour du centre, et renvoie son point visé tourné
+    const tourner_curseur = (patron, image, angle) =>
+    {
+        const { cx, cy, actif } = patron
+        if (!angle)
+            return actif
+        const groupe = document.createElementNS('http://www.w3.org/2000/svg', 'g')
+        groupe.setAttribute('transform', `rotate(${angle} ${cx} ${cy})`)
+        groupe.append(...image.childNodes)
+        image.append(groupe)
+        const radians = angle * Math.PI / 180
+        const dx = actif.x - cx
+        const dy = actif.y - cy
+        return { x: cx + dx * Math.cos(radians) - dy * Math.sin(radians), y: cy + dx * Math.sin(radians) + dy * Math.cos(radians) }
+    }
+
     const image_curseur = (patron, angle) =>
     {
-        const { svg, x, y, cx, cy } = patron
-        const image = svg.cloneNode(true)
-        let actif   = patron.actif
-        if (angle)
-        {
-            const groupe = document.createElementNS('http://www.w3.org/2000/svg', 'g')
-            groupe.setAttribute('transform', `rotate(${angle} ${cx} ${cy})`)
-            groupe.append(...image.childNodes)
-            image.append(groupe)
-            const radians = angle * Math.PI / 180
-            const dx = actif.x - cx
-            const dy = actif.y - cy
-            actif = { x: cx + dx * Math.cos(radians) - dy * Math.sin(radians), y: cy + dx * Math.sin(radians) + dy * Math.cos(radians) }
-        }
-        const actif_x = Math.round((actif.x - x) * ECHELLE_CURSEUR)
-        const actif_y = Math.round((actif.y - y) * ECHELLE_CURSEUR)
+        const image   = patron.svg.cloneNode(true)
+        const actif   = tourner_curseur(patron, image, angle)
+        const actif_x = Math.round((actif.x - patron.x) * ECHELLE_CURSEUR)
+        const actif_y = Math.round((actif.y - patron.y) * ECHELLE_CURSEUR)
         const donnees = encodeURIComponent(new XMLSerializer().serializeToString(image))
         return `url("data:image/svg+xml,${donnees}") ${actif_x} ${actif_y}, ${patron.repli}`
     }
@@ -1304,21 +1396,60 @@
         return images_curseurs.get(clef)
     }
 
+    // Curseur et angle qu affiche une valeur calculée de cursor ({ nom, angle }), s il est l un
+    // de ceux du site ; null sinon. Reconnu à ses données : la valeur calculée peut s écrire
+    // autrement que celle posée
+    const PREFIXE_CURSEUR = 'data:image/svg+xml,'
+    const donnees_curseur = (valeur) =>
+    {
+        const debut = String(valeur ?? '').indexOf(PREFIXE_CURSEUR)
+        return debut < 0 ? null : valeur.slice(debut + PREFIXE_CURSEUR.length).split('"')[0]
+    }
+
+    $lire_curseur = (valeur) =>
+    {
+        const donnees = donnees_curseur(valeur)
+        if (!donnees)
+            return null
+        for (const [ clef, image ] of images_curseurs)
+            if (donnees_curseur(image) === donnees)
+            {
+                const [ nom, angle ] = clef.split(' ')
+                return { nom, angle: Number(angle) }
+            }
+        return null
+    }
+
+    // Dessin d un curseur dans la page (le curseur d un autre, dans l atelier), peint par les
+    // variables --c-creme et --c-vif de son conteneur, et son point visé en pixels depuis son
+    // coin ({ image, x, y }) ; null avant que les curseurs soient prêts
+    $dessin_curseur = (nom, angle = 0) =>
+    {
+        const patron = patrons_curseurs.get(nom)
+        if (!patron)
+            return null
+        const image = patron.forme.cloneNode(true)
+        for (const element of [ image, ...image.querySelectorAll('*') ])
+            for (const [ attribut, variable ] of [ [ 'fill', 'remplissage' ], [ 'stroke', 'contour' ] ])
+                if (element.getAttribute(attribut) === variable)
+                {
+                    element.removeAttribute(attribut)
+                    element.style.setProperty(attribut, variable === 'contour' ? 'var(--c-creme)' : 'var(--c-vif)')
+                }
+        const actif = tourner_curseur(patron, image, patron.orientable ? angle : 0)
+        return { image, x: (actif.x - patron.x) * ECHELLE_CURSEUR, y: (actif.y - patron.y) * ECHELLE_CURSEUR }
+    }
+
     // Lues une image plus tard : la teinte et le thème, reconstruits à côté, peuvent finir après
     $poser_curseurs = (conteneur) => requestAnimationFrame(() =>
     {
-        const toile    = document.createElement('canvas')
-        toile.width    = 1
-        toile.height   = 1
-        const contexte = toile.getContext?.('2d', { willReadFrequently: true })
-        if (!contexte || !conteneur.isConnected)
+        if (!$couleur_rgba(conteneur, 'transparent'))
             return
 
         const couleurs = {
-            contour     : couleur_curseur(contexte, conteneur, 'var(--c-creme)'),
-            remplissage : couleur_curseur(contexte, conteneur, 'var(--c-vif)')
+            contour     : couleur_curseur(conteneur, 'var(--c-creme)'),
+            remplissage : couleur_curseur(conteneur, 'var(--c-vif)')
         }
-        conteneur.style.removeProperty('color')
 
         patrons_curseurs = new Map()
         images_curseurs  = new Map()
@@ -1331,6 +1462,7 @@
             image.setAttribute('width',   width  * ECHELLE_CURSEUR)
             image.setAttribute('height',  height * ECHELLE_CURSEUR)
             peindre_curseur(image, svg.hasAttribute('data-trait'))
+            const forme = image.cloneNode(true)
             for (const element of [ image, ...image.querySelectorAll('*') ])
                 for (const attribut of [ 'fill', 'stroke' ])
                     if (couleurs[element.getAttribute(attribut)])
@@ -1338,16 +1470,48 @@
 
             patrons_curseurs.set(svg.dataset.curseur, {
                 svg        : image,
+                forme,
                 x, y,
                 cx         : x + width / 2,
                 cy         : y + height / 2,
                 actif      : { x: Number(svg.dataset.x ?? x + width / 2), y: Number(svg.dataset.y ?? y + height / 2) },
                 repli      : svg.dataset.repli ?? 'default',
-                orientable : svg.hasAttribute('data-orientable')
+                orientable : svg.hasAttribute('data-orientable') || svg.hasAttribute('data-tournant'),
+                tournant   : svg.hasAttribute('data-tournant')
             })
             document.documentElement.style.setProperty(`--image-curseur-${svg.dataset.curseur}`, $curseur(svg.dataset.curseur))
         }
+        tourner_curseurs()
     })
+
+    // Curseurs tournants (data-tournant) : un navigateur n anime pas l image d un curseur, elle
+    // change donc d angle IMAGES_PAR_TOUR fois par tour. Seulement quand l élément sous le
+    // pointeur l affiche (sa valeur cursor finit par le mot-clef de repli du curseur) : changer
+    // la variable fait recalculer les styles de toute la page
+    const IMAGES_PAR_TOUR = 24
+    const DUREE_TOUR      = 1000
+
+    let pointeur_page = null
+    let rang_tournant = 0
+    let tournoiement  = null
+
+    const tourner_curseurs = () =>
+    {
+        if (tournoiement)
+            return
+        window.addEventListener('pointermove', (evenement) => { pointeur_page = { x: evenement.clientX, y: evenement.clientY } }, { passive: true })
+        tournoiement = setInterval(() =>
+        {
+            const element = pointeur_page && !document.hidden ? document.elementFromPoint(pointeur_page.x, pointeur_page.y) : null
+            const valeur  = element ? getComputedStyle(element).cursor : ''
+            const tournes = [ ...patrons_curseurs ].filter(([ , patron ]) => patron.tournant && valeur.includes('url(') && valeur.endsWith(patron.repli))
+            if (!tournes.length)
+                return
+            rang_tournant = (rang_tournant + 1) % IMAGES_PAR_TOUR
+            for (const [ nom ] of tournes)
+                document.documentElement.style.setProperty(`--image-curseur-${nom}`, $curseur(nom, rang_tournant * 360 / IMAGES_PAR_TOUR))
+        }, DUREE_TOUR / IMAGES_PAR_TOUR)
+    }
 
     // Région la plus probable d une langue (fr → FR, en → US), si elle est l une des siennes
     $region_probable = (langue) =>
@@ -1613,7 +1777,7 @@
             return
         const lire = (id, nom) => document.trame.read(document.doc, id, nom)
 
-        if (lire(noeud.id, 'positionne'))
+        if ($noeud_positionne(document, noeud.id))
         {
             const pas = grand_pas ? 10 : 1
             document.doc.transact(() =>
@@ -1629,7 +1793,7 @@
         const element = element_noeud(document, noeud.id)
         if (!element)
             return
-        const dans_flux = (enfant) => !lire(enfant.id, 'positionne')
+        const dans_flux = (enfant) => !$noeud_positionne(document, enfant.id)
         const freres    = noeud.parent.children.filter(dans_flux)
         const rang      = freres.indexOf(noeud)
         const en_ligne  = lire(noeud.parent.id, 'direction') === 'horizontale'
@@ -1735,11 +1899,17 @@ fond
 
     corps
 
+# Écran de chargement des changements d enveloppe (voir $suivre_route, dans index)
+rideau
+
 flux
 
 # Reconstruits à chaque changement de teinte ou de thème, pour les appliquer
 @key [$teinte_site()]
     <div hidden @mount="$appliquer_teinte()">
+
+@key [[$profil.id, $teinte_profil($profil)]]
+    <div hidden @mount="$appliquer_teinte_profil()">
 
 @key [$theme_site()]
     <div hidden @mount="$poser_theme($theme_site())">

@@ -53,6 +53,12 @@ const decouper_haut_niveau = (str, separateurs) =>
     {
         const c = brut[pos]
 
+        // L accolade de l opérateur -{ n ouvre pas de bloc
+        if (c === '-' && brut[pos + 1] === '{' && !/^["'`]$/.test(blocs.slice(-1)))
+        {
+            pos++
+            continue
+        }
         if (c === blocs.slice(-1))
         {
             blocs = blocs.slice(0, -1)
@@ -93,6 +99,8 @@ const trouver_fermeture = (str, debut) =>
         const dans_chaine = /^["'`]$/.test(blocs.slice(-1))
 
         if (dans_chaine && c === '\\')
+            pos++
+        else if (!dans_chaine && c === '-' && str[pos + 1] === '{')
             pos++
         else if (c === blocs.slice(-1))
         {

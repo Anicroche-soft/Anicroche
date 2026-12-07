@@ -66,11 +66,21 @@ types_anicroches : {
 }
 
 groupes_proprietes : {
+    # Nom d un nœud (racine comprise : celui de son document, comme une toile), affiché à
+    # l édition et dans l arborescence ; vide, le libellé de son type en tient lieu
+    identite : {
+        nom : { type : texte, defaut : "" }
+    }
+    # Disposition des enfants : en colonne ou en ligne (le flux), ou libre (chacun à ses
+    # coordonnées, tous positionnés)
     disposition : {
-        direction             : { type : texte, valeurs : [ verticale, horizontale ], defaut : verticale }
+        direction             : { type : texte, valeurs : [ verticale, horizontale, libre ], defaut : verticale }
         alignement_principal  : { type : texte, valeurs : [ debut, centre, fin, reparti ], defaut : debut }
         alignement_secondaire : { type : texte, valeurs : [ debut, centre, fin, etire ], defaut : etire }
     }
+    # Un nœud est positionné (à ses coordonnées, hors du flux) dans un parent libre ; dans le
+    # flux d un autre, seulement par exception (positionne), qu il perd si son parent devient libre
+    # ou s il change de parent
     position : {
         positionne : { type : booleen, defaut : :( }
         x          : { type : nombre, defaut : 0 }
@@ -127,12 +137,9 @@ types_noeuds : {
     # Boîte : contient d autres nœuds, qu elle dispose (ou qui y sont placés librement)
     boite : {
         libelle : Boîte
-        groupes : [ disposition, position, taille, espacements, debordement, peinture ]
+        # Son nom s affiche aussi au-dessus d elle, dans une toile, à l édition
+        groupes : [ identite, disposition, position, taille, espacements, debordement, peinture ]
         enfants : [ boite, texte ]
-        # Nom affiché au-dessus d une boîte de toile, à l édition, et dans l arborescence
-        proprietes : {
-            nom : { type : texte, defaut : "" }
-        }
         defauts : {
             largeur_mode : fixe
             largeur      : 200
@@ -142,7 +149,7 @@ types_noeuds : {
     }
     texte : {
         libelle    : Texte
-        groupes    : [ position, taille, espacements, debordement, peinture, typographie ]
+        groupes    : [ identite, position, taille, espacements, debordement, peinture, typographie ]
         defauts    : {
             ecart_vertical : 12
         }
@@ -164,6 +171,8 @@ types_noeuds : {
 types_formats : {
     # Une page a une mise en page fixe : seul son texte se modifie
     titre : {
+        libelle     : Titre
+        pluriel     : Titres
         noeuds      : [ texte ]
         nombre      : 1-1
         contraintes : {
@@ -207,6 +216,8 @@ types_formats : {
         }
     }
     texte : {
+        libelle     : Texte
+        pluriel     : Textes
         noeuds      : [ texte ]
         nombre      : 1-N
         contraintes : {
@@ -250,14 +261,16 @@ types_formats : {
     }
 
     # Plan infini, qui peut être vide : la racine n a pas de taille, et ses nœuds (textes et
-    # boîtes) y sont placés librement (toujours positionnés), d une taille fixe ou de leur
-    # contenu ; dans une boîte, ils suivent leurs propres réglages ; tout le reste se règle
+    # boîtes) y sont placés librement (elle est libre), d une taille fixe ou de leur contenu ;
+    # dans une boîte, ils suivent leurs propres réglages ; tout le reste se règle
     toile : {
+        libelle     : Toile
+        pluriel     : Toiles
         noeuds      : [ texte, boite ]
         nombre      : 0-N
         contraintes : {
             racine : {
-                direction    : { valeur : verticale }
+                direction    : { valeur : libre }
                 largeur_mode : { valeur : fixe }
                 largeur      : { valeur : 0 }
                 hauteur_mode : { valeur : fixe }
@@ -277,7 +290,7 @@ types_formats : {
                     }
                 }
                 enfants      : {
-                    positionne   : { valeur : :) }
+                    positionne   : { valeur : :( }
                     largeur_mode : { valeurs : [ fixe, contenu ] }
                     hauteur_mode : { valeurs : [ fixe, contenu ] }
                 }

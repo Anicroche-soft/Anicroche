@@ -32,9 +32,6 @@
         replaced     : "Ce document a été remplacé pendant que vous étiez hors connexion : rechargez la page (les modifications faites hors connexion n'ont pas pu être reprises)"
     }
 
-    // Une valeur vide s écrit - dans une adresse de l API
-    const segment = (valeur) => valeur === '' ? '-' : encodeURIComponent(valeur)
-
     const source    = $source
     const anicroche = $anicroche_gestion
     const numero    = anicroche.brouillon.numero
@@ -56,23 +53,30 @@
     $retenir_conteneur_editeur = () => { conteneur = $node }
 
     // Dans l atelier : nœuds de la toile pour son arborescence ($arbre_atelier, déclarée par
-    // page-atelier), à plat et dans l ordre, avec leur profondeur, leur libellé et un aperçu de
-    // leur texte ; publiés seulement quand ils changent
+    // page-atelier), à plat et dans l ordre, avec leur type, leur profondeur, s ils ont des
+    // enfants, leur nom (automatique s ils
+    // n en ont pas, voir $nom_noeud) et, pour un nœud nommé, un aperçu de son texte ; publiés
+    // seulement quand ils changent
     const texte_blocs = (blocs) => (blocs ?? [])
         .map(bloc => (bloc.content ?? []).map(morceau => morceau.text ?? texte_blocs([ morceau ])).join(''))
         .join(' ')
 
-    const lister_noeuds = (noeud, profondeur = 0, liste = []) =>
+    // Nom donné à un nœud, vide s il n en a pas
+    const nom_donne = (noeud) => typeof noeud?.nom === 'string' ? noeud.nom.trim() : ''
+
+    const lister_noeuds = (noeud, etiquette, profondeur = 0, liste = []) =>
     {
-        const apercu = $textes_riches(noeud).map(texte_blocs).join(' ').trim()
+        const apercu = nom_donne(noeud) ? $textes_riches(noeud).map(texte_blocs).join(' ').trim() : ''
         liste.push({
             id      : noeud.id,
+            type    : noeud.id === 'root' ? 'root' : noeud.type,
             profondeur,
-            libelle : noeud.id === 'root' ? "Toile" : $nom_noeud(noeud),
+            enfants : (noeud.children?.length ?? 0) > 0,
+            libelle : $nom_noeud(noeud, etiquette),
             apercu  : apercu.length > 40 ? `${apercu.slice(0, 40)}…` : apercu
         })
         for (const enfant of noeud.children ?? [])
-            lister_noeuds(enfant, profondeur + 1, liste)
+            lister_noeuds(enfant, etiquette, profondeur + 1, liste)
         return liste
     }
 
@@ -80,7 +84,7 @@
 
     const publier_arbre = (document) =>
     {
-        const liste    = lister_noeuds(document.to_json().root)
+        const liste    = lister_noeuds(document.to_json().root, document.etiquette)
         const suivante = JSON.stringify(liste)
         if (suivante === signature_arbre)
             return
@@ -111,15 +115,24 @@
     }
 
     if (schema)
-        $open_shared(`source/${encodeURIComponent(anicroche.id)}/${encodeURIComponent(source.role)}/${source.position}/${numero}/${segment(source.langue)}/${segment(source.region)}/etat`, {
+        $open_shared($adresse_etat_source(anicroche.id, source, numero), {
             schema,
-            params   : { profil: $profil?.id },
-            offline  : true,
+            // La copie locale et le document suivent la source si elle change de position
+            params      : { profil: $profil?.id, stable_id: source.position_stable_id },
+            offline     : true,
+            offline_key : $copie_etat_source(source, numero),
             // Teinte du profil : ses curseurs prennent ses couleurs (voir editeur-texte)
-            presence : { user: { name: $profil?.pseudonyme ?? $profil?.identifiant ?? '', teinte: $teinte_profil($profil) } },
+            presence    : { user: { name: $profil?.pseudonyme ?? $profil?.identifiant ?? '', teinte: $teinte_profil($profil) } },
+
+            // Dans l atelier, les toiles réordonnées par un autre se relisent
+            on_notify   : (annonce) =>
+            {
+                if ($atelier && annonce?.type === 'ordre_sources')
+                    $actualiser_toiles_atelier()
+            },
 
             // Source héritée : la créer dans le brouillon (l API y copie la précédente)
-            prepare  : async () =>
+            prepare     : async () =>
             {
                 if (source.version === numero)
                     return true
@@ -138,12 +151,12 @@
             },
 
             // L arbre affiché ne change qu avec la structure du document (voir structure)
-            on_change : (document) =>
+            on_change   : (document) =>
             {
                 $document_editeur ??= document
                 document.etiquette ??= source.etiquette
-                if (!$adresse_document_editeur)
-                    $adresse_document_editeur = document.provider.url
+                // L adresse change si la source se déplace (voir relocate)
+                $adresse_document_editeur = document.provider.url
                 // Une fois le document affiché, chaque tentative de reconnexion (connecting) est
                 // encore une absence de connexion
                 // Un refus de l API donne son message (accès refusé, page à recharger…)
@@ -153,9 +166,19 @@
                     : document.ready ? ETATS.disconnected
                     : ETATS.connecting
 
-                // Dans l atelier, l état de la connexion s affiche dans sa carte de gauche
+                // Dans l atelier, l état du document et de son historique s affichent dans sa
+                // carte de gauche
+                // Déplacée ailleurs pendant une coupure : l atelier la rouvre à sa nouvelle place
+                if ($atelier && document.closed === 'refused' && document.refusal?.status === 412)
+                    $reouvrir_toile_atelier()
                 if ($atelier)
-                    $connexion_atelier = $etat_editeur ?? ''
+                {
+                    $connexion_atelier      = $etat_editeur ?? ''
+                    $nom_toile_atelier      = document.ready ? nom_donne({ nom: document.trame.read(document.doc, 'root', 'nom') }) : ''
+                    $enregistrement_atelier = $etat_editeur ? 'hors_ligne' : document.saved ? 'en_ligne' : 'communication'
+                    $annulable_atelier      = document.can_undo()
+                    $retablissable_atelier  = document.can_redo()
+                }
                 if (!document.ready)
                     return
                 if ($atelier)

@@ -12,7 +12,17 @@
     }
 ]
 
-@args [$page_repli : /]
+@style [
+    .fleche-retour {
+        border-radius: 0.1875rem;
+    }
+]
 
-<button @click="$naviguer_en_arriere()">
-    icone-fleche-gauche
+# $logo : le logo d'Anicroche à la place de la flèche (retour vers le site, depuis l'atelier)
+@args [$page_repli : /, $logo : :(]
+
+<button .fleche-retour @click="$naviguer_en_arriere()">
+    @if [$logo]
+        icone-anicroche
+    @else
+        icone-fleche-gauche

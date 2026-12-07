@@ -49,6 +49,12 @@
                 display: flex;
                 flex-flow: column nowrap;
             }
+
+            /* Le display: none de l attribut hidden, donné par le navigateur, perdrait contre
+               toute règle display, comme celle ci-dessus */
+            [hidden] {
+                display: none !important;
+            }
         </style>
     </head>
 

@@ -1,0 +1,27 @@
+@style [
+    .icone-fleche-depliable {
+        width: 1rem;
+        height: 1rem;
+    }
+
+    /* Pliée, la flèche tourne vers la droite */
+    .icone-fleche-depliable .fleche {
+        transform-origin: 50% 50%;
+        transition: rotate var(--d-animation);
+    }
+
+    .icone-fleche-depliable.pliee .fleche {
+        rotate: -90deg;
+    }
+]
+
+# Flèche vers le bas, ou vers la droite si $pliee (une liste déroulante la garde vers le bas)
+@args [$pliee : :(]
+
+<svg
+    .icone
+    .icone-fleche-depliable
+    [$pliee] ? .pliee
+    viewBox="0 0 16 16"
+>
+    <path .fleche d="M1 4.91501L6.58594 10.5009C7.36699 11.282 8.63301 11.282 9.41406 10.5009L15 4.91501">

@@ -94,7 +94,9 @@ La fonction peut modifier l'objet reçu, ou renvoyer un objet dont les propriét
 | `params` | Paramètres ajoutés à l'adresse (`{ profil: $profil.id }` : le navigateur ne peut pas poser d'en-tête sur une WebSocket) |
 | `presence` | Champs de présence de cet utilisateur, vus des autres (`{ nom, teinte }`) |
 | `offline` | Vrai pour garder une copie du document sur l'appareil (IndexedDB, voir ci-dessous) |
+| `offline_key` | Nom de la copie locale, à la place de l'adresse du document : pour une copie qui suit le document quand son adresse change, comme celle d'une entrée ordonnée qui se déplace (son identifiant stable, voir les [champs `order`](../../apicroche/docs/modeles.md#champs-order) de sans.js, à passer aussi en `params` sous le nom `stable_id`) |
 | `prepare` | Fonction (asynchrone) attendue avant la connexion, par exemple pour créer la ligne du document ; si elle renvoie `false`, le document n'est pas ouvert (la promesse donne `null`) |
+| `on_notify` | Fonction appelée avec les données d'une annonce de l'API sur ce qui change autour du document, puis le document (`$notify_shared` de sans.js, voir ses [documents partagés](../../apicroche/docs/routes.md#documents-partagés)) : par exemple `{ type: 'ordre_sources' }` quand les sources ont changé d'ordre |
 | `on_change` | Fonction appelée avec le document après une modification (locale ou non), un changement de présence, de connexion ou d'annulation, au plus une fois par image : elle met à jour les variables du modèle |
 
 La fonction renvoie une promesse du document (Yjs est chargé à la première ouverture) :
@@ -102,14 +104,16 @@ La fonction renvoie une promesse du document (Yjs est chargé à la première ou
 | Propriété | Description |
 |---|---|
 | `doc`, `trame`, `provider`, `awareness`, `undo_manager` | Le `Y.Doc`, la trame du schéma, le fournisseur y-websocket, la présence et le `Y.UndoManager` (celui de tout le document : son `destroy()` ne fait rien, seul `close()` l'arrête, pour qu'un outil qui le reçoit, comme `yUndoPlugin` de y-prosemirror, ne l'arrête pas en se fermant) |
-| `status` | `connecting`, `connected`, `disconnected` ou `closed` |
+| `status` | `connecting`, `connected`, `disconnected` ou `closed` ; la connexion se ferme dès que le navigateur se sait hors ligne (événement `offline`, outils de développement compris) et se rouvre aussitôt à son retour (`online`) |
 | `synced` | Vrai tant que le document est synchronisé avec l'API |
+| `saved` | Vrai quand l'API a enregistré toutes les modifications faites ici (les siennes, et celles de la copie locale) ; faux dès une modification, jusqu'à la confirmation de l'API (environ 2 s après, voir les [documents partagés](../../apicroche/docs/routes.md#documents-partagés) de sans.js) |
 | `ready` | Vrai dès que le document peut s'afficher : reçu de l'API, ou repris de sa copie locale hors connexion |
 | `closed` | Raison d'une fermeture, après laquelle le document ne se reconnecte plus : `closed` (fermé par l'API, par exemple à la parution de sa version), `too_large` (trop volumineux), `refused` (ouverture refusée, voir `refusal`) ou `replaced` (reconstruit par l'API pendant un travail hors connexion, voir ci-dessous) ; `null` sinon |
 | `refusal` | Refus de l'ouverture par l'API (`closed : 'refused'`) : `{ status, message }`, par exemple `{ status: 403, message: 'Accès refusé' }` ou un `409` pour une page à recharger ; `null` sinon. Un refus `408`, `429` ou `5xx` n'en est pas un : la connexion se retente |
 | `resolve()`, `to_json()`, `add(noeud)`, `move(id, parent, index)`, `remove(id)`, `list_insert(id, nom, index, valeurs)`, `list_update(id, nom, index, valeurs)`, `list_remove(id, nom, index)`, `list_move(id, nom, depuis, vers)` | Fonctions de trame, appliquées au document (les listes : propriétés `list`, voir `trame/README.md`) |
 | `undo()`, `redo()`, `can_undo()`, `can_redo()` | Annuler ou rétablir les modifications locales seulement (celles des autres restent) |
 | `track_origin(origine)` | Faire aussi annuler les modifications d'un autre outil, qui écrit avec sa propre origine de transaction (l'éditeur de texte, par exemple) |
+| `relocate(ressource)` | Donner au document sa nouvelle adresse, quand elle change sans que le document change (entrée ordonnée déplacée, voir `offline_key`) : la connexion ouverte continue, et les reconnexions se font à la nouvelle adresse (`provider.url`) |
 | `set_presence(champs)`, `presence()` | Modifier sa présence ; lire celle des autres (`[{ client, … }]`) |
 | `close()` | Fermer le document |
 

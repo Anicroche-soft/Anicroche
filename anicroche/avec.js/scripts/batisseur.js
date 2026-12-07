@@ -58,6 +58,11 @@ const est_smiley = (str, pos) =>
     str[pos] === ':'
  && (/^[)(x]$/.test(str[pos + 1]) || (str[pos + 1] === 'o' && !/^\w$/.test(str[pos + 2] ?? '')))
 
+// Deux caractères qui n ouvrent ni ne ferment de bloc : un smiley, ou l opérateur d appartenance
+// -{ (et !-{), dont l accolade n en ouvre pas
+const est_paire_sans_bloc = (str, pos) =>
+    est_smiley(str, pos) || (str[pos] === '-' && str[pos + 1] === '{')
+
 const decapsuler = (str) =>
 {
     const ouvrants = { '(':')', '[':']', '{':'}', '"':'"', "'":"'", '`':'`' }
@@ -68,7 +73,7 @@ const decapsuler = (str) =>
     while (pos < str.length)
     {
         const c = str[pos]
-        if (est_smiley(str, pos) && !/^["'`]$/.test(blocs.slice(-1)))
+        if (est_paire_sans_bloc(str, pos) && !/^["'`]$/.test(blocs.slice(-1)))
         {
             texte += str.slice(pos, pos + 2)
             pos += 2
@@ -157,7 +162,7 @@ const est_entoure_par_bloc = (str) =>
     for (let pos = 0; pos < texte.length; pos++)
     {
         const c = texte[pos]
-        if (est_smiley(texte, pos) && !/^["'`]$/.test(blocs.slice(-1)))
+        if (est_paire_sans_bloc(texte, pos) && !/^["'`]$/.test(blocs.slice(-1)))
         {
             pos++
             continue
@@ -224,7 +229,7 @@ const decouper_haut_niveau = (str, separateurs) =>
     {
         const c = brut[pos]
 
-        if (est_smiley(brut, pos) && !/^["'`]$/.test(blocs.slice(-1)))
+        if (est_paire_sans_bloc(brut, pos) && !/^["'`]$/.test(blocs.slice(-1)))
         {
             pos++
             continue
@@ -266,7 +271,7 @@ const extraire_declaration_arg = (str) =>
     for (let pos = 0; pos < str.length; pos++)
     {
         const c = str[pos]
-        if (est_smiley(str, pos) && !/^["'`]$/.test(blocs.slice(-1)))
+        if (est_paire_sans_bloc(str, pos) && !/^["'`]$/.test(blocs.slice(-1)))
         {
             pos++
             continue
@@ -328,7 +333,7 @@ const extraire_ternaire = (str) =>
     for (let pos = 0; pos < brut.length; pos++)
     {
         const c = brut[pos]
-        if (est_smiley(brut, pos) && !/^["'`]$/.test(blocs.slice(-1)))
+        if (est_paire_sans_bloc(brut, pos) && !/^["'`]$/.test(blocs.slice(-1)))
         { pos++; continue }
 
         if (c === blocs.slice(-1))        blocs = blocs.slice(0, -1)
@@ -369,7 +374,7 @@ const extraire_argument_modele = (str) =>
     for (let pos = 0; pos < str.length; pos++)
     {
         const c = str[pos]
-        if (est_smiley(str, pos) && !/^["'`]$/.test(blocs.slice(-1)))
+        if (est_paire_sans_bloc(str, pos) && !/^["'`]$/.test(blocs.slice(-1)))
         {
             pos++
             continue
@@ -478,7 +483,7 @@ const extraire_attribut_conditionnel = (str) =>
     for (let pos = 0; pos < brut.length; pos++)
     {
         const c = brut[pos]
-        if (est_smiley(brut, pos) && !/^["'`]$/.test(blocs.slice(-1)))
+        if (est_paire_sans_bloc(brut, pos) && !/^["'`]$/.test(blocs.slice(-1)))
         {
             pos++
             continue

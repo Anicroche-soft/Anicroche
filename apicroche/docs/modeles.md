@@ -214,6 +214,8 @@ Ici, les positions des sources sont comptées pour chaque anicroche et chaque r�
 
 Une position refusée donne le code `ORDER_VIOLATION` (réponse `422`). Une colonne `order` ajoutée à une table existante place toutes ses entrées en position 1.
 
+Chaque champ `order` a un **identifiant stable**, que le cadriciel ajoute au modèle sous le nom `<champ>_stable_id` (`position_stable_id`, un nom alors interdit dans `@fields`) : un texte aléatoire de 16 caractères, donné à chaque nouvelle entrée et repris par ses variantes, qui ne change pas quand l'entrée se déplace. Il se lit comme le champ `order` (mêmes `can_search` et `restrict_search`), dans les réponses et par la projection, et n'est écrit que par le magasin : c'est par lui qu'une entrée se retrouve quand sa position a pu changer (les [documents partagés](routes.md#documents-partagés) d'une table ordonnée le suivent).
+
 La route automatique [`GET /<table>/<$clef sans order>`](routes.md#get-table-get-entréeclef-et-get-tableclef-sans-order--recherche) renvoie toutes les positions d'un groupe dans l'ordre (`GET /sources/<$id_anicroche>/<$role>/<$version>/<$langue>/<$region>`).
 
 ### `fallback` — Replis

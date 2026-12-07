@@ -9,8 +9,9 @@
 #                   élément (champs : des propriétés texte, nombre ou booleen), leur nombre
 #                   (nombre, par défaut 0-N) et ses éléments tant qu elle n a jamais été écrite
 #                   (defaut, que les defauts d un type de nœud peuvent remplacer) ;
-# - types_formats : formats de source, chacun avec les types de nœuds acceptés à sa racine
-#                   (noeuds), leur nombre (nombre, par défaut 1-N) et des contraintes propres
+# - types_formats : formats de source, chacun avec son libellé et son pluriel (libelle et
+#                   pluriel, par défaut le format et le libellé), les types de nœuds acceptés à sa
+#                   racine (noeuds), leur nombre (nombre, par défaut 1-N) et des contraintes propres
 #                   au format, qui remplacent les options de propriétés des nœuds
 #                   (contraintes : { <nœud> : { <propriété> : { blocs, nombre_blocs, marques } } }
 #                   pour un texte riche, { valeur, defaut, nombre, champs } pour une liste (valeur :
@@ -48,7 +49,7 @@
     const formats = dictionnaire($app.types_formats)
 
     // Réglages de la racine de tout format (la position n a de sens que pour un enfant)
-    const GROUPES_RACINE    = [ 'disposition', 'taille', 'espacements', 'debordement', 'peinture' ]
+    const GROUPES_RACINE    = [ 'identite', 'disposition', 'taille', 'espacements', 'debordement', 'peinture' ]
     const OPTIONS_REGLAGE   = [ 'valeur', 'defaut', 'min', 'max', 'valeurs' ]
     const NOM_RACINE_ADN    = 'racine'
     const CLEF_ENFANTS      = 'enfants'
@@ -183,16 +184,18 @@
 
     $schema_format = (nom) => schemas.get(nom) ?? null
 
-    // Descriptions données au site par GET /types : libellé de chaque type de nœud, et schéma de
-    // trame de chaque format avec le nombre de nœuds à sa racine (min : nœuds créés avec un
-    // document neuf, min_children du schéma)
+    // Descriptions données au site par GET /types : libellé de chaque type de nœud, et libellé,
+    // pluriel et schéma de trame de chaque format avec le nombre de nœuds à sa racine (min :
+    // nœuds créés avec un document neuf, min_children du schéma)
     $decrire_sources = () => ({
         noeuds  : Object.fromEntries(Object.entries(noeuds)
             .map(([type, noeud]) => [ type, { libelle: typeof noeud?.libelle === 'string' ? noeud.libelle : type } ])),
         formats : Object.fromEntries([ ...schemas ].map(([nom, schema]) =>
         {
-            const nombre = lire_nombre(formats[nom]?.nombre, '1-N')
-            return [ nom, { min: nombre.min, max: Number.isFinite(nombre.max) ? nombre.max : null, schema } ]
+            const nombre  = lire_nombre(formats[nom]?.nombre, '1-N')
+            const libelle = typeof formats[nom]?.libelle === 'string' ? formats[nom].libelle : nom
+            const pluriel = typeof formats[nom]?.pluriel === 'string' ? formats[nom].pluriel : libelle
+            return [ nom, { libelle, pluriel, min: nombre.min, max: Number.isFinite(nombre.max) ? nombre.max : null, schema } ]
         }))
     })
 
@@ -375,6 +378,9 @@
                     avertir_format(`nœud inconnu ${type}`)
             if (format.nombre !== undefined && !nombre_valide(format.nombre))
                 avertir_format(`nombre invalide (${format.nombre})`)
+            for (const clef of [ 'libelle', 'pluriel' ])
+                if (format[clef] !== undefined && typeof format[clef] !== 'string')
+                    avertir_format(`${clef} doit être un texte`)
 
             for (const [type, proprietes] of Object.entries(dictionnaire(format.contraintes)))
             {

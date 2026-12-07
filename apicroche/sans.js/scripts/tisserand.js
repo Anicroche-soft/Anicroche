@@ -9,10 +9,14 @@ import { create_trame } from "trame"
 // synchronisé avec ses connexions par le protocole de y-websocket, et enregistré quelques
 // secondes après chaque modification, à la dernière déconnexion et à l'arrêt du serveur. Un
 // document qui n'a eu que des connexions en lecture seule n'écrit jamais rien : ses corrections
-// (document neuf, migration, réparation) restent en mémoire
+// (document neuf, migration, réparation) restent en mémoire. Une connexion peut demander à être
+// prévenue quand tout ce qu'elle a envoyé est enregistré (MESSAGE_ENREGISTRE) ; l'API annonce aux
+// connexions d'un document ce qui change autour de lui (MESSAGE_ANNONCE, voir $notify_shared)
 
-const MESSAGE_SYNC      = 0
-const MESSAGE_AWARENESS = 1
+const MESSAGE_SYNC       = 0
+const MESSAGE_AWARENESS  = 1
+const MESSAGE_ENREGISTRE = 100
+const MESSAGE_ANNONCE    = 101
 
 const DELAI_ENREGISTREMENT = 2 * 1000
 const DELAI_MAXIMAL        = 10 * 1000
@@ -60,13 +64,31 @@ const programmer = (document) =>
     document.minuteur = setTimeout(() => enregistrer(document), Math.max(0, Math.min(DELAI_ENREGISTREMENT, reste)))
 }
 
+// Les messages d'une connexion arrivent dans l'ordre : une demande (son numéro) couvre tout ce
+// qu'elle a envoyé avant, donc tout enregistrement qui commence après sa réception
+const demandes = (document) =>
+    [ ...document.prises ].filter(([ , suivi ]) => suivi.demande !== null).map(([ prise, suivi ]) => [ prise, suivi.demande ])
+
+const confirmer = (document, liste) =>
+{
+    for (const [ prise, numero ] of liste)
+        if (document.prises.has(prise))
+            prise.send(message(encodeur =>
+            {
+                encoding.writeVarUint(encodeur, MESSAGE_ENREGISTRE)
+                encoding.writeVarUint(encodeur, numero)
+            }))
+}
+
 // Les enregistrements d'un document se suivent : jamais deux écritures à la fois
 const enregistrer = (document) => document.file = document.file.then(async () =>
 {
     clearTimeout(document.minuteur)
     document.minuteur = null
-    if (!document.sale || document.detruit || !document.ecrit)
+    if (document.detruit || !document.ecrit)
         return
+    if (!document.sale)
+        return confirmer(document, demandes(document))
 
     document.trame.repair(document.doc)
     document.sale               = false
@@ -74,11 +96,13 @@ const enregistrer = (document) => document.file = document.file.then(async () =>
 
     const etat  = Buffer.from(Y.encodeStateAsUpdate(document.doc))
     const copie = JSON.stringify(document.trame.to_json(document.doc))
+    const liste = demandes(document)
     document.taille = etat.length
 
     try
     {
         await document.enregistrer(etat, copie)
+        confirmer(document, liste)
     }
     catch (err)
     {
@@ -196,7 +220,7 @@ export const rejoindre_document = async (options, prise, ecriture) =>
         if (document.detruit)
             continue
 
-        document.prises.set(prise, { ecriture, clients: new Set() })
+        document.prises.set(prise, { ecriture, clients: new Set(), demande: null })
         if (ecriture)
             document.ecrit = true
         prise.send(message(encodeur =>
@@ -248,6 +272,13 @@ export const recevoir_message = (document, prise, donnees) =>
         }
         else if (type === MESSAGE_AWARENESS)
             presence.applyAwarenessUpdate(document.awareness, decoding.readVarUint8Array(decodeur), prise)
+        // Déjà enregistré : la réponse suit l'enregistrement en cours, s'il y en a un
+        else if (type === MESSAGE_ENREGISTRE && suivi.ecriture)
+        {
+            suivi.demande = decoding.readVarUint(decodeur)
+            if (!document.sale)
+                enregistrer(document)
+        }
     }
     catch (err)
     {
@@ -298,6 +329,25 @@ export const fonctions_partages = {
                 prise.close(FERMETURE_DOCUMENT, 'Document fermé')
         }
         return vises.length
+    },
+
+    // Envoie des données (JSON) à toutes les connexions des documents visés ; renvoie le nombre
+    // de connexions prévenues
+    $notify_shared : (entree, valeurs = {}, donnees = null) =>
+    {
+        const envoi = message(encodeur =>
+        {
+            encoding.writeVarUint(encodeur, MESSAGE_ANNONCE)
+            encoding.writeVarString(encodeur, JSON.stringify(donnees))
+        })
+        let prevenues = 0
+        for (const document of trouver(entree, valeurs))
+            for (const prise of document.prises.keys())
+            {
+                prise.send(envoi)
+                prevenues++
+            }
+        return prevenues
     }
 }
 

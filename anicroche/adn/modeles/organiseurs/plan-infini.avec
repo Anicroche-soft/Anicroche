@@ -38,22 +38,16 @@
         transform-origin: 0 0;
     }
 
-    /* Grille des pixels du document, par-dessus le contenu ; son pas et son décalage suivent la
-       vue ; elle n apparaît qu à partir d un zoom de 500 %. Ses lignes, découpées par le masque dans le
-       filtre de ce qu elles recouvrent, sont grises à 75 % de luminosité sur ce qui en a moins de
-       50 %, à 25 % sur le reste : seuil (niveaux de gris, contraste extrême), inversion, puis
-       contraste réduit de moitié ; traits d un pixel de l appareil (--l-trait) */
+    /* Grille des pixels du document, par-dessus le contenu, dessinée dans un canvas (voir
+       dessiner_grille) : traits d un pixel de l appareil, gris clair sur un fond sombre et gris
+       foncé sur un fond clair (différence avec du blanc presque transparent) */
     .plan-infini > .grille-pixels {
         position: absolute;
         inset: 0;
+        width: 100%;
+        height: 100%;
         pointer-events: none;
-        visibility: hidden;
-        opacity: 0.125;
-
-        backdrop-filter: grayscale(1) contrast(1000) invert(1) contrast(0.5);
-        mask-image:
-            linear-gradient(to right, black var(--l-trait, 1px), transparent var(--l-trait, 1px)),
-            linear-gradient(to bottom, black var(--l-trait, 1px), transparent var(--l-trait, 1px));
+        mix-blend-mode: difference;
     }
 
     .plan-infini > .commandes-plan {
@@ -90,18 +84,28 @@
 # Plan infini : son contenu (@stud), placé à l'origine du plan, se déplace (molette, deux doigts
 # sur le pavé tactile, glissement sur le fond, du clic du milieu ou avec Espace enfoncé, d'un
 # doigt sur un écran tactile) et se zoome (Ctrl et molette, pincement), sans limite de place ;
-# il s'affiche d'abord cadré sur son contenu. Son contenu se mesure en pixels du plan (--px-plan, posée sur le calque) : un
-# pixel du plan vaut un pixel de l'appareil (1 / devicePixelRatio pixel CSS), le zoom compensant la densité de l'écran, pour
-# que le navigateur, qui arrondit ce qu'il peint au pixel de l'appareil compté avant le zoom, peigne les coordonnées entières
-# à leur place exacte ; la densité est suivie (zoom du navigateur, autre écran). Le calque expose sa vue (data-x, data-y,
-# data-zoom, pixels de l'écran par pixel du plan, et --zoom-plan, l'échelle CSS de son contenu), pour placer un nœud à
-# l'endroit visé, ou mesurer sans le zoom. $clef : nom sous lequel la vue est gardée sur
-# l'appareil (localStorage plan-infini:<clef>, effacé à la déconnexion), sinon elle ne l'est pas
+# il s'affiche d'abord cadré sur son contenu. Son contenu se mesure en pixels du plan
+# (--px-plan, posée sur le calque) : un pixel du plan vaut k pixels de l'appareil
+# (k / devicePixelRatio pixels CSS), le zoom compensant la densité de l'écran et k. Le
+# navigateur arrondit ce qu'il peint (fonds, place des éléments tournés) au pixel de l'appareil
+# compté avant le zoom, soit ici au 1/k de pixel du plan : k, puissance de deux de 1 à 64, suit
+# le zoom (au moins égal, au plus le triple), pour que cet arrondi reste sous le demi-pixel de
+# l'écran et que ce qui est tracé à un pixel CSS dans le contenu (le curseur du texte) garde à
+# peu près un pixel de l'appareil ; changer k refait la mise en page du contenu. La densité est
+# suivie (zoom du navigateur, autre écran). Le calque expose sa vue (data-x, data-y, data-zoom,
+# pixels de l'écran par pixel du plan, et --zoom-plan, l'échelle CSS de son contenu), pour
+# placer un nœud à l'endroit visé, ou mesurer sans le zoom. $clef : nom sous lequel la vue est
+# gardée sur l'appareil (localStorage plan-infini:<clef>, effacé à la déconnexion), sinon elle
+# ne l'est pas
 # Sans $commandes, ses commandes de zoom ne s'affichent pas : la page les place elle-même, et le
-# plan reçoit ses ordres par l'événement commande-plan ({ facteur } ou { cadrer }), et annonce
-# son zoom par l'événement vue-plan ({ pourcentage }), qui remonte jusqu'à elle
+# plan reçoit ses ordres par l'événement commande-plan ({ facteur } ou { zoom } autour du centre,
+# { cadrer } sur le contenu), et annonce son zoom par l'événement vue-plan ({ pourcentage }), qui
+# remonte jusqu'à elle
+# $zone : fonction qui donne la partie de l'écran où le plan se voit ({ left, top, right, bottom },
+# en pixels de l'écran, sans marge à ajouter), quand d'autres éléments le recouvrent : le cadrage
+# et le zoom des commandes s'y rapportent
 # Avec $grille, la grille des pixels apparaît à partir d'un zoom de 500 %
-@args [$clef : :o, $commandes : :), $grille : :(]
+@args [$clef : :o, $commandes : :), $grille : :(, $zone : :o]
 
 @script [
     const ZOOM_MIN    = 0.1
@@ -110,6 +114,7 @@
     const PAS_POINTS  = 24
     const MARGE       = 48
     const PREFIXE     = 'plan-infini:'
+    const FINESSE_MAX = 64
 
     // Zoom affiché par les commandes, en pour cent
     $pourcentage_plan = 100
@@ -126,29 +131,56 @@
     const pointeurs   = new Map()
     let geste         = null
     let media_densite = null
+    let finesse       = 1
+    let redimension   = null
 
     const clef_vue = $clef === null || $clef === undefined ? null : `${PREFIXE}${$clef}`
+
+    // k (voir plus haut) : relevé dès que le zoom le dépasse, abaissé seulement sous son tiers,
+    // pour ne pas refaire la mise en page à chaque pas d un zoom qui oscille autour d un seuil
+    const ajuster_finesse = () =>
+    {
+        if (vue.zoom > finesse || vue.zoom < finesse / 3)
+            finesse = Math.min(FINESSE_MAX, 2 ** Math.max(0, Math.ceil(Math.log2(vue.zoom))))
+    }
+
+    // Lignes entre les pixels du plan, à leur pixel de l appareil, dans le canvas à la taille de
+    // l écran
+    const dessiner_grille = () =>
+    {
+        const densite = window.devicePixelRatio || 1
+        const largeur = Math.round(element.clientWidth * densite)
+        const hauteur = Math.round(element.clientHeight * densite)
+        if (grille.width !== largeur || grille.height !== hauteur)
+            Object.assign(grille, { width: largeur, height: hauteur })
+        const contexte = grille.getContext('2d')
+        contexte.clearRect(0, 0, largeur, hauteur)
+        if (vue.zoom < ZOOM_GRILLE)
+            return
+        contexte.fillStyle = 'rgb(255 255 255 / 0.1)'
+        const pas = vue.zoom * densite
+        for (let x = (vue.x * densite) % pas + (vue.x < 0 ? pas : 0); x < largeur; x += pas)
+            contexte.fillRect(Math.round(x), 0, 1, hauteur)
+        for (let y = (vue.y * densite) % pas + (vue.y < 0 ? pas : 0); y < hauteur; y += pas)
+            contexte.fillRect(0, Math.round(y), largeur, 1)
+    }
 
     const appliquer = () =>
     {
         if (!calque)
             return
         const densite = window.devicePixelRatio || 1
-        calque.style.transform = `translate(${vue.x}px, ${vue.y}px) scale(${vue.zoom * densite})`
+        ajuster_finesse()
+        calque.style.transform = `translate(${vue.x}px, ${vue.y}px) scale(${vue.zoom * densite / finesse})`
         calque.dataset.zoom    = String(vue.zoom)
-        calque.style.setProperty('--zoom-plan', String(vue.zoom * densite))
-        calque.style.setProperty('--px-plan', `${1 / densite}px`)
+        calque.style.setProperty('--zoom-plan', String(vue.zoom * densite / finesse))
+        calque.style.setProperty('--px-plan', `${finesse / densite}px`)
         calque.dataset.x       = String(vue.x)
         calque.dataset.y       = String(vue.y)
         element.style.backgroundSize     = `${PAS_POINTS * vue.zoom}px ${PAS_POINTS * vue.zoom}px`
         element.style.backgroundPosition = `${vue.x}px ${vue.y}px`
         if (grille)
-        {
-            grille.style.visibility = vue.zoom < ZOOM_GRILLE ? '' : 'visible'
-            grille.style.setProperty('--l-trait', `${1 / densite}px`)
-            grille.style.maskSize     = `${vue.zoom}px ${vue.zoom}px`
-            grille.style.maskPosition = `${vue.x}px ${vue.y}px`
-        }
+            dessiner_grille()
         $pourcentage_plan = Math.round(vue.zoom * 100)
         element.dispatchEvent(new CustomEvent('vue-plan', { bubbles: true, detail: { pourcentage: $pourcentage_plan } }))
 
@@ -176,11 +208,22 @@
         appliquer()
     }
 
+    // Partie du plan où le contenu se voit, donnée par $zone, sinon le plan moins sa marge
+    const cadre_visible = (boite) =>
+    {
+        const zone = $zone?.()
+        return zone
+            ? { x: zone.left - boite.left, y: zone.top - boite.top, largeur: Math.max(1, zone.right - zone.left), hauteur: Math.max(1, zone.bottom - zone.top) }
+            : { x: MARGE, y: MARGE, largeur: Math.max(1, boite.width - 2 * MARGE), hauteur: Math.max(1, boite.height - 2 * MARGE) }
+    }
+
     $zoomer_plan = (facteur) =>
     {
-        const boite = element?.getBoundingClientRect()
-        if (boite)
-            zoomer_autour(facteur, boite.left + boite.width / 2, boite.top + boite.height / 2)
+        if (!element)
+            return
+        const boite = element.getBoundingClientRect()
+        const cadre = cadre_visible(boite)
+        zoomer_autour(facteur, boite.left + cadre.x + cadre.largeur / 2, boite.top + cadre.y + cadre.hauteur / 2)
     }
 
     // Cadre la vue sur le contenu (sans l agrandir au-delà de 100 %), ou place l origine au
@@ -190,12 +233,13 @@
         if (!element)
             return
         const boite    = element.getBoundingClientRect()
+        const cadre    = cadre_visible(boite)
         const elements = [ ...calque.querySelectorAll('.noeud:not([data-id="root"])') ]
             .map(noeud => noeud.getBoundingClientRect())
             .filter(rect => rect.width > 0 || rect.height > 0)
         if (!elements.length)
         {
-            Object.assign(vue, { x: boite.width / 2, y: boite.height / 2, zoom: 1 })
+            Object.assign(vue, { x: cadre.x + cadre.largeur / 2, y: cadre.y + cadre.hauteur / 2, zoom: 1 })
             return appliquer()
         }
 
@@ -205,11 +249,11 @@
         const [ droite, bas ]    = vers_plan(Math.max(...elements.map(rect => rect.right)), Math.max(...elements.map(rect => rect.bottom)))
         const largeur = Math.max(1, droite - gauche)
         const hauteur = Math.max(1, bas - haut)
-        const zoom    = Math.max(ZOOM_MIN, Math.min(1, (boite.width - 2 * MARGE) / largeur, (boite.height - 2 * MARGE) / hauteur))
+        const zoom    = Math.max(ZOOM_MIN, Math.min(1, cadre.largeur / largeur, cadre.hauteur / hauteur))
 
         vue.zoom = zoom
-        vue.x    = boite.width / 2 - (gauche + largeur / 2) * zoom
-        vue.y    = boite.height / 2 - (haut + hauteur / 2) * zoom
+        vue.x    = cadre.x + cadre.largeur / 2 - (gauche + largeur / 2) * zoom
+        vue.y    = cadre.y + cadre.hauteur / 2 - (haut + hauteur / 2) * zoom
         appliquer()
     }
 
@@ -348,10 +392,13 @@
 
     const sur_commande = (evenement) =>
     {
-        if (evenement.detail?.cadrer)
+        const { cadrer, facteur, zoom } = evenement.detail ?? {}
+        if (cadrer)
             return $cadrer_plan()
-        if (Number.isFinite(evenement.detail?.facteur))
-            $zoomer_plan(evenement.detail.facteur)
+        if (Number.isFinite(facteur))
+            return $zoomer_plan(facteur)
+        if (Number.isFinite(zoom))
+            $zoomer_plan(zoom / vue.zoom)
     }
 
     // Une requête média ne suit qu une densité : elle est remplacée à chaque changement
@@ -373,6 +420,11 @@
         element = $node
         calque  = element.querySelector(':scope > .calque-plan')
         grille  = element.querySelector(':scope > .grille-pixels')
+        if (grille && typeof ResizeObserver === 'function')
+        {
+            redimension = new ResizeObserver(() => element && dessiner_grille())
+            redimension.observe(element)
+        }
         element.addEventListener('commande-plan', sur_commande)
         element.addEventListener('wheel', sur_molette, { passive: false })
         element.addEventListener('dragstart', sans_glisser)
@@ -389,6 +441,8 @@
     $demonter_plan = () =>
     {
         observateur?.disconnect()
+        redimension?.disconnect()
+        redimension = null
         media_densite?.removeEventListener('change', sur_densite)
         media_densite = null
         window.removeEventListener('keydown', sur_touche)
@@ -403,7 +457,7 @@
     <div .calque-plan data-zoom="1">
         @stud
     @if [$grille]
-        <div .grille-pixels>
+        <canvas .grille-pixels>
     @if [$commandes]
         <div .commandes-plan data-garder-selection>
             <button type="button" title="Dézoomer" @click="$zoomer_plan(0.8)">

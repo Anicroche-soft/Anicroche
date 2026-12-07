@@ -1089,14 +1089,24 @@ const lire_position = (champ, valeur) =>
 }
 
 // Sans position, une nouvelle entrée prend la suivante ; une position existante ajoute une
-// variante de l'entrée qui l'occupe
+// variante de l'entrée qui l'occupe. Une nouvelle entrée reçoit un identifiant stable, une
+// variante celui de son entrée
 const attribuer_positions = async (modele, insertions) =>
 {
     const champ = champ_ordre(modele)
     if (!champ)
         return
 
+    const taille    = trouver_champ(modele, champ.stable_id).max
     const suivantes = new Map()
+    const stables   = new Map()
+    const nouvelle  = (clef, position) =>
+    {
+        const stable = generer_id(taille)
+        stables.set(`${clef}/${position}`, stable)
+        return stable
+    }
+
     for (const insertion of insertions)
     {
         const clef = clef_groupe(champ, insertion)
@@ -1107,7 +1117,8 @@ const attribuer_positions = async (modele, insertions) =>
         const valeur = insertion[champ.name]
         if (valeur === undefined || valeur === null || valeur === '')
         {
-            insertion[champ.name] = suivante
+            insertion[champ.name]      = suivante
+            insertion[champ.stable_id] = nouvelle(clef, suivante)
             suivantes.set(clef, suivante + 1)
             continue
         }
@@ -1118,8 +1129,23 @@ const attribuer_positions = async (modele, insertions) =>
 
         insertion[champ.name] = position
         if (position === suivante)
+        {
+            insertion[champ.stable_id] = nouvelle(clef, position)
             suivantes.set(clef, suivante + 1)
+        }
+        else
+            insertion[champ.stable_id] = stables.get(`${clef}/${position}`) ?? await lire_stable(modele, champ, insertion, position) ?? nouvelle(clef, position)
     }
+}
+
+const lire_stable = async (modele, champ, ligne, position) =>
+{
+    const { clause, valeurs } = condition_groupe(champ, ligne)
+    const [rows] = await pool().query(
+        `SELECT \`${champ.stable_id}\` AS stable FROM \`${modele.name}\` WHERE ${clause} AND \`${champ.name}\` = ? LIMIT 1`,
+        [...valeurs, position]
+    )
+    return rows[0]?.stable ?? null
 }
 
 // Déplace une entrée et toutes ses variantes ; les entrées entre les deux positions se décalent.

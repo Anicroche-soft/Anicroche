@@ -1,39 +1,71 @@
-# Toiles de l'anicroche ouverte dans l'atelier ($toiles_atelier, voir page-atelier) : la toile
-# affichée se choisit ici, et une toile s'ajoute à la suite. Dessous, l'arborescence de la toile
-# affichée ($arbre_atelier) : un nœud s'y sélectionne comme d'un clic dans la toile, et s'y
-# déplace en le glissant (voir page-atelier)
-<div .liste-toiles>
-    @if [$erreur_atelier]
-        erreur-formulaire
-            "$erreur_atelier"
-    @for-each [$rang, $toile] of [$toiles_atelier]
-        <div .entree-toile [$rang = $toile_atelier] ? .active>
-            boite-action [$choisir_toile($rang)]
-                icone-feuille
-                <span>
-                    "$toile.etiquette"
-    @if [$role_toile_ajout]
-        boite-action [$ajouter_toile]
-            icone-baguette
-            <span>
-                "Ajouter une toile"
-
+# L'arborescence de la toile affichée ($arbre_atelier), qui défile verticalement sur la hauteur
+# libre : un nœud s'y sélectionne comme d'un clic dans la toile, et s'y déplace en le glissant
+# (voir page-atelier).
+# Tout en bas, les toiles de l'anicroche ouverte dans l'atelier ($toiles_atelier, voir
+# page-atelier), en une rangée d'icônes qui défile horizontalement : la toile affichée se choisit
+# ici, une toile se déplace en la glissant (voir page-atelier), et une toile s'ajoute par le
+# bouton qui la suit, hors du défilement pour rester visible
 @if [_ $arbre_atelier > 0]
     <div .arbre-atelier data-garder-selection>
         <span .titre-zone>
-            "Éléments"
-        @for-each [$entree] of [$arbre_atelier]
-            <button
-                .entree-arbre
-                [$selection_edition.id = $entree.id] ? .active
-                type="button"
-                style="--profondeur: $entree.profondeur"
-                data-id="$entree.id"
-                @click="$choisir_noeud_arbre($entree.id)"
-                @pointerdown="$saisir_entree_arbre($event, $entree.id)"
-            >
-                <span>
-                    "$entree.libelle"
-                @if [$entree.apercu]
-                    <span .apercu-arbre>
-                        "$entree.apercu"
+            "Arborescence"
+        defilement [vertical]
+            # Chaque entrée : sa flèche de pli s il a des enfants, sinon sa place (la racine n a
+            # ni l une ni l autre), puis l icône de son type et son nom
+            @for-each [$entree] of [$arbre_visible($arbre_atelier, $arbre_plies)]
+                <div .entree-arbre style="--profondeur: $entree.profondeur" data-id="$entree.id" data-profondeur="$entree.profondeur">
+                    @if [$entree.type != root]
+                        @if [$entree.enfants]
+                            <button
+                                .pli-arbre
+                                [$entree.id = $pli_bascule] ? .bascule
+                                type="button"
+                                [$entree.id -{ $arbre_plies] ? title="Déplier" : title="Replier"
+                                [$entree.id -{ $arbre_plies] ? aria-expanded="false" : aria-expanded="true"
+                                @click="$basculer_pli_arbre($entree.id)"
+                            >
+                                icone-fleche-depliable [$entree.id -{ $arbre_plies]
+                        @else
+                            <span .place-pli>
+                    <button
+                        .choix-arbre
+                        type="button"
+                        [$selection_edition.id = $entree.id] ? aria-pressed="true" : aria-pressed="false"
+                        @click="$choisir_noeud_arbre($entree.id)"
+                        @pointerdown="$saisir_entree_arbre($event, $entree.id)"
+                    >
+                        @if [$entree.type = root]
+                            icone-toile
+                        @else-if [$entree.type = texte]
+                            icone-texte
+                        @else
+                            icone-boite
+                        <span .nom-arbre>
+                            "$entree.libelle"
+                        @if [$entree.apercu]
+                            <span .apercu-arbre>
+                                "$entree.apercu"
+
+<div .liste-toiles>
+    <span .titre-zone>
+        "$titre_toiles_atelier"
+    @if [$erreur_atelier]
+        erreur-formulaire
+            "$erreur_atelier"
+    <div .rangee-toiles>
+        defilement [horizontal]
+            @for-each [$rang, $toile] of [$toiles_atelier]
+                <div .entree-toile [$rang = $toile_atelier] ? .active title="$toile.etiquette" @pointerdown="$saisir_toile($event, $rang)">
+                    boite-action [$choisir_toile($rang), $toile.etiquette]
+                        icone-toile
+                        # Seule la toile affichée montre son nom (celui de sa racine, sinon son
+                        # étiquette)
+                        @if [$rang = $toile_atelier]
+                            <span .nom-toile aria-hidden="true">
+                                @if [$nom_toile_atelier]
+                                    "$nom_toile_atelier"
+                                @else
+                                    "$toile.etiquette"
+        @if [$role_toile_ajout]
+            <button .ajout-toile type="button" title="Ajouter une toile" aria-label="Ajouter une toile" @click="$ajouter_toile()">
+                icone-plus

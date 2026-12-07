@@ -50,14 +50,14 @@
     }
 ]
 
-# Nombre (entier par défaut, au pas $pas), suivi de son unité ; $action est appelée à la
+# Nombre (au pas $pas, quelconque par défaut), suivi de son unité ; $action est appelée à la
 # validation (sortie du champ ou Entrée) et lit la valeur dans $event.target (vide : aucune valeur)
 @args [
     $etiquette, $nom
     $valeur : :o
     $action : :(
     $min : :o
-    $pas : 1
+    $pas : any
     $unite : px
     $vide : ''
 ]

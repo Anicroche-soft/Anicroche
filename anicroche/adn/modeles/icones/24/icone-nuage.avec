@@ -1,0 +1,141 @@
+@script [
+    // Les points clignotent par cycles entiers, de transparents à transparents : le cycle en
+    // cours à la fin de la communication va jusqu à son terme. Déjà affichés (hors ligne), ils
+    // commencent à mi-cycle, opaques ; hors ligne, ils ne clignotent pas. Les tracés gardent la
+    // forme de leur état (forme-communication, forme-hors-ligne) jusqu à ce que les points
+    // soient de nouveau transparents
+    $monter_icone_nuage = () =>
+    {
+        const icone  = $node
+        const ondes  = [ ...icone.querySelectorAll('.onde') ]
+        const traces = [ icone.querySelector('.nuage'), ...ondes ]
+
+        const etat = () =>
+            icone.classList.contains('hors-ligne') ? 'hors_ligne'
+            : icone.classList.contains('communication') ? 'communication'
+            : 'en_ligne'
+        const former = (forme) => traces.forEach(trace =>
+        {
+            trace.classList.toggle('forme-communication', forme === 'communication')
+            trace.classList.toggle('forme-hors-ligne', forme === 'hors_ligne')
+        })
+        const clignote = () => ondes[0].classList.contains('clignote')
+        const arreter  = () => ondes.forEach(onde => onde.classList.remove('clignote', 'depuis-visible'))
+
+        const suivre = (mutations = []) =>
+        {
+            const actuel = etat()
+            if (actuel === 'hors_ligne')
+            {
+                arreter()
+                former('hors_ligne')
+            }
+            else if (actuel === 'communication')
+            {
+                former('communication')
+                if (clignote())
+                    return
+                const visibles = mutations.some(mutation => (mutation.oldValue ?? '').split(' ').includes('hors-ligne'))
+                ondes.forEach(onde => onde.classList.add('clignote'))
+                ondes.forEach(onde => onde.classList.toggle('depuis-visible', visibles))
+            }
+            // En ligne : la fin du cycle, ou celle de l effacement, rend sa forme au nuage
+            else if (!clignote() && getComputedStyle(ondes[0]).opacity === '0')
+                former(null)
+        }
+        const sur_fin_cycle = () =>
+        {
+            if (etat() !== 'en_ligne')
+                return
+            arreter()
+            former(null)
+        }
+        const sur_fin_effacement = (evenement) =>
+        {
+            if (evenement.propertyName === 'opacity' && etat() === 'en_ligne' && !clignote())
+                former(null)
+        }
+
+        const observateur = new MutationObserver(suivre)
+        observateur.observe(icone, { attributes: true, attributeFilter: [ 'class' ], attributeOldValue: true })
+        ondes[0].addEventListener('animationiteration', sur_fin_cycle)
+        ondes[0].addEventListener('transitionend', sur_fin_effacement)
+        suivre()
+        $vars.observateur = observateur
+    }
+
+    $demonter_icone_nuage = () => $vars.observateur?.disconnect()
+]
+
+@style [
+    .icone-nuage {
+        width: calc(var(--l-fonte) * 1.5);
+        height: calc(var(--l-fonte) * 1.5);
+    }
+
+    /* Le nuage d un état garde les commandes de celui par défaut, pour passer de l un à l autre
+       en douceur ; les autres tracés apparaissent et disparaissent. Les formes des états sont
+       posées par $monter_icone_nuage */
+    .icone-nuage .nuage {
+        transition: d var(--d-animation);
+    }
+
+    .icone-nuage .onde {
+        opacity: 0;
+        transition: d var(--d-animation), opacity var(--d-animation);
+    }
+
+    .icone-nuage .nuage.forme-communication {
+        d: path("M6.70502 8.00712C7.3556 5.69498 9.47986 4 12 4C14.14208 4 15.9982 5.22462 16.90639 7.01195C17.06666 7.32736 17.19741 7.6603 17.295 8.00712M6.70502 8.00712C5.91085 8.04557 5.1572 8.23842 4.47344 8.55631C2.42219 9.50996 1 11.5889 1 14C1 17.3137 3.68629 20 7 20H8.5M6.70502 8.00712C7.41013 7.97263 8.12016 8.0619 8.79978 8.27492M17.295 8.00712C17.1972 8.00239 17.0989 8 17 8C15.2081 8 13.5997 8.78551 12.5003 10.031M17.295 8.00712C20.4717 8.16091 23 10.7852 23 14C23 17.3137 20.3137 20 17 20H8.5M8.5 20C9.0368 20 9.54537 19.8792 10 19.6632C10.353 19.4955 10.6736 19.2704 10.9495 19C11.2459 18.7095 11.4909 18.3667 11.6695 17.9865");
+    }
+
+    /* Hors ligne : les points restent affichés, fixes, sous une autre forme (mêmes commandes
+       que celles par défaut) */
+    .icone-nuage .nuage.forme-hors-ligne {
+        d: path("M6.70502 8.00712C7.3556 5.69498 9.47986 4 12 4C14.14208 4 15.9982 5.22462 16.90639 7.01195C17.06666 7.32736 17.19741 7.6603 17.295 8.00712M6.70502 8.00712C5.91085 8.04557 5.1572 8.23842 4.47344 8.55631C2.42219 9.50996 1 11.5889 1 14C1 17.3137 3.68629 20 7 20H8.5M6.70502 8.00712C7.41013 7.97263 8.12016 8.0619 8.79978 8.27492M17.295 8.00712C17.1972 8.00239 17.0989 8 17 8C15.2081 8 13.5997 8.78551 12.5003 10.031M17.295 8.00712C20.4717 8.16091 23 10.7852 23 14C23 17.3137 20.3137 20 17 20H8.5M8.5 20C9.0368 20 9.54537 19.8792 10 19.6632C10.353 19.4955 10.6736 19.2704 10.9495 19C11.2459 18.7095 11.4909 18.3667 11.6695 17.9865");
+    }
+
+    .icone-nuage.hors-ligne .onde {
+        opacity: 1;
+    }
+
+    .icone-nuage .montee.forme-hors-ligne {
+        d: path("M8.99 14C7.5 14 7.5 14 6 14C5.5 14 5.5 14 5 14M15 14C13.5 14 13.5 14 12 14C10.5 14 10.5 14 9 14M19 14C18.5 14 18.5 14 18 14C16.5 14 16.5 14 15.01 14");
+    }
+
+    .icone-nuage .descente.forme-hors-ligne {
+        d: path("M15.01 14C16.5 14 16.5 14 18 14C18.5 14 18.5 14 19 14M9 14C10.5 14 10.5 14 12 14C13.5 14 13.5 14 15 14M5 14C5.5 14 5.5 14 6 14C7.5 14 7.5 14 8.99 14");
+    }
+
+    /* Les trois points (moitiés hautes et basses dans les deux ondes) clignotent ensemble,
+       transparents au début et à la fin de chaque cycle (voir $monter_icone_nuage) */
+    @keyframes clignotement-icone-nuage {
+        50% {
+            opacity: 1;
+        }
+    }
+
+    .icone-nuage .onde.clignote {
+        animation: clignotement-icone-nuage 1.2s ease-in-out infinite;
+    }
+
+    .icone-nuage .onde.clignote.depuis-visible {
+        animation-delay: -0.6s;
+    }
+]
+
+# $etat : en_ligne, communication (échanges en cours) ou hors_ligne
+@args [$etat : en_ligne]
+
+<svg
+    .icone
+    .icone-nuage
+    [$etat = communication] ? .communication
+    [$etat = hors_ligne] ? .hors-ligne
+    @mount="$monter_icone_nuage()"
+    @unmount="$demonter_icone_nuage()"
+    viewBox="0 0 24 24"
+>
+    <path .nuage          d="M9.01318 7.17706C9.88882 5.30047 11.7925 4 14 4C17.0376 4 19.5 6.46243 19.5 9.5C19.5 10.0442 19.421 10.5699 19.2738 11.0663M9.01318 7.17706C8.52765 7.06129 8.02098 7 7.5 7C3.91015 7 1 9.91015 1 13.5C1 17.0899 3.91015 20 7.5 20H8.5M9.01318 7.17706C10.2004 7.46014 11.2613 8.06895 12.0962 8.90381M19.2738 11.0663C19.0224 11.0227 18.7638 11 18.5 11C17.2574 11 16.1324 11.5037 15.318 12.318M19.2738 11.0663C21.3903 11.4331 23 13.2786 23 15.5C23 17.9853 20.9853 20 18.5 20H8.5M8.5 20C10.433 20 12 18.433 12 16.5C12 14.567 10.433 13 8.5 13C7.5335 13 6.6585 13.3918 6.02513 14.0251">
+    <path .onde .montee   d="M6.5 14C6.5 13.7239 6.27614 13.5 6 13.5C5.72386 13.5 5.5 13.7239 5.5 14M12.5 14C12.5 13.7239 12.2761 13.5 12 13.5C11.7239 13.5 11.5 13.7239 11.5 14M18.5 14C18.5 13.7239 18.2761 13.5 18 13.5C17.7239 13.5 17.5 13.7239 17.5 14">
+    <path .onde .descente d="M17.5 14C17.5 14.2761 17.7239 14.5 18 14.5C18.2761 14.5 18.5 14.2761 18.5 14M11.5 14C11.5 14.2761 11.7239 14.5 12 14.5C12.2761 14.5 12.5 14.2761 12.5 14M5.5 14C5.5 14.2761 5.72386 14.5 6 14.5C6.27614 14.5 6.5 14.2761 6.5 14">

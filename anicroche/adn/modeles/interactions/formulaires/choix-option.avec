@@ -65,11 +65,11 @@
 
     .choix-option .fleche {
         position: absolute;
-        right: 0.25rem;
-        top: 0.25rem;
-        bottom: 0.25rem;
+        right: 0.625rem;
+        top: 0;
+        bottom: 0;
 
-        display: flex;
+        justify-content: center;
 
         pointer-events: none;
 
@@ -104,4 +104,4 @@
                 >
                     "$ch.etiquette"
         <div .fleche>
-            icone-fleche-depliable [! $ouvert]
+            icone-fleche-depliable

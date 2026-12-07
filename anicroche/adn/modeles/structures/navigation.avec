@@ -6,10 +6,13 @@
         right: 0;
         z-index: 6;
 
+        /* Contenu centré dans la hauteur, quelle qu elle soit : en petit, la barre est moins
+           haute que ses icônes et deux marges */
         height: var(--h-navigation);
-        padding: var(--l-marge);
+        padding: 0 var(--l-marge);
 
         flex-direction: row;
+        align-items: center;
 
         --c-fond: var(--c-vif);
         --c-flux: var(--c-creme);
@@ -155,10 +158,6 @@
 
     .petit .navigation .bouton-onglet span {
         --l-fonte: 1rem;
-    }
-
-    .petit .navigation .icone {
-        margin: -0.25rem 0;
     }
 
     /* Boutons et liens à icône (les onglets texte de la barre d'onglets sont exclus) */

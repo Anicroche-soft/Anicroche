@@ -1629,6 +1629,14 @@ export const construire_routes = (schemas, index = null, options = {}) =>
 
             const refus = (statut, message) => ({ refus: { statut, message } })
 
+            // Ligne du document : par sa clef, la position d'un champ order remplacée par son
+            // identifiant stable
+            const champ_ordre        = table.fields.find(f => f.order) ?? null
+            const condition_document = table.primary
+                .map(clef => clef === champ_ordre?.name ? champ_ordre.stable_id : clef)
+                .map(clef => `#${clef} = $params.${clef}`)
+                .join(' & ')
+
             // Écrire : les règles d'un PATCH du champ (can_update, restrict_update, hooks
             // prior_update du modèle et du champ) ; renvoie la ligne, ou null
             const peut_ecrire = async ({ $request, $context, $params, magasin }, fonctions) =>
@@ -1733,10 +1741,24 @@ export const construire_routes = (schemas, index = null, options = {}) =>
                     if (version_client !== undefined && Number(version_client) !== Number(schema.version ?? 1))
                         return refus(409, 'Version du document différente : rechargez la page')
 
-                    const parametres_pk = Object.fromEntries(table.primary.map(clef => [ clef, $params[clef] ]))
+                    // Avec un champ order, le document est celui de l'entrée (son identifiant
+                    // stable), qui peut changer de position pendant qu'il est ouvert ; un client
+                    // qui l'a ouvert ailleurs (?stable_id=) ne le rejoint pas
+                    const stable = champ_ordre ? String(ligne[champ_ordre.stable_id]) : null
+                    const attendu = $request.query?.stable_id
+                    if (champ_ordre && attendu !== undefined && String(attendu) !== stable)
+                        return refus(412, 'Document déplacé : rechargez la page')
+
+                    const parametres_pk = Object.fromEntries(table.primary
+                        .filter(clef => clef !== champ_ordre?.name)
+                        .map(clef => [ clef, $params[clef] ]))
+                    if (champ_ordre)
+                        parametres_pk[champ_ordre.stable_id] = stable
+                    const valeurs_clef = table.primary.map(clef => clef === champ_ordre?.name ? stable : String($params[clef]))
+
                     prise    = creer_prise(params, $request, $context)
                     document = await rejoindre_document({
-                        clef        : `${table.name}/${JSON.stringify(table.primary.map(clef => String($params[clef])))}/${champ.name}`,
+                        clef        : `${table.name}/${JSON.stringify(valeurs_clef)}/${champ.name}`,
                         entree      : nom_entree,
                         table       : table.name,
                         valeurs_pk  : parametres_pk,
@@ -1745,10 +1767,10 @@ export const construire_routes = (schemas, index = null, options = {}) =>
                         lire        : async () =>
                         {
                             const select = [ champ.name, copie ].filter(Boolean).join(';')
-                            const lue    = await fonctions_magasin.$search_one(nom_entree, condition_pk, { $params: parametres_pk }, { select })
+                            const lue    = await fonctions_magasin.$search_one(nom_entree, condition_document, { $params: parametres_pk }, { select })
                             return { etat: lue?.[champ.name] ?? null, copie: copie ? lue?.[copie] ?? null : null }
                         },
-                        enregistrer : (etat, texte) => fonctions_magasin.$update_one(nom_entree, condition_pk,
+                        enregistrer : (etat, texte) => fonctions_magasin.$update_one(nom_entree, condition_document,
                             { [champ.name]: etat, ...(copie ? { [copie]: texte } : {}) }, { $params: parametres_pk })
                     }, prise, !!ligne_ecriture)
                 }

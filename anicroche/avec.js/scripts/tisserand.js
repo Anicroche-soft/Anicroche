@@ -33,11 +33,18 @@ const DELAI_SONDE = 1500
 
 let dependances = null
 
+// Demande à l'API de prévenir quand tout ce qui a été envoyé est enregistré, et sa réponse ;
+// annonce de l'API sur ce qui change autour du document (voir on_notify)
+const MESSAGE_ENREGISTRE = 100
+const MESSAGE_ANNONCE    = 101
+
 const charger_dependances = () => dependances ??= Promise.all([
     import('yjs'),
     import('y-websocket'),
-    import('trame')
-]).then(([ Y, { WebsocketProvider }, { create_trame } ]) => ({ Y, WebsocketProvider, create_trame }))
+    import('trame'),
+    import('lib0/encoding'),
+    import('lib0/decoding')
+]).then(([ Y, { WebsocketProvider }, { create_trame }, encoding, decoding ]) => ({ Y, WebsocketProvider, create_trame, encoding, decoding }))
 
 const lire_registre = () =>
 {
@@ -118,14 +125,18 @@ const ouvrir = async (construire_url, ressource, options, ouverture) =>
     if (ouverture.abandonne)
         return null
 
-    const { Y, WebsocketProvider, create_trame } = await charger_dependances()
+    const { Y, WebsocketProvider, create_trame, encoding, decoding } = await charger_dependances()
 
     // y-websocket ajoute le nom de la « salle » à l'adresse : c'est le dernier segment
-    const adresse = construire_url(ressource)
-    adresse.protocol = adresse.protocol === 'https:' ? 'wss:' : 'ws:'
-    const segments = adresse.pathname.split('/')
-    const salle    = segments.pop()
-    const base     = `${adresse.origin}${segments.join('/')}`
+    const situer = (ressource) =>
+    {
+        const adresse = construire_url(ressource)
+        adresse.protocol = adresse.protocol === 'https:' ? 'wss:' : 'ws:'
+        const segments = adresse.pathname.split('/')
+        const salle    = segments.pop()
+        return { adresse, salle, base: `${adresse.origin}${segments.join('/')}` }
+    }
+    const { adresse, salle, base } = situer(ressource)
 
     const trame  = create_trame(Y, options.schema)
     const params = Object.fromEntries(Object.entries({ version: trame.version, ...options.params })
@@ -133,7 +144,7 @@ const ouvrir = async (construire_url, ressource, options, ouverture) =>
         .map(([ clef, valeur ]) => [ clef, String(valeur) ]))
 
     const hors_ligne = options.offline === true && typeof indexedDB !== 'undefined'
-    const nom_local  = `${PREFIXE_LOCAL}${adresse.pathname}`
+    const nom_local  = `${PREFIXE_LOCAL}${options.offline_key ?? adresse.pathname}`
     const copie      = hors_ligne ? await lire_copie_locale(Y, trame, nom_local) : null
     if (ouverture.abandonne)
         return null
@@ -159,6 +170,7 @@ const ouvrir = async (construire_url, ressource, options, ouverture) =>
         undo_manager : annulation,
         status       : 'connecting',
         synced       : false,
+        saved        : true,
         ready        : false,
         closed       : null,
         refusal      : null,
@@ -182,6 +194,16 @@ const ouvrir = async (construire_url, ressource, options, ouverture) =>
         // Origine d'un autre outil dont les modifications s'annulent aussi (y-prosemirror…)
         track_origin : (origine) => annulation.addTrackedOrigin(origine),
 
+        // Nouvelle adresse du même document (entrée ordonnée déplacée) : la connexion ouverte
+        // continue, les suivantes s'y font
+        relocate : (ressource) =>
+        {
+            const situe = situer(ressource)
+            fournisseur.serverUrl = situe.base
+            fournisseur.roomname  = situe.salle
+            signaler()
+        },
+
         set_presence : (champs) =>
         {
             for (const [ clef, valeur ] of Object.entries(champs ?? {}))
@@ -196,6 +218,8 @@ const ouvrir = async (construire_url, ressource, options, ouverture) =>
             if (document.status === 'closed')
                 return
             document.status = 'closed'
+            window.removeEventListener('offline', sur_hors_ligne)
+            window.removeEventListener('online', sur_en_ligne)
             sonde?.destroy()
             persistance?.destroy()
             detruire_annulation()
@@ -203,6 +227,45 @@ const ouvrir = async (construire_url, ressource, options, ouverture) =>
             doc.destroy()
             signaler()
         }
+    }
+
+    // Enregistrement : chaque modification qui ne vient pas de l'API attend d'être enregistrée ;
+    // une demande numérotée suit ses envois (une par image au plus, et une à chaque
+    // synchronisation, qui renvoie ce que l'API n'a pas reçu)
+    let attendue  = 0
+    let demandee  = 0
+    let confirmee = 0
+
+    const demander_enregistrement = () =>
+    {
+        if (attendue === confirmee || !fournisseur.wsconnected || !document.synced)
+            return
+        const encodeur = encoding.createEncoder()
+        encoding.writeVarUint(encodeur, MESSAGE_ENREGISTRE)
+        encoding.writeVarUint(encodeur, attendue)
+        fournisseur.ws.send(encoding.toUint8Array(encodeur))
+        demandee = attendue
+    }
+
+    fournisseur.messageHandlers[MESSAGE_ENREGISTRE] = (_encodeur, decodeur) =>
+    {
+        confirmee      = Math.max(confirmee, decoding.readVarUint(decodeur))
+        document.saved = confirmee === attendue
+        signaler()
+    }
+
+    fournisseur.messageHandlers[MESSAGE_ANNONCE] = (_encodeur, decodeur) =>
+    {
+        let donnees = null
+        try
+        {
+            donnees = JSON.parse(decoding.readVarString(decodeur))
+        }
+        catch
+        {
+            return
+        }
+        options.on_notify?.(donnees, document)
     }
 
     // Les modifications arrivent par rafales : une notification par image au plus
@@ -215,11 +278,21 @@ const ouvrir = async (construire_url, ressource, options, ouverture) =>
         requestAnimationFrame(() =>
         {
             prevu = false
+            if (demandee !== attendue)
+                demander_enregistrement()
             options.on_change?.(document)
         })
     }
 
-    doc.on('update', signaler)
+    doc.on('update', (_mise_a_jour, origine) =>
+    {
+        if (origine !== fournisseur)
+        {
+            attendue      += 1
+            document.saved = false
+        }
+        signaler()
+    })
     fournisseur.awareness.on('change', signaler)
     annulation.on('stack-item-added', signaler)
     annulation.on('stack-item-popped', signaler)
@@ -235,6 +308,8 @@ const ouvrir = async (construire_url, ressource, options, ouverture) =>
     {
         document.synced = synchronise
         document.ready ||= synchronise
+        if (synchronise)
+            demander_enregistrement()
         signaler()
     })
     const fermer_definitivement = (fermeture) =>
@@ -252,6 +327,28 @@ const ouvrir = async (construire_url, ressource, options, ouverture) =>
         if (fermeture)
             fermer_definitivement(fermeture)
     })
+
+    // Une WebSocket ouverte survit à la perte du réseau jusqu'à l'échec d'un ping (et à la mise
+    // hors ligne des outils de développement, qui peuvent même laisser s'en ouvrir de nouvelles) :
+    // la connexion s'arrête dès que le navigateur se sait hors ligne, sans nouvel essai, et
+    // reprend aussitôt à son retour
+    let coupe = false
+    const sur_hors_ligne = () =>
+    {
+        if (!fournisseur.shouldConnect)
+            return
+        coupe = true
+        fournisseur.disconnect()
+    }
+    const sur_en_ligne = () =>
+    {
+        if (!coupe || document.closed || document.status === 'closed')
+            return
+        coupe = false
+        fournisseur.connect()
+    }
+    window.addEventListener('offline', sur_hors_ligne)
+    window.addEventListener('online', sur_en_ligne)
 
     if (options.presence)
         document.set_presence(options.presence)

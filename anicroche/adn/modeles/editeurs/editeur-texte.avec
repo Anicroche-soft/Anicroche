@@ -1,10 +1,11 @@
 @style [
     /* L éditeur ne change pas la mise en page du texte (styles de .texte-riche) ; son contour
        est celui du nœud (voir noeud-document). Son curseur prend la couleur vive du site, de la
-       teinte du profil, comme ceux des autres prennent la leur */
+       teinte du profil, comme ceux des autres prennent la leur, ou celle de son cadre sur un fond
+       trop proche (--c-curseur-texte, voir contraster_cadres dans page-atelier) */
     .editeur-texte .ProseMirror {
         outline: none;
-        caret-color: var(--c-vif);
+        caret-color: var(--c-curseur-texte, var(--c-vif));
     }
 
     /* Curseurs et sélections des autres (y-prosemirror), en pixels du document comme le texte

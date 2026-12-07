@@ -1,0 +1,9 @@
+@style [
+    .icone-plus {
+        width: 1rem;
+        height: 1rem;
+    }
+]
+
+<svg .icone .icone-plus viewBox="0 0 16 16">
+    <path d="M8 1V8M8 8H1M8 8V15M8 8H15">

@@ -1,0 +1,45 @@
+@style [
+    /* Au-dessus des enveloppes, sous le flux et les fenêtres (placés après lui, voir base).
+       Caché (visibility) une fois effacé, pour que son animation ne tourne pas pour rien */
+    #rideau {
+        position: fixed;
+        z-index: 99;
+        inset: 0;
+
+        display: grid;
+        place-items: center;
+
+        opacity: 0;
+        visibility: hidden;
+        transition: opacity var(--d-animation-page), visibility 0s var(--d-animation-page);
+
+        --f-fond: var(--f-degrade-vif);
+        --c-fond: var(--c-vif);
+        --c-flux: var(--c-creme);
+    }
+
+    #rideau.visible {
+        opacity: 1;
+        visibility: visible;
+        transition: opacity var(--d-animation-page);
+        cursor: var(--curseur-attente, wait);
+    }
+
+    #rideau > section {
+        align-items: center;
+    }
+
+    #rideau > section span {
+        --l-fonte: 1.5rem;
+        --e-fonte: var(--e-titre);
+        --p-fonte: var(--p-titre);
+    }
+]
+
+# Écran de chargement d'un changement d'enveloppe (voir $suivre_route, dans index) : il couvre
+# l'ancienne page, reste pendant le changement, et ne se lève que sur la nouvelle page construite
+<div #rideau [$rideau] ? .visible>
+    <section>
+        <span>
+            "Chargement"
+        animation-chargement

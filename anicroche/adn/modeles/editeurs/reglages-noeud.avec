@@ -26,9 +26,15 @@
         gap: 0.5rem;
     }
 
+    /* Le titre d une rubrique est deux fois plus près de son contenu que ses réglages entre eux */
+    .reglages-noeud .rubrique-reglages > :is(h3, .entete-rubrique) {
+        margin-bottom: -0.25rem;
+    }
+
     .reglages-noeud .rubrique-reglages > h3 {
-        font-size: 0.875rem;
-        opacity: 0.75;
+        --l-fonte: 1rem;
+        --p-fonte: var(--p-titre);
+        --e-fonte: var(--e-titre);
     }
 
     .reglages-noeud .rangee-reglages {
@@ -43,8 +49,9 @@
     }
 
     .reglages-noeud .entete-rubrique > h3 {
-        font-size: 0.875rem;
-        opacity: 0.75;
+        --l-fonte: 1rem;
+        --p-fonte: var(--p-titre);
+        --e-fonte: var(--e-titre);
     }
 
     .reglages-noeud .ligne-peinture {
@@ -186,9 +193,18 @@
         return listes_filtrees.get(clef)
     }
 
-    // Un parent est libre quand tous ses enfants sont positionnés (direction Libre)
-    const est_libre = (document, noeud) =>
-        noeud.children.length > 0 && noeud.children.every(enfant => document.trame.read(document.doc, enfant.id, 'positionne') === true)
+    const est_libre = (document, noeud) => document.trame.read(document.doc, noeud.id, 'direction') === 'libre'
+
+    // Place affichée d un nœud dans son parent, en pixels du document (sans la rotation)
+    const place_affichee = (document, id, id_parent) =>
+    {
+        const rect  = mesurer(element_noeud(document, id))
+        const boite = mesurer(element_noeud(document, id_parent))
+        return {
+            x : rect && boite ? Math.round(rect.left - boite.left) : 0,
+            y : rect && boite ? Math.round(rect.top - boite.top) : 0
+        }
+    }
 
     // Réglages lus pour le panneau, ou null sans sélection (ou si le nœud a disparu)
     $lire_reglages = (selection, version) =>
@@ -209,23 +225,37 @@
             .map(nom => [ nom, document.trame.read(document.doc, noeud.id, nom) ]))
 
         const libre = est_libre(document, noeud)
-        if (libre)
-            valeurs.direction = 'libre'
 
-        // Un nœud que le format positionne d office garde ses coordonnées réglables
+        // Positionné, dans un parent libre ou par exception : ses coordonnées se règlent
         if (proprietes.positionne)
-            valeurs.positionne = document.trame.read(document.doc, noeud.id, 'positionne')
+            valeurs.positionne = $noeud_positionne(document, noeud.id)
 
         // Valeurs permises par le format, pour les réglages qui en ont
         const permises = Object.fromEntries(Object.entries(proprietes)
             .filter(([ , propriete ]) => Array.isArray(propriete.values))
             .map(([ nom, propriete ]) => [ nom, propriete.values ]))
 
+        // Noms des nœuds, automatiques s ils n en ont pas (voir $nom_noeud) : d après leur copie
+        // JSON, qui a leur texte
+        const copies  = new Map()
+        const indexer = (copie) =>
+        {
+            copies.set(copie.id, copie)
+            for (const enfant of copie.children ?? [])
+                indexer(enfant)
+        }
+        indexer(document.to_json().root)
+        const nom_auto = (id, donne = true) =>
+        {
+            const copie = copies.get(id)
+            return $nom_noeud(donne ? copie : { ...copie, nom: '' }, document.etiquette)
+        }
+
         const chemin = []
         for (let n = noeud; n; n = n.parent)
             chemin.unshift({
                 id      : n.id,
-                libelle : n.type === 'root' ? (document.etiquette ?? "Document") : $nom_noeud({ type: n.type, nom: document.trame.read(document.doc, n.id, 'nom') }),
+                libelle : nom_auto(n.id),
                 actuel  : n.id === noeud.id
             })
 
@@ -254,7 +284,8 @@
             choix_largeur : choix_taille(libre, permises.largeur_mode),
             choix_hauteur : choix_taille(libre, permises.hauteur_mode),
             id           : noeud.id,
-            libelle_type : $types_noeuds?.[noeud.type]?.libelle ?? noeud.type,
+            // Nom automatique, en indication du champ du nom
+            libelle_type : nom_auto(noeud.id, false),
             chemin,
             impose       : !rubriques.some(nom => disponibles[nom]),
             disponibles,
@@ -288,47 +319,54 @@
     // Les champs sont nommés reglage-<nom> : l action lit le réglage et la valeur dans l événement
     const nom_reglage = () => $event.target.name.replace(/^reglage-/, '')
 
+    // Au centième : sans les restes des calculs en virgule flottante (0.30000000000000004). Le
+    // champ affiche la valeur retenue, que le panneau ne réaffiche pas si elle n a pas changé
     const nombre = () =>
     {
-        const valeur = $event.target.value.trim()
-        return valeur === '' ? null : Math.round(Number(valeur))
+        const brute = $event.target.value.trim()
+        if (brute === '' || !Number.isFinite(Number(brute)))
+            return null
+        const valeur = Math.round(Number(brute) * 100) / 100
+        $event.target.value = String(valeur)
+        return valeur
     }
 
-    // Direction Libre : tous les enfants passent hors du flux, là où ils sont affichés, et une
-    // taille selon le contenu devient fixe (des enfants positionnés ne donnent pas de taille à
-    // leur parent). En revenir les remet dans le flux, la taille de l axe de la direction
-    // repassant selon le contenu
+    // Direction Libre : tous les enfants passent hors du flux, là où ils sont affichés (ceux qui
+    // étaient positionnés par exception le sont désormais d office), et une taille selon le
+    // contenu devient fixe (des enfants positionnés ne donnent pas de taille à leur parent). En
+    // revenir les remet dans le flux, la taille de l axe de la direction repassant selon le
+    // contenu
     const regler_direction = (direction) =>
     {
         const { document, id } = $selection_edition
         const noeud = document.resolve().nodes.get(id)
         const boite = mesurer(element_noeud(document, id))
+        const changements = { [id]: { direction } }
         if (direction === 'libre')
         {
-            const changements = Object.fromEntries(noeud.children.map(enfant =>
-            {
-                const rect = mesurer(element_noeud(document, enfant.id))
-                return [ enfant.id, {
-                    positionne : true,
-                    x          : rect && boite ? Math.round(rect.left - boite.left) : 0,
-                    y          : rect && boite ? Math.round(rect.top - boite.top) : 0
-                } ]
-            }))
-            changements[id] = {}
+            for (const enfant of noeud.children)
+                changements[enfant.id] = document.trame.read(document.doc, enfant.id, 'positionne') === true
+                    ? { positionne: null }
+                    : place_affichee(document, enfant.id, id)
             for (const [ axe, mesure ] of [ [ 'largeur', 'width' ], [ 'hauteur', 'height' ] ])
                 if (document.trame.read(document.doc, id, `${axe}_mode`) === 'contenu')
                     Object.assign(changements[id], { [`${axe}_mode`]: 'fixe', [axe]: Math.round(boite?.[mesure] ?? 0) })
-            ecrire(document, changements)
-            return
         }
-        const changements = { [id]: { direction } }
-        if (est_libre(document, noeud))
-        {
-            for (const enfant of noeud.children)
-                changements[enfant.id] = { positionne: false }
+        else if (est_libre(document, noeud))
             changements[id][direction === 'horizontale' ? 'largeur_mode' : 'hauteur_mode'] = 'contenu'
-        }
         ecrire(document, changements)
+    }
+
+    // Positionné par exception : il part de la place où il est affiché
+    $regler_positionne = () =>
+    {
+        const { document, id } = $selection_edition ?? {}
+        const noeud = document?.resolve().nodes.get(id)
+        if (!noeud?.parent)
+            return
+        if (!$event.target.checked)
+            return regler({ positionne: null })
+        regler({ positionne: true, ...place_affichee(document, id, noeud.parent.id) })
     }
 
     // Une taille qui devient fixe part de la taille affichée
@@ -695,7 +733,7 @@ $texte_panneau    = $lire_texte($texte_actif, $version_texte, $selection_edition
                 <h3>
                     "Position"
                 @if [$reglages_panneau.disponibles.positionne & ! $reglages_panneau.parent_libre]
-                    case-a-cocher ["Positionné", reglage-positionne, $coche : $reglages_panneau.valeurs.positionne, $action : $regler_case]
+                    case-a-cocher ["Positionné", reglage-positionne, $coche : $reglages_panneau.valeurs.positionne, $action : $regler_positionne]
                 @if [$reglages_panneau.valeurs.positionne]
                     <div .rangee-reglages>
                         champ-nombre ["X", reglage-x, $valeur : $reglages_panneau.valeurs.x, $action : $regler_nombre]
