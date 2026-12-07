@@ -84,7 +84,8 @@
 # Plan infini : son contenu (@stud), placé à l'origine du plan, se déplace (molette, deux doigts
 # sur le pavé tactile, glissement sur le fond, du clic du milieu ou avec Espace enfoncé, d'un
 # doigt sur un écran tactile) et se zoome (Ctrl et molette, pincement), sans limite de place ;
-# il s'affiche d'abord cadré sur son contenu. Son contenu se mesure en pixels du plan
+# il s'affiche d'abord cadré sur son contenu. Un clic du milieu sans le moindre glissement sur un
+# nœud (.noeud, hors de la racine) centre la vue sur lui, sans changer le zoom. Son contenu se mesure en pixels du plan
 # (--px-plan, posée sur le calque) : un pixel du plan vaut k pixels de l'appareil
 # (k / devicePixelRatio pixels CSS), le zoom compensant la densité de l'écran et k. Le
 # navigateur arrondit ce qu'il peint (fonds, place des éléments tournés) au pixel de l'appareil
@@ -132,6 +133,7 @@
     let espace        = false
     const pointeurs   = new Map()
     let vue_seule     = false
+    let clic_milieu   = null
     let geste         = null
     let media_densite = null
     let finesse       = 1
@@ -304,6 +306,19 @@
         appliquer()
     }
 
+    // Centre la partie visible du plan sur un élément de son contenu, au même zoom
+    const centrer_sur = (cible) =>
+    {
+        if (!element || !cible?.isConnected || !element.contains(cible))
+            return
+        const boite = element.getBoundingClientRect()
+        const cadre = cadre_visible(boite)
+        const rect  = cible.getBoundingClientRect()
+        vue.x += boite.left + cadre.x + cadre.largeur / 2 - (rect.left + rect.width / 2)
+        vue.y += boite.top + cadre.y + cadre.hauteur / 2 - (rect.top + rect.height / 2)
+        appliquer()
+    }
+
     // Le fond (ou le calque, sans taille) déplace la vue ; un nœud, ou un élément du contenu
     // marqué data-objet-plan, garde ses clics (sélection, texte), sauf avec le clic du milieu ou
     // Espace enfoncé
@@ -322,6 +337,9 @@
         vue_seule = !tactile && (evenement.button === 1 || espace)
         if (vue_seule)
             evenement.stopPropagation()
+        clic_milieu = !tactile && evenement.button === 1
+            ? { pointeur: evenement.pointerId, x: evenement.clientX, y: evenement.clientY, cible: evenement.target.closest?.('.noeud:not([data-id="root"])') }
+            : null
 
         pointeurs.set(evenement.pointerId, { x: evenement.clientX, y: evenement.clientY })
         element.setPointerCapture?.(evenement.pointerId)
@@ -347,6 +365,8 @@
         if (!precedent)
             return
         const actuel = { x: evenement.clientX, y: evenement.clientY }
+        if (clic_milieu?.pointeur === evenement.pointerId && (actuel.x !== clic_milieu.x || actuel.y !== clic_milieu.y))
+            clic_milieu = null
 
         if (pointeurs.size === 1)
         {
@@ -374,6 +394,9 @@
     {
         if (!pointeurs.delete(evenement.pointerId))
             return
+        if (clic_milieu?.pointeur === evenement.pointerId && evenement.type === 'pointerup')
+            centrer_sur(clic_milieu.cible)
+        clic_milieu = null
         geste = null
         if (!pointeurs.size)
             element?.classList.remove('deplacement')
