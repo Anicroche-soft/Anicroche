@@ -410,7 +410,7 @@
     }
 
     .page-atelier .barre-actions-atelier > button:disabled {
-        opacity: 0.4;
+        opacity: 0.5;
         cursor: var(--curseur-fleche, default);
     }
 
@@ -553,9 +553,9 @@
         border-radius: 0.1875rem;
     }
 
-    /* Grise quel que soit l état du nœud : le gris clair dans les deux thèmes */
+    /* Estompée quel que soit l état du nœud */
     .page-atelier .pli-arbre {
-        --c-flux: var(--c-gris-clair);
+        opacity: 0.5;
     }
 
     @starting-style {
@@ -590,13 +590,10 @@
         flex-shrink: 0;
     }
 
-    /* Survolé (pointeur précis), il prend la couleur marquée du thème ; choisi, le vif */
-    .precis .page-atelier .choix-arbre:not([aria-pressed="true"]):hover {
+    /* Choisi ou survolé (pointeur précis), il prend la couleur marquée du thème */
+    .page-atelier .choix-arbre[aria-pressed="true"],
+    .precis .page-atelier .choix-arbre:hover {
         --c-flux: var(--c-moins);
-    }
-
-    .page-atelier .choix-arbre[aria-pressed="true"] {
-        --c-flux: var(--c-vif);
     }
 
     .page-atelier .choix-arbre span {
@@ -616,7 +613,7 @@
 
     /* Renommage : le champ prend la place du nom (dans l arborescence, jusqu au bout de
        l entrée, pour un nom plus long). Vide, il montre le nom automatique en indication,
-       grisée par une transition à l ouverture seulement : un nom saisi prend tout de suite sa
+       estompée par une transition à l ouverture seulement : un nom saisi prend tout de suite sa
        couleur, et l indication qui revient au champ vidé (.vide) tout de suite la sienne */
     .page-atelier .en-renommage :is(.nom-arbre, .texte-nom:not(.renommage)) {
         visibility: hidden;
@@ -664,11 +661,11 @@
     }
 
     .page-atelier .renommage-arbre.par-defaut {
-        color: var(--c-gris-clair);
+        opacity: 0.5;
     }
 
     .page-atelier .renommage-arbre.par-defaut:not(.vide) {
-        transition: color var(--d-animation);
+        transition: opacity var(--d-animation);
     }
 
     /* Plus précis que le nom de la boîte (noeud-document), qui ne se sélectionne pas. Vide, le
