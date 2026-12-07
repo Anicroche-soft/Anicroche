@@ -671,8 +671,12 @@
         transition: color var(--d-animation);
     }
 
-    /* Plus précis que le nom de la boîte (noeud-document), qui ne se sélectionne pas */
+    /* Plus précis que le nom de la boîte (noeud-document), qui ne se sélectionne pas. Vide, le
+       champ (à la largeur de son texte, l indication n y comptant pas) garde de quoi montrer le
+       curseur */
     .page-atelier .nom-boite .texte-nom.renommage {
+        min-width: 0.5em;
+
         user-select: text;
         cursor: var(--curseur-texte, text);
     }
