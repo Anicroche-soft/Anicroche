@@ -3,55 +3,9 @@
         gap: 1rem;
     }
 
-    .reglages-noeud .chemin-reglages {
-        flex-flow: row wrap;
-        align-items: center;
-        gap: 0.25rem;
-
-        font-size: 0.875rem;
-    }
-
-    .reglages-noeud .chemin-reglages > button {
-        padding: 0.125rem 0.375rem;
-        border-radius: 0.25rem;
-
-        cursor: var(--curseur-main, pointer);
-    }
-
-    .reglages-noeud .chemin-reglages > button.actuel {
-        font-weight: bold;
-    }
-
-    .reglages-noeud .rubrique-reglages {
-        gap: 0.5rem;
-    }
-
-    /* Le titre d une rubrique est deux fois plus près de son contenu que ses réglages entre eux */
-    .reglages-noeud .rubrique-reglages > :is(h3, .entete-rubrique) {
-        margin-bottom: -0.25rem;
-    }
-
-    .reglages-noeud .rubrique-reglages > h3 {
-        --l-fonte: 1rem;
-        --p-fonte: var(--p-titre);
-        --e-fonte: var(--e-titre);
-    }
-
     .reglages-noeud .rangee-reglages {
         flex-flow: row wrap;
         gap: 0.5rem;
-    }
-
-    .reglages-noeud .entete-rubrique {
-        flex-direction: row;
-        align-items: center;
-        justify-content: space-between;
-    }
-
-    .reglages-noeud .entete-rubrique > h3 {
-        --l-fonte: 1rem;
-        --p-fonte: var(--p-titre);
-        --e-fonte: var(--e-titre);
     }
 
     .reglages-noeud .ligne-peinture {
@@ -251,14 +205,6 @@
             return $nom_noeud(donne ? copie : { ...copie, nom: '' }, document.etiquette)
         }
 
-        const chemin = []
-        for (let n = noeud; n; n = n.parent)
-            chemin.unshift({
-                id      : n.id,
-                libelle : nom_auto(n.id),
-                actuel  : n.id === noeud.id
-            })
-
         // Les réglages qui ouvrent une rubrique : sans aucun, le format impose la mise en page
         const rubriques = [ 'direction', 'positionne', 'x', 'largeur_mode', 'hauteur_mode', 'marge_haut', 'ecart_vertical', 'rogner', 'peintures', 'rotation' ]
 
@@ -286,7 +232,6 @@
             id           : noeud.id,
             // Nom automatique, en indication du champ du nom
             libelle_type : nom_auto(noeud.id, false),
-            chemin,
             impose       : !rubriques.some(nom => disponibles[nom]),
             disponibles,
             valeurs,
@@ -641,14 +586,6 @@
         vue.dispatch(transaction)
         vue.focus()
     }
-
-    // Un nœud du chemin (un parent) devient la sélection
-    $choisir_dans_chemin = (id) =>
-    {
-        $mode_marges = null
-        $mode_ecart  = null
-        $selectionner_noeud($selection_edition.document, id)
-    }
 ]
 
 $reglages_panneau = $lire_reglages($selection_edition, $version_edition)
@@ -659,18 +596,6 @@ $texte_panneau    = $lire_texte($texte_actif, $version_texte, $selection_edition
         information-formulaire
             "Cliquez dans un élément du document pour voir ses réglages."
     @else
-        <nav .chemin-reglages>
-            @for-each [$i, $etape] of [$reglages_panneau.chemin]
-                @if [$i > 0]
-                    <span>
-                        "›"
-                <button
-                    type="button"
-                    [$etape.actuel] ? .actuel
-                    @click="$choisir_dans_chemin($etape.id)"
-                >
-                    "$etape.libelle"
-
         @if [$reglages_panneau.disponibles.nom]
             <label .champ .champ-nom>
                 <span .etiquette>
@@ -678,9 +603,7 @@ $texte_panneau    = $lire_texte($texte_actif, $version_texte, $selection_edition
                 <input name="reglage-nom" type="text" value="$reglages_panneau.valeurs.nom" placeholder="$reglages_panneau.libelle_type" @change="$regler_texte()">
 
         @if [$texte_panneau]
-            <div .rubrique-reglages>
-                <h3>
-                    "Texte"
+            rubrique ["Texte"]
                 @if [_ $texte_panneau.marques > 0]
                     <div .bascules-texte>
                         @for-each [$marque] of [$marques_texte]
@@ -720,18 +643,14 @@ $texte_panneau    = $lire_texte($texte_actif, $version_texte, $selection_edition
                 "La mise en page de cet élément est fixée par son format."
 
         @if [$reglages_panneau.disponibles.direction]
-            <div .rubrique-reglages>
-                <h3>
-                    "Disposition"
+            rubrique ["Disposition"]
                 choix-unique ["Direction", reglage-direction, $choix_reglages.direction, $action : $regler_choix, $valeur : $reglages_panneau.valeurs.direction]
                 @if [! $reglages_panneau.libre]
                     choix-unique ["Alignement principal", reglage-alignement_principal, $choix_reglages.alignement_principal, $action : $regler_choix, $valeur : $reglages_panneau.valeurs.alignement_principal]
                     choix-unique ["Alignement secondaire", reglage-alignement_secondaire, $choix_reglages.alignement_secondaire, $action : $regler_choix, $valeur : $reglages_panneau.valeurs.alignement_secondaire]
 
         @if [$reglages_panneau.disponibles.positionne | $reglages_panneau.disponibles.x | $reglages_panneau.disponibles.rotation]
-            <div .rubrique-reglages>
-                <h3>
-                    "Position"
+            rubrique ["Position"]
                 @if [$reglages_panneau.disponibles.positionne & ! $reglages_panneau.parent_libre]
                     case-a-cocher ["Positionné", reglage-positionne, $coche : $reglages_panneau.valeurs.positionne, $action : $regler_positionne]
                 @if [$reglages_panneau.valeurs.positionne]
@@ -743,9 +662,7 @@ $texte_panneau    = $lire_texte($texte_actif, $version_texte, $selection_edition
                         champ-nombre ["Rotation", reglage-rotation, $valeur : $reglages_panneau.valeurs.rotation, $unite : '°', $action : $regler_rotation]
 
         @if [$reglages_panneau.disponibles.largeur_mode | $reglages_panneau.disponibles.hauteur_mode]
-            <div .rubrique-reglages>
-                <h3>
-                    "Taille"
+            rubrique ["Taille"]
                 @if [$reglages_panneau.disponibles.largeur_mode]
                     choix-unique ["Largeur", reglage-largeur_mode, $reglages_panneau.choix_largeur, $action : $regler_choix, $valeur : $reglages_panneau.valeurs.largeur_mode]
                     <div .rangee-reglages>
@@ -762,9 +679,7 @@ $texte_panneau    = $lire_texte($texte_actif, $version_texte, $selection_edition
                         champ-nombre ["Maximum", reglage-hauteur_max, $valeur : $reglages_panneau.valeurs.hauteur_max, $min : 0, $vide : "Aucun", $action : $regler_nombre]
 
         @if [$reglages_panneau.disponibles.marge_haut | $reglages_panneau.disponibles.ecart_vertical]
-            <div .rubrique-reglages>
-                <h3>
-                    "Espacements"
+            rubrique ["Espacements"]
                 @if [$reglages_panneau.disponibles.marge_haut]
                     choix-unique ["Marge intérieure", reglage-mode-marges, $choix_reglages.marges, $action : $choisir_mode_marges, $valeur : $mode_marges_de($reglages_panneau.valeurs)]
                     <div .rangee-reglages>
@@ -791,19 +706,16 @@ $texte_panneau    = $lire_texte($texte_actif, $version_texte, $selection_edition
                         champ-nombre ["Écart entre les paragraphes", reglage-ecart_vertical, $valeur : $reglages_panneau.valeurs.ecart_vertical, $min : 0, $action : $regler_ecart]
 
         @if [$reglages_panneau.disponibles.rogner]
-            <div .rubrique-reglages>
-                <h3>
-                    "Débordement"
+            rubrique ["Débordement"]
                 case-a-cocher ["Rogner le contenu qui dépasse", reglage-rogner, $coche : $reglages_panneau.valeurs.rogner, $action : $regler_case]
 
         @if [$reglages_panneau.disponibles.peintures]
-            <div .rubrique-reglages>
-                <div .entete-rubrique>
-                    <h3>
-                        "Peinture"
-                    @if [$reglages_panneau.regles_peintures.ajout]
-                        <button .bouton-peinture type="button" title="Ajouter une peinture (au-dessus des autres)" @click="$ajouter_peinture()">
-                            "+"
+            rubrique [
+                "Peinture"
+                $action       : [$reglages_panneau.regles_peintures.ajout] ? $ajouter_peinture : :(
+                $icone_action : icone-plus
+                $titre_action : "Ajouter une peinture (au-dessus des autres)"
+            ]
                 @for-each [$peinture] of [$reglages_panneau.peintures]
                     <div .ligne-peinture [! $peinture.visible] ? .masque>
                         <input .couleur-peinture type="color" title="Couleur" value="$peinture.couleur" @change="$regler_couleur_peinture($event, $peinture.index)">

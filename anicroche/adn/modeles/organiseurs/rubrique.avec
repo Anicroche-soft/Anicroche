@@ -1,0 +1,49 @@
+@style [
+    .rubrique {
+        gap: 0.5rem;
+    }
+
+    /* Le titre est deux fois plus près du contenu que les éléments du contenu entre eux */
+    .rubrique > .entete-rubrique {
+        flex-direction: row;
+        align-items: center;
+        gap: 0.5rem;
+
+        margin-bottom: -0.25rem;
+        border-radius: 0.1875rem;
+    }
+
+    .entete-rubrique > h3 {
+        flex: 1 1 auto;
+        min-width: 0;
+
+        --l-fonte: 1rem;
+        --p-fonte: var(--p-titre);
+        --e-fonte: var(--e-titre);
+    }
+
+    .entete-rubrique > .action-rubrique {
+        display: flex;
+        flex-shrink: 0;
+
+        border-radius: 0.1875rem;
+    }
+]
+
+# Rubrique à titre : sur la ligne du titre, une icône facultative (nom de son modèle) et, tout à
+# droite, une action facultative (fonction, icône et titre) ; un clic sur le reste de la ligne
+# appelle $clic, s'il est donné. Le contenu se passe en @stud
+@args [$titre, $icone : '', $action : :(, $icone_action : '', $titre_action : '', $clic : :(]
+
+<div .rubrique>
+    <div .entete-rubrique>
+        @if [$clic]
+            boite-action [$clic, $titre, $etendue : :)]
+        @if [$icone != '']
+            @model ["-$icone"]
+        <h3>
+            "$titre"
+        @if [$action]
+            <button .action-rubrique type="button" title="$titre_action" aria-label="$titre_action" @click="$action()">
+                @model ["-$icone_action"]
+    @stud
