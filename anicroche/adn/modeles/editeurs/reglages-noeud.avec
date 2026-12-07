@@ -82,7 +82,7 @@
     .reglages-noeud .marque-souligne { text-decoration-line: underline; }
     .reglages-noeud .marque-barre    { text-decoration-line: line-through; }
 
-    .reglages-noeud :is(.champ-lien, .champ-nom) > input {
+    .reglages-noeud .champ-lien > input {
         height: 2rem;
         border: 0.125rem solid var(--c-vif);
         border-radius: 0.5rem;
@@ -189,22 +189,6 @@
             .filter(([ , propriete ]) => Array.isArray(propriete.values))
             .map(([ nom, propriete ]) => [ nom, propriete.values ]))
 
-        // Noms des nœuds, automatiques s ils n en ont pas (voir $nom_noeud) : d après leur copie
-        // JSON, qui a leur texte
-        const copies  = new Map()
-        const indexer = (copie) =>
-        {
-            copies.set(copie.id, copie)
-            for (const enfant of copie.children ?? [])
-                indexer(enfant)
-        }
-        indexer(document.to_json().root)
-        const nom_auto = (id, donne = true) =>
-        {
-            const copie = copies.get(id)
-            return $nom_noeud(donne ? copie : { ...copie, nom: '' }, document.etiquette)
-        }
-
         // Les réglages qui ouvrent une rubrique : sans aucun, le format impose la mise en page
         const rubriques = [ 'direction', 'positionne', 'x', 'largeur_mode', 'hauteur_mode', 'marge_haut', 'ecart_vertical', 'rogner', 'peintures', 'rotation' ]
 
@@ -230,8 +214,6 @@
             choix_largeur : choix_taille(libre, permises.largeur_mode),
             choix_hauteur : choix_taille(libre, permises.hauteur_mode),
             id           : noeud.id,
-            // Nom automatique, en indication du champ du nom
-            libelle_type : nom_auto(noeud.id, false),
             impose       : !rubriques.some(nom => disponibles[nom]),
             disponibles,
             valeurs,
@@ -366,8 +348,6 @@
         if (evenement.target.value !== '' && Number.isFinite(valeur))
             sur_peintures((document, id) => document.list_update(id, 'peintures', index, { opacite: Math.min(100, Math.max(0, valeur)) / 100 }))
     }
-
-    $regler_texte  = () => regler({ [nom_reglage()]: $event.target.value.trim() || null })
 
     // Marge : une valeur, une par axe ou une par côté, comme dans Figma
     $mode_marges = null
@@ -596,12 +576,6 @@ $texte_panneau    = $lire_texte($texte_actif, $version_texte, $selection_edition
         information-formulaire
             "Cliquez dans un élément du document pour voir ses réglages."
     @else
-        @if [$reglages_panneau.disponibles.nom]
-            <label .champ .champ-nom>
-                <span .etiquette>
-                    "Nom"
-                <input name="reglage-nom" type="text" value="$reglages_panneau.valeurs.nom" placeholder="$reglages_panneau.libelle_type" @change="$regler_texte()">
-
         @if [$texte_panneau]
             rubrique ["Texte"]
                 @if [_ $texte_panneau.marques > 0]

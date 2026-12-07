@@ -41,9 +41,6 @@
                                 icone-boite
                             <span .nom-arbre>
                                 "$entree.libelle"
-                            @if [$entree.apercu]
-                                <span .apercu-arbre>
-                                    "$entree.apercu"
 
 rubrique.liste-toiles [
     $titre_toiles_atelier

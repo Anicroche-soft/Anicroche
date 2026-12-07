@@ -54,26 +54,19 @@
 
     // Dans l atelier : nœuds de la toile pour son arborescence ($arbre_atelier, déclarée par
     // page-atelier), à plat et dans l ordre, avec leur type, leur profondeur, s ils ont des
-    // enfants, leur nom (automatique s ils
-    // n en ont pas, voir $nom_noeud) et, pour un nœud nommé, un aperçu de son texte ; publiés
-    // seulement quand ils changent
-    const texte_blocs = (blocs) => (blocs ?? [])
-        .map(bloc => (bloc.content ?? []).map(morceau => morceau.text ?? texte_blocs([ morceau ])).join(''))
-        .join(' ')
-
+    // enfants et leur nom (automatique s ils n en ont pas, voir $nom_noeud) ; publiés seulement
+    // quand ils changent
     // Nom donné à un nœud, vide s il n en a pas
     const nom_donne = (noeud) => typeof noeud?.nom === 'string' ? noeud.nom.trim() : ''
 
     const lister_noeuds = (noeud, etiquette, profondeur = 0, liste = []) =>
     {
-        const apercu = nom_donne(noeud) ? $textes_riches(noeud).map(texte_blocs).join(' ').trim() : ''
         liste.push({
             id      : noeud.id,
             type    : noeud.id === 'root' ? 'root' : noeud.type,
             profondeur,
             enfants : (noeud.children?.length ?? 0) > 0,
-            libelle : $nom_noeud(noeud, etiquette),
-            apercu  : apercu.length > 40 ? `${apercu.slice(0, 40)}…` : apercu
+            libelle : $nom_noeud(noeud, etiquette)
         })
         for (const enfant of noeud.children ?? [])
             lister_noeuds(enfant, etiquette, profondeur + 1, liste)

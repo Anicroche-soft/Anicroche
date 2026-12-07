@@ -607,19 +607,82 @@
         transition: stroke var(--d-animation);
     }
 
-    .page-atelier .choix-arbre > :is(.nom-arbre, .apercu-arbre) {
+    /* Un nom trop long se termine par des points de suspension */
+    .page-atelier .choix-arbre > .nom-arbre {
+        min-width: 0;
         overflow: hidden;
         text-overflow: ellipsis;
     }
 
-    .page-atelier .choix-arbre > .nom-arbre {
-        flex-shrink: 0;
-        max-width: 100%;
+    /* Renommage : le champ prend la place du nom (dans l arborescence, jusqu au bout de
+       l entrée, pour un nom plus long). Vide, il montre le nom automatique en indication,
+       grisée par une transition à l ouverture seulement : un nom saisi prend tout de suite sa
+       couleur, et l indication qui revient au champ vidé (.vide) tout de suite la sienne */
+    .page-atelier .en-renommage :is(.nom-arbre, .texte-nom:not(.renommage)) {
+        visibility: hidden;
     }
 
-    .page-atelier .choix-arbre > .apercu-arbre {
-        min-width: 0;
-        opacity: 0.6;
+    .page-atelier .renommage {
+        display: block;
+        white-space: nowrap;
+        overflow-x: auto;
+        scrollbar-width: none;
+        user-select: text;
+        cursor: var(--curseur-texte, text);
+        outline: none;
+
+        min-height: 1lh;
+    }
+
+    /* Posée sur le champ, hors de son texte : le curseur reste au début. Le champ vide de la
+       toile n a pas de largeur, d où le débordement visible */
+    .page-atelier .renommage.indication {
+        overflow: visible;
+    }
+
+    .page-atelier .renommage.indication::before {
+        content: attr(data-indication);
+        position: absolute;
+        top: 0;
+        left: 0;
+        white-space: nowrap;
+        pointer-events: none;
+    }
+
+    .page-atelier .renommage-arbre.indication::before {
+        right: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .page-atelier .renommage-arbre {
+        position: absolute;
+        right: 0;
+        z-index: 1;
+
+        color: var(--c-nom);
+    }
+
+    .page-atelier .renommage-arbre.par-defaut {
+        color: var(--c-gris-clair);
+    }
+
+    .page-atelier .renommage-arbre.par-defaut:not(.vide) {
+        transition: color var(--d-animation);
+    }
+
+    /* Plus précis que le nom de la boîte (noeud-document), qui ne se sélectionne pas */
+    .page-atelier .nom-boite .texte-nom.renommage {
+        user-select: text;
+        cursor: var(--curseur-texte, text);
+    }
+
+    .page-atelier .nom-boite .texte-nom.renommage.par-defaut {
+        opacity: 0.5;
+    }
+
+    .page-atelier .nom-boite .texte-nom.renommage.par-defaut:not(.vide) {
+        transition: opacity var(--d-animation);
     }
 
     .page-atelier .message-atelier {
@@ -648,7 +711,7 @@
     $titre_toiles_atelier = "Onglets"
 
     // Arborescence de la toile affichée, publiée par son éditeur (voir editeur-source) : son
-    // document, ses nœuds à plat ({ id, profondeur, libelle, apercu }), l état de sa
+    // document, ses nœuds à plat ({ id, type, profondeur, enfants, libelle }), l état de sa
     // connexion (vide une fois connectée), de son enregistrement (en_ligne, communication
     // ou hors_ligne) et de son historique
     $document_atelier       = null
@@ -1178,7 +1241,7 @@
     {
         const plan = evenement.target.closest?.('.plan-infini')
         if ($outil_atelier === 'selection' || !$document_atelier || !plan || plan.classList.contains('espace')
-            || evenement.button !== 0 || !evenement.isPrimary || trace)
+            || evenement.button !== 0 || !evenement.isPrimary || trace || evenement.target.closest('.renommage'))
             return
         evenement.preventDefault()
         evenement.stopPropagation()
@@ -2026,6 +2089,161 @@
         geste = null
     }
 
+    // ─── Renommage ───────────────────────────────────────────────────────────
+
+    // Un clic sans glisser sur le nom du nœud déjà sélectionné, dans l arborescence ou au-dessus
+    // d une boîte de la toile, le rend modifiable : un champ prend sa place, hors du bouton de
+    // l arborescence (où le texte ne se modifie pas). Un nom donné y garde le curseur là où le
+    // clic est tombé ; sans nom donné, ou vidé, le champ montre le nom automatique en
+    // indication grisée. Entrée ou la sortie du champ enregistre (vide : le nom
+    // automatique), Échap abandonne
+    let appui_nom = null
+    let renommage = null
+
+    const nom_vise = (cible) =>
+    {
+        const nom = cible?.closest?.('.page-atelier :is(.nom-arbre, .texte-nom):not(.renommage)')
+        const id  = nom?.closest('.entree-arbre')?.dataset.id ?? nom?.closest('.nom-boite')?.dataset.boite
+        return id ? { nom, id } : null
+    }
+
+    const nommable = (document, id) =>
+        document?.doc.getMap('nodes').has(id) && document.trame.properties(document.doc, id).nom?.fixed === null
+
+    // Un appui hors du champ enregistre le nom : sur la toile, l appui empêche le focus de
+    // changer, et le champ ne le perdrait pas
+    const sur_appui_nom = (evenement) =>
+    {
+        if (renommage && !renommage.champ.contains(evenement.target))
+            finir_renommage(true)
+        const vise = nom_vise(evenement.target)
+        const { document, id } = $selection_edition ?? {}
+        appui_nom = vise && evenement.button === 0 && evenement.isPrimary && document === $document_atelier && id === vise.id
+            ? { ...vise, x: evenement.clientX, y: evenement.clientY }
+            : null
+    }
+
+    // En capture : le clic ne sélectionne pas le nœud une seconde fois
+    const sur_clic_nom = (evenement) =>
+    {
+        const appui = appui_nom
+        appui_nom   = null
+        if (!appui || nom_vise(evenement.target)?.nom !== appui.nom || Math.hypot(evenement.clientX - appui.x, evenement.clientY - appui.y) > 4
+            || !nommable($document_atelier, appui.id))
+            return
+        evenement.stopPropagation()
+        commencer_renommage(appui.nom, appui.id, evenement.clientX, evenement.clientY)
+    }
+
+    const placer_curseur = (champ, offset) =>
+    {
+        const texte = champ.firstChild ?? champ
+        window.getSelection().setPosition(texte, Math.min(offset, texte.length ?? 0))
+    }
+
+    // Nom que le nœud aurait sans le sien (voir $nom_noeud), d après sa copie JSON, qui a son texte
+    const nom_automatique = (document, id) =>
+    {
+        const chercher = (copie) => copie.id === id ? copie : (copie.children ?? []).map(chercher).find(Boolean)
+        return $nom_noeud({ ...chercher(document.to_json().root), nom: '' }, document.etiquette)
+    }
+
+    // Le champ vide affiche le nom automatique en indication (::before, hors du texte modifiable,
+    // que le navigateur ne coupe pas de points de suspension quand il a le focus) : grisée par
+    // une transition à l ouverture, tout de suite quand le champ vient d être vidé (.vide)
+    const marquer_indication = (champ) =>
+    {
+        const vide = !champ.textContent
+        champ.classList.toggle('indication', vide)
+        if (vide)
+            champ.classList.add('par-defaut', 'vide')
+        else
+            champ.classList.remove('par-defaut', 'vide')
+    }
+
+    const commencer_renommage = (nom, id, x, y) =>
+    {
+        finir_renommage(true)
+        const document = $document_atelier
+        const donne    = document.trame.read(document.doc, id, 'nom')
+        const initial  = typeof donne === 'string' ? donne.trim() : ''
+        const champ    = window.document.createElement('span')
+        champ.className          = initial ? 'renommage' : 'renommage indication'
+        champ.contentEditable    = 'plaintext-only'
+        champ.spellcheck         = false
+        champ.textContent        = initial ? nom.textContent : ''
+        champ.dataset.indication = nom_automatique(document, id)
+
+        // Sur la toile, le champ prend la place du texte (mêmes règles, tourné et mis à
+        // l échelle avec lui) ; dans l arborescence, il se pose sur le nom et s étend jusqu au
+        // bout de l entrée, pour un nom plus long
+        const hote = nom.closest('.entree-arbre, .nom-boite')
+        if (nom.classList.contains('texte-nom'))
+        {
+            champ.classList.add('texte-nom')
+            nom.after(champ)
+        }
+        else
+        {
+            const style = getComputedStyle(nom)
+            const rect  = nom.getBoundingClientRect()
+            const boite = hote.getBoundingClientRect()
+            champ.classList.add('renommage-arbre')
+            champ.style.left   = `${rect.left - boite.left}px`
+            champ.style.top    = `${rect.top - boite.top}px`
+            champ.style.height = `${rect.height}px`
+            champ.style.font   = style.font
+            champ.style.setProperty('--c-nom', style.color)
+            hote.append(champ)
+        }
+        hote.classList.add('en-renommage')
+
+        renommage = { champ, hote, document, id, initial }
+        champ.addEventListener('keydown', sur_touche_renommage)
+        champ.addEventListener('input', () => marquer_indication(champ))
+        champ.addEventListener('pointerdown', (evenement) => evenement.stopPropagation())
+        champ.addEventListener('blur', () => finir_renommage(true))
+        champ.focus({ preventScroll: true })
+
+        if (!initial)
+        {
+            // Grisée une fois affichée : la couleur passe par sa transition
+            requestAnimationFrame(() => requestAnimationFrame(() =>
+            {
+                if (renommage?.champ === champ && champ.classList.contains('indication'))
+                    champ.classList.add('par-defaut')
+            }))
+            return
+        }
+        const position = window.document.caretPositionFromPoint?.(x, y)
+        const range    = position ? null : window.document.caretRangeFromPoint?.(x, y)
+        const noeud    = position?.offsetNode ?? range?.startContainer
+        placer_curseur(champ, champ.contains(noeud) ? position?.offset ?? range.startOffset : champ.textContent.length)
+    }
+
+    const sur_touche_renommage = (evenement) =>
+    {
+        if (evenement.key !== 'Enter' && evenement.key !== 'Escape')
+            return
+        evenement.preventDefault()
+        evenement.stopPropagation()
+        finir_renommage(evenement.key === 'Enter')
+    }
+
+    const finir_renommage = (garder) =>
+    {
+        if (!renommage)
+            return
+        const { champ, hote, document, id, initial } = renommage
+        const texte = champ.textContent.replace(/\s+/g, ' ').trim()
+        renommage = null
+        hote.classList.remove('en-renommage')
+        champ.remove()
+        const carte = document.status !== 'closed' ? document.doc.getMap('nodes').get(id) : null
+        if (garder && carte && texte !== initial)
+            document.doc.transact(() => texte ? carte.set('nom', texte) : carte.delete('nom'))
+    }
+
     // ─── Déplacement dans l arborescence ─────────────────────────────────────
 
     // Glisser une entrée de l arborescence la place dans un écart entre deux entrées, ou dans une
@@ -2792,12 +3010,17 @@
         $ecouter_selection()
         window.addEventListener('keydown', sur_touche_atelier)
         window.addEventListener('pointerdown', oublier_frere, true)
+        window.addEventListener('pointerdown', sur_appui_nom, true)
+        window.addEventListener('click', sur_clic_nom, true)
     }
 
     $oublier_atelier = () =>
     {
         window.removeEventListener('keydown', sur_touche_atelier)
         window.removeEventListener('pointerdown', oublier_frere, true)
+        window.removeEventListener('pointerdown', sur_appui_nom, true)
+        window.removeEventListener('click', sur_clic_nom, true)
+        finir_renommage(true)
         finir_trace()
         finir_deplacement()
         finir_glisser_arbre()
