@@ -14,30 +14,91 @@
         gap: 0.25rem;
     }
 
-    .reglages-noeud .ligne-peinture.masque > :is(.couleur-peinture, .opacite-peinture) {
+    /* Un seul champ : couleur, code hexadécimal et opacité */
+    .reglages-noeud .champ-peinture {
+        flex: 1;
+        min-width: 0;
+        height: 1.75rem;
+
+        border: 0.125rem solid color-mix(in oklch, var(--c-boue) 50%, transparent);
+        border-radius: 0.5rem;
+        padding: 0.25rem;
+
+        flex-direction: row;
+        align-items: center;
+        gap: 0.5rem;
+
+        --p-fonte: var(--p-champ);
+        --l-ecart: 0;
+    }
+
+    .reglages-noeud .ligne-peinture.masque > .champ-peinture {
         opacity: 0.4;
     }
 
     .reglages-noeud .couleur-peinture {
         flex-shrink: 0;
-        width: 2rem;
-        height: 2rem;
+        width: 1rem;
+        height: 1rem;
         padding: 0;
-        border: 0.125rem solid var(--c-vif);
-        border-radius: 0.5rem;
+        border: none;
+        border-radius: 0.25rem;
+        background: none;
         cursor: var(--curseur-main, pointer);
     }
 
-    .reglages-noeud .opacite-peinture {
+    .reglages-noeud .couleur-peinture::-webkit-color-swatch-wrapper {
+        padding: 0;
+    }
+
+    .reglages-noeud .couleur-peinture::-webkit-color-swatch {
+        border: none;
+        border-radius: 0.25rem;
+    }
+
+    .reglages-noeud .couleur-peinture::-moz-color-swatch {
+        border: none;
+        border-radius: 0.25rem;
+    }
+
+    .reglages-noeud .champ-peinture input:not(.couleur-peinture) {
+        outline: none;
+        min-width: 0;
+        font-variant-numeric: tabular-nums;
+        cursor: var(--curseur-texte, text);
+    }
+
+    .reglages-noeud .hexa-peinture {
         width: 0;
         flex-grow: 1;
-        height: 2rem;
-        border: 0.125rem solid var(--c-vif);
-        border-radius: 0.5rem;
-        padding: 0.375rem;
-        font-variant-numeric: tabular-nums;
+        text-transform: uppercase;
+    }
 
-        --p-fonte: var(--p-champ);
+    .reglages-noeud .opacite-peinture {
+        flex-shrink: 0;
+        flex-direction: row;
+        align-items: center;
+        gap: 0.5rem;
+    }
+
+    /* Hors de * (dont --e-fonte), le pseudo-élément prend sa graisse directement */
+    .reglages-noeud .opacite-peinture::after {
+        content: "%";
+        opacity: 0.5;
+        font-weight: 700;
+    }
+
+    .reglages-noeud .opacite-peinture > input {
+        width: 3ch;
+        text-align: right;
+
+        -moz-appearance: textfield;
+    }
+
+    .reglages-noeud .opacite-peinture > input::-webkit-inner-spin-button,
+    .reglages-noeud .opacite-peinture > input::-webkit-outer-spin-button {
+        -webkit-appearance: none;
+        margin: 0;
     }
 
     .reglages-noeud .bouton-peinture {
@@ -48,11 +109,6 @@
         height: 2rem;
         border-radius: 0.5rem;
         cursor: var(--curseur-main, pointer);
-    }
-
-    .reglages-noeud .bouton-peinture:disabled {
-        opacity: 0.3;
-        cursor: var(--curseur-fleche, default);
     }
 
     .reglages-noeud .bascules-texte {
@@ -147,6 +203,9 @@
         return listes_filtrees.get(clef)
     }
 
+    // Code d une couleur sans son #, tel qu affiché
+    const hexa = (couleur) => (couleur ?? '').replace(/^#/, '').toUpperCase()
+
     const est_libre = (document, noeud) => document.trame.read(document.doc, noeud.id, 'direction') === 'libre'
 
     // Place affichée d un nœud dans son parent, en pixels du document (sans la rotation)
@@ -192,18 +251,17 @@
         // Les réglages qui ouvrent une rubrique : sans aucun, le format impose la mise en page
         const rubriques = [ 'direction', 'positionne', 'x', 'largeur_mode', 'hauteur_mode', 'marge_haut', 'ecart_vertical', 'rogner', 'peintures', 'rotation' ]
 
-        // Peintures, avec leur rang et leur opacité en pour cent
+        // Peintures, avec leur opacité en pour cent
         const peintures = Array.isArray(valeurs.peintures)
-            ? valeurs.peintures.map((peinture, index) => ({ ...peinture, index, pourcentage: Math.round(peinture.opacite * 100), titre_visibilite: peinture.visible ? "Masquer" : "Afficher", dernier: index === valeurs.peintures.length - 1 }))
+            ? valeurs.peintures.map((peinture) => ({ ...peinture, pourcentage: Math.round(peinture.opacite * 100), hexa: hexa(peinture.couleur), titre_visibilite: peinture.visible ? "Masquer" : "Afficher" }))
             : []
 
         // Ce que le format laisse faire des peintures : en ajouter ou en retirer (selon leur
-        // nombre), les ordonner, régler leur opacité ou les masquer
+        // nombre), régler leur opacité ou les masquer
         const liste_peintures  = proprietes.peintures
         const regles_peintures = liste_peintures?.type === 'list' ? {
             ajout       : peintures.length < (liste_peintures.max_items ?? Infinity),
             suppression : peintures.length > (liste_peintures.min_items ?? 0),
-            ordre       : peintures.length > 1,
             opacite     : liste_peintures.fields.opacite?.fixed === null,
             visible     : liste_peintures.fields.visible?.fixed === null
         } : {}
@@ -336,11 +394,67 @@
 
     $ajouter_peinture   = () => sur_peintures((document, id) => document.list_insert(id, 'peintures', 0, { type: 'couleur' }))
     $supprimer_peinture = (index) => sur_peintures((document, id) => document.list_remove(id, 'peintures', index))
-    $deplacer_peinture  = (index, vers) => sur_peintures((document, id) => document.list_move(id, 'peintures', index, vers))
     $basculer_peinture  = (index, visible) => sur_peintures((document, id) => document.list_update(id, 'peintures', index, { visible: !visible }))
 
+    // Le sélecteur écrit chaque changement. Échap (Chrome) le ramène à la couleur qu il avait à
+    // l ouverture, par un dernier input : ce retour est ignoré, et la dernière couleur choisie lui
+    // est rendue
+    const ouvertures_couleur = new WeakMap()
+
+    $ouvrir_couleur_peinture = (evenement) =>
+        ouvertures_couleur.set(evenement.target, { ouverture: evenement.target.value, choisie: null })
+
     $regler_couleur_peinture = (evenement, index) =>
-        sur_peintures((document, id) => document.list_update(id, 'peintures', index, { couleur: evenement.target.value }))
+    {
+        const champ = evenement.target
+        const etat  = ouvertures_couleur.get(champ)
+        if (etat?.choisie && champ.value === etat.ouverture)
+        {
+            champ.value = etat.choisie
+            return
+        }
+        if (etat)
+            etat.choisie = champ.value
+        sur_peintures((document, id) => document.list_update(id, 'peintures', index, { couleur: champ.value }))
+    }
+
+    // Code hexadécimal saisi, avec ou sans #, en 3 ou 6 chiffres ; refusé, le champ reprend la
+    // couleur actuelle (inchangée, elle ne le réécrirait pas)
+    $regler_hexa_peinture = (evenement, index, actuel) =>
+    {
+        const chiffres = evenement.target.value.trim().replace(/^#/, '').toLowerCase()
+        if (!/^([0-9a-f]{3}|[0-9a-f]{6})$/.test(chiffres))
+        {
+            evenement.target.value = actuel
+            return
+        }
+        const couleur = '#' + (chiffres.length === 3 ? [ ...chiffres ].map(chiffre => chiffre + chiffre).join('') : chiffres)
+        evenement.target.value = hexa(couleur)
+        sur_peintures((document, id) => document.list_update(id, 'peintures', index, { couleur }))
+    }
+
+    // Rangs des peintures, liste gardée tant que leur nombre ne change pas : la boucle des
+    // peintures ne se reconstruit, ce qui fermerait le sélecteur de couleur ouvert, qu à l ajout
+    // ou au retrait d une peinture ; chaque ligne lit ses valeurs dans $reglages_panneau
+    let rangs_peintures = []
+    $rangs_peintures_de = (reglages) =>
+    {
+        const nombre = reglages?.peintures?.length ?? 0
+        if (rangs_peintures.length !== nombre)
+            rangs_peintures = Array.from({ length: nombre }, (_, rang) => rang)
+        return rangs_peintures
+    }
+
+    // Un clic qui entre dans une valeur la sélectionne toute ; une fois dedans, il place le curseur
+    $entrer_valeur_peinture = (evenement) =>
+    {
+        const champ = evenement.target
+        if (evenement.button !== 0 || window.document.activeElement === champ)
+            return
+        evenement.preventDefault()
+        champ.focus()
+        champ.select()
+    }
 
     $regler_opacite_peinture = (evenement, index) =>
     {
@@ -570,6 +684,7 @@
 
 $reglages_panneau = $lire_reglages($selection_edition, $version_edition)
 $texte_panneau    = $lire_texte($texte_actif, $version_texte, $selection_edition)
+$rangs_peintures  = $rangs_peintures_de($reglages_panneau)
 
 <div .reglages-noeud>
     @if [! $reglages_panneau]
@@ -690,19 +805,17 @@ $texte_panneau    = $lire_texte($texte_actif, $version_texte, $selection_edition
                 $icone_action : icone-plus
                 $titre_action : "Ajouter une peinture (au-dessus des autres)"
             ]
-                @for-each [$peinture] of [$reglages_panneau.peintures]
-                    <div .ligne-peinture [! $peinture.visible] ? .masque>
-                        <input .couleur-peinture type="color" title="Couleur" value="$peinture.couleur" @change="$regler_couleur_peinture($event, $peinture.index)">
-                        @if [$reglages_panneau.regles_peintures.opacite]
-                            <input .opacite-peinture type="number" title="Opacité (%)" min="0" max="100" value="$peinture.pourcentage" @change="$regler_opacite_peinture($event, $peinture.index)">
-                        @if [$reglages_panneau.regles_peintures.ordre]
-                            <button .bouton-peinture type="button" title="Monter (au-dessus)" [$peinture.index = 0] ? disabled @click="$deplacer_peinture($peinture.index, $peinture.index - 1)">
-                                icone-fleche-haut
-                            <button .bouton-peinture type="button" title="Descendre (en dessous)" [$peinture.dernier] ? disabled @click="$deplacer_peinture($peinture.index, $peinture.index + 1)">
-                                icone-fleche-bas
+                @for-each [$rang] of [$rangs_peintures]
+                    <div .ligne-peinture [! $reglages_panneau.peintures[$rang].visible] ? .masque>
+                        <div .champ-peinture>
+                            <input .couleur-peinture type="color" title="Couleur" value="$reglages_panneau.peintures[$rang].couleur" @click="$ouvrir_couleur_peinture($event)" @input="$regler_couleur_peinture($event, $rang)">
+                            <input .hexa-peinture type="text" title="Code hexadécimal" aria-label="Code hexadécimal" maxlength="7" spellcheck="false" autocomplete="off" value="$reglages_panneau.peintures[$rang].hexa" @pointerdown="$entrer_valeur_peinture($event)" @change="$regler_hexa_peinture($event, $rang, $reglages_panneau.peintures[$rang].hexa)">
+                            @if [$reglages_panneau.regles_peintures.opacite]
+                                <label .opacite-peinture title="Opacité">
+                                    <input type="number" aria-label="Opacité (%)" min="0" max="100" inputmode="numeric" value="$reglages_panneau.peintures[$rang].pourcentage" @pointerdown="$entrer_valeur_peinture($event)" @change="$regler_opacite_peinture($event, $rang)">
                         @if [$reglages_panneau.regles_peintures.visible]
-                            <button .bouton-peinture type="button" title="$peinture.titre_visibilite" @click="$basculer_peinture($peinture.index, $peinture.visible)">
-                                icone-oeil [$peinture.visible]
+                            <button .bouton-peinture type="button" title="$reglages_panneau.peintures[$rang].titre_visibilite" @click="$basculer_peinture($rang, $reglages_panneau.peintures[$rang].visible)">
+                                icone-oeil [$reglages_panneau.peintures[$rang].visible]
                         @if [$reglages_panneau.regles_peintures.suppression]
-                            <button .bouton-peinture type="button" title="Supprimer" @click="$supprimer_peinture($peinture.index)">
-                                "×"
+                            <button .bouton-peinture type="button" title="Supprimer" @click="$supprimer_peinture($rang)">
+                                icone-moins

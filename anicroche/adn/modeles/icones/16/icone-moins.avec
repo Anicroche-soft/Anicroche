@@ -1,0 +1,9 @@
+@style [
+    .icone-moins {
+        width: 1rem;
+        height: 1rem;
+    }
+]
+
+<svg .icone .icone-moins viewBox="0 0 16 16">
+    <path d="M15 8H1">
