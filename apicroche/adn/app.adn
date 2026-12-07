@@ -270,18 +270,21 @@ types_formats : {
         nombre      : 0-N
         contraintes : {
             racine : {
-                direction    : { valeur : libre }
-                largeur_mode : { valeur : fixe }
-                largeur      : { valeur : 0 }
-                hauteur_mode : { valeur : fixe }
-                hauteur      : { valeur : 0 }
-                marge_haut   : { valeur : 0 }
-                marge_droite : { valeur : 0 }
-                marge_bas    : { valeur : 0 }
-                marge_gauche : { valeur : 0 }
-                rogner       : { valeur : :( }
+                direction        : { valeur : libre }
+                largeur_mode     : { valeur : fixe }
+                largeur          : { valeur : 0 }
+                hauteur_mode     : { valeur : fixe }
+                hauteur          : { valeur : 0 }
+                marge_haut       : { valeur : 0 }
+                marge_droite     : { valeur : 0 }
+                marge_bas        : { valeur : 0 }
+                marge_gauche     : { valeur : 0 }
+                # Libre : pas d écart entre ses enfants
+                ecart_vertical   : { valeur : 0 }
+                ecart_horizontal : { valeur : 0 }
+                rogner           : { valeur : :( }
                 # La peinture de la toile, son fond : une seule couleur, opaque
-                peintures    : {
+                peintures        : {
                     nombre : 1-1
                     champs : {
                         couleur : { defaut : "#ffffff" }
@@ -289,7 +292,7 @@ types_formats : {
                         visible : { valeur : :) }
                     }
                 }
-                enfants      : {
+                enfants          : {
                     positionne   : { valeur : :( }
                     largeur_mode : { valeurs : [ fixe, contenu ] }
                     hauteur_mode : { valeurs : [ fixe, contenu ] }
