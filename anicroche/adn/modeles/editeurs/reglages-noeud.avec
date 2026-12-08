@@ -287,14 +287,51 @@
 
     const est_libre = (document, noeud) => document.trame.read(document.doc, noeud.id, 'direction') === 'libre'
 
-    // Place affichée d un nœud dans son parent, en pixels du document (sans la rotation)
-    const place_affichee = (document, id, id_parent) =>
+    // Coordonnées montrées d un nœud : le coin en haut à gauche du cadre aligné sur la page qui
+    // l englobe, tourné ; le document garde celui du nœud sans sa rotation (qui tourne autour de
+    // son centre). Décalage de l un à l autre, en pixels du document (nul sans rotation, ou si le
+    // nœud n est pas affiché)
+    const decalage_cadre = (document, id) =>
+    {
+        const element = element_noeud(document, id)
+        const angle   = (document.trame.read(document.doc, id, 'rotation') ?? 0) * Math.PI / 180
+        if (!element || !angle)
+            return { x: 0, y: 0 }
+        const { largeur, hauteur } = $taille_noeud(element)
+        const cos = Math.abs(Math.cos(angle))
+        const sin = Math.abs(Math.sin(angle))
+        return {
+            x : (largeur - (largeur * cos + hauteur * sin)) / 2,
+            y : (hauteur - (largeur * sin + hauteur * cos)) / 2
+        }
+    }
+
+    const au_centieme = (valeur) => Math.round(valeur * 100) / 100
+
+    // Coordonnée écrite d un nœud tourné, au dix-millième : son cadre, à qui on retire le
+    // décalage, retombe exactement sur la valeur montrée (arrondie au centième), sans les restes
+    // d un arrondi plus grossier
+    const au_dix_millieme = (valeur) => Math.round(valeur * 10000) / 10000
+
+    // Coin du cadre affiché d un nœud dans son parent, en pixels du document, ou null s il n est
+    // pas affiché
+    const cadre_affiche = (document, id, id_parent) =>
     {
         const rect  = mesurer(element_noeud(document, id))
         const boite = mesurer(element_noeud(document, id_parent))
+        return rect && boite ? { x: rect.left - boite.left, y: rect.top - boite.top } : null
+    }
+
+    // Place d un nœud dans son parent à écrire dans le document pour qu il reste où il est affiché
+    // (voir decalage_cadre) : son cadre, au pixel près, comme les coordonnées montrées d un nœud
+    // du flux
+    const place_affichee = (document, id, id_parent) =>
+    {
+        const cadre    = cadre_affiche(document, id, id_parent)
+        const decalage = decalage_cadre(document, id)
         return {
-            x : rect && boite ? Math.round(rect.left - boite.left) : 0,
-            y : rect && boite ? Math.round(rect.top - boite.top) : 0
+            x : cadre ? au_dix_millieme(Math.round(cadre.x) - decalage.x) : 0,
+            y : cadre ? au_dix_millieme(Math.round(cadre.y) - decalage.y) : 0
         }
     }
 
@@ -333,12 +370,21 @@
         // s il n est pas affiché)
         if (proprietes.positionne)
             valeurs.positionne = $noeud_positionne(document, noeud.id)
+        // Les coordonnées montrées sont celles du coin du cadre qui l englobe (voir
+        // decalage_cadre)
         if (disponibles.x && noeud.parent && !$noeud_positionne(document, noeud.id))
         {
-            const affiche = element_noeud(document, noeud.id) && element_noeud(document, noeud.parent.id)
-            const place   = affiche ? place_affichee(document, noeud.id, noeud.parent.id) : { x: null, y: null }
-            valeurs.x = place.x
-            valeurs.y = place.y
+            const cadre = cadre_affiche(document, noeud.id, noeud.parent.id)
+            valeurs.x = cadre ? Math.round(cadre.x) : null
+            valeurs.y = cadre ? Math.round(cadre.y) : null
+        }
+        else if (disponibles.x)
+        {
+            const decalage = decalage_cadre(document, noeud.id)
+            if (Number.isFinite(valeurs.x))
+                valeurs.x = au_centieme(valeurs.x + decalage.x)
+            if (Number.isFinite(valeurs.y))
+                valeurs.y = au_centieme(valeurs.y + decalage.y)
         }
 
         // Valeurs permises par le format, pour les réglages qui en ont
@@ -535,7 +581,16 @@
         regler({ [nom]: valeur })
     }
 
-    $regler_nombre = () => regler({ [nom_reglage()]: nombre() })
+    // Une coordonnée saisie est celle du coin du cadre qui englobe le nœud : chacun reçoit la
+    // sienne, sans sa rotation (voir decalage_cadre)
+    $regler_nombre = () =>
+    {
+        const nom    = nom_reglage()
+        const valeur = nombre()
+        if ((nom !== 'x' && nom !== 'y') || valeur === null)
+            return regler({ [nom]: valeur })
+        regler_chacun((id, document) => ({ [nom]: au_dix_millieme(valeur - decalage_cadre(document, id)[nom]) }))
+    }
 
     // Rotation en degrés, ramenée entre 0 et 360 (exclu)
     $regler_rotation = () =>

@@ -150,6 +150,14 @@
         color: var(--c-cadre, var(--c-vif));
     }
 
+    /* Un cadre créé déjà visible (survol d un autre nœud, voir suivre_cadres) apparaît lui aussi
+       en douceur */
+    @starting-style {
+        .page-atelier .cadre-atelier.visible {
+            color: transparent;
+        }
+    }
+
     .page-atelier :is(.cadre-survol, .cadre-autre) {
         --tirets-horizontaux: repeating-linear-gradient(to right, black 0 var(--l-tiret), transparent var(--l-tiret) calc(2 * var(--l-tiret)));
         --tirets-verticaux:   repeating-linear-gradient(to bottom, black 0 var(--l-tiret), transparent var(--l-tiret) calc(2 * var(--l-tiret)));
@@ -2021,8 +2029,9 @@
 
     // ─── Contours : sélection, survol, dépôt ─────────────────────────────────
 
-    // Nœud sous le pointeur (souris ou stylet) : le plus profond, ou la boîte dont le nom est
-    // survolé ; ni la racine, ni rien hors de la toile
+    // Nœud sous le pointeur (souris ou stylet) : le plus profond, la boîte dont le nom est
+    // survolé, ou celui dont l entrée de l arborescence l est (hors d un glisser) ; ni la racine,
+    // ni rien d autre hors de la toile
     let cadres  = null
     let survole = null
     // Derniers nœuds des cadres de survol et de dépôt : un cadre qui s efface les suit encore
@@ -2032,9 +2041,12 @@
     {
         if (evenement.pointerType === 'touch')
             return
-        const cible = evenement.target
-        const nom   = cible?.closest?.('.toile-atelier .nom-boite')
-        survole = nom ? element_toile(nom.dataset.boite) : cible?.closest?.('.toile-atelier .noeud.en-edition:not([data-id="root"])') ?? null
+        const cible  = evenement.target
+        const nom    = cible?.closest?.('.toile-atelier .nom-boite')
+        const entree = glisser_arbre?.demarre ? null : cible?.closest?.('.arbre-atelier .entree-arbre:not([data-id="root"])')
+        survole = nom    ? element_toile(nom.dataset.boite)
+            : entree     ? element_toile(entree.dataset.id)
+            : cible?.closest?.('.toile-atelier .noeud.en-edition:not([data-id="root"])') ?? null
     }
 
     // Marge en pixels : une longueur en px ou en rem, ou une variable CSS du calque qui en vaut
@@ -2126,6 +2138,10 @@
     // zone tracée (voir apercu_zone)
     const cadres_membres = new Map()
     const cadres_apercu  = new Map()
+    // Cadres de survol : un par nœud, pour que celui qu on quitte s efface sur lui pendant que
+    // celui du suivant apparaît (le cadre .cadre-survol du gabarit, jamais visible, marque leur
+    // place dans le calque)
+    const cadres_survol  = new Map()
 
     // Au-delà de cette durée (en ms, plus que --d-animation), un cadre effacé est retiré
     const DUREE_EFFACEMENT = 1000
@@ -2182,7 +2198,6 @@
         if (!cadres)
             return
         const depot = deplacement?.cible_marquee ?? null
-        derniers.survol = survole ?? derniers.survol
         derniers.depot  = depot ?? derniers.depot
         const membres = selection?.multiple ? selection.membres.map(membre => membre.element) : []
         suivre_cadres(cadres_membres, visees_par_id(membres), creer_cadre('cadre-atelier cadre-membre', cadres.selection))
@@ -2191,7 +2206,8 @@
         suivre_cadres(cadres_apercu, visees_par_id(apercu), creer_cadre('cadre-atelier cadre-survol', cadres.survol))
         // Pendant le tracé d une zone, le survol cède la place à son aperçu
         const selectionne = selection?.membres.some(membre => membre.element === survole)
-        placer_sur(cadres.survol, derniers.survol, 'var(--l-contour)', !!survole && !selectionne && !zone?.cadre)
+        const survol      = !!survole?.isConnected && !selectionne && !zone?.cadre
+        suivre_cadres(cadres_survol, visees_par_id(survol ? [ survole ] : []), creer_cadre('cadre-atelier cadre-survol', cadres.survol))
         placer_sur(cadres.depot, derniers.depot, 'var(--l-contour)', !!depot)
         contraster_cadres(selection)
     }
@@ -2341,7 +2357,8 @@
         const commun = apercu.length > 1 ? contraste_commun(apercu.map(suivi => suivi.element)) : null
         for (const suivi of apercu)
             commun ? poser_contraste(suivi.cadre, commun) : poser(suivi.cadre, suivi.element)
-        poser(cadres.survol, derniers.survol)
+        for (const suivi of cadres_survol.values())
+            poser(suivi.cadre, suivi.element)
         poser(cadres.depot, derniers.depot)
     }
 
@@ -3842,6 +3859,7 @@
         cadres   = null
         oublier_cadres(cadres_membres)
         oublier_cadres(cadres_apercu)
+        oublier_cadres(cadres_survol)
         survole  = null
         Object.assign(derniers, { survol: null, depot: null })
         $outil_atelier = 'selection'
