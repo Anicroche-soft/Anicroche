@@ -100,8 +100,11 @@
 # ne l'est pas
 # Sans $commandes, ses commandes de zoom ne s'affichent pas : la page les place elle-même, et le
 # plan reçoit ses ordres par l'événement commande-plan ({ facteur } ou { zoom } autour du centre,
-# { cadrer } sur le contenu, { centrer : élément } sur un élément du contenu, au même zoom), et
-# annonce son zoom par l'événement vue-plan ({ pourcentage }), qui remonte jusqu'à elle
+# { cadrer } sur le contenu, { centrer : élément } sur un élément du contenu, au même zoom,
+# { placer : élément ou liste d'éléments, zoom, x, y } : à ce zoom, le milieu du haut de leur
+# cadre au point (x, y) de l'écran), et annonce son zoom par l'événement vue-plan
+# ({ pourcentage }), qui remonte jusqu'à elle. Molette, commandes et ordres déplacent la vue en
+# douceur ; glisser (souris, stylet, doigts) la fait suivre le pointeur exactement
 # $zone : fonction qui donne la partie de l'écran où le plan se voit ({ left, top, right, bottom },
 # en pixels de l'écran, sans marge à ajouter), quand d'autres éléments le recouvrent : le cadrage
 # et le zoom des commandes s'y rapportent
@@ -199,18 +202,149 @@
         }, 300)
     }
 
-    // Zoom autour d un point de l écran, qui reste sous le pointeur
+    const borner_zoom = (zoom) => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, zoom))
+
+    // Vue zoomée autour d un point du plan (px, py, en pixels de l écran depuis son coin), qui
+    // reste en place
+    const vue_zoomee = (depart, facteur, px, py) =>
+    {
+        const zoom = borner_zoom(depart.zoom * facteur)
+        const reel = zoom / depart.zoom
+        return { x: px - (px - depart.x) * reel, y: py - (py - depart.y) * reel, zoom }
+    }
+
+    // Zoom immédiat autour d un point de l écran, qui reste sous le pointeur (pincement)
     const zoomer_autour = (facteur, client_x, client_y) =>
     {
-        const boite  = element.getBoundingClientRect()
-        const px     = client_x - boite.left
-        const py     = client_y - boite.top
-        const zoom   = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, vue.zoom * facteur))
-        const reel   = zoom / vue.zoom
-        vue.x        = px - (px - vue.x) * reel
-        vue.y        = py - (py - vue.y) * reel
-        vue.zoom     = zoom
+        const boite = element.getBoundingClientRect()
+        Object.assign(vue, vue_zoomee(vue, facteur, client_x - boite.left, client_y - boite.top))
         appliquer()
+    }
+
+    // ─── Mouvements fluides ──────────────────────────────────────────────────
+
+    // Les déplacements et les zooms de la vue glissent jusqu à leur but. Ceux de la molette (et
+    // du pavé tactile) se rattrapent en continu : à chaque image, la vue parcourt une part de ce
+    // qui reste, le zoom autour du dernier point visé ; ceux des commandes (zoom, cadrage,
+    // centrage, placement) suivent une courbe d une durée fixe, le point du contenu au milieu
+    // du plan allant en ligne droite et le zoom d un même rapport à chaque instant. Glisser
+    // (souris, stylet, doigts) suit le pointeur exactement : il arrête le mouvement en cours
+    const DUREE_COURBE    = 350
+    const LISSAGE_MOLETTE = 60
+
+    // { molette : { dx, dy, log, px, py } } ou { courbe : { depart, but, debut } }
+    let mouvement = null
+    let image     = null
+
+    const arreter_mouvement = () =>
+    {
+        cancelAnimationFrame(image)
+        image     = null
+        mouvement = null
+    }
+
+    // Vue où mène le mouvement en cours (la vue elle-même sans mouvement)
+    const vue_visee = () =>
+    {
+        if (mouvement?.courbe)
+            return { ...mouvement.courbe.but }
+        if (mouvement?.molette)
+        {
+            const { dx, dy, log, px, py } = mouvement.molette
+            const zoomee = vue_zoomee(vue, Math.exp(log), px, py)
+            return { x: zoomee.x + dx, y: zoomee.y + dy, zoom: zoomee.zoom }
+        }
+        return { ...vue }
+    }
+
+    const adoucir = (t) => 1 - (1 - t) ** 3
+
+    let precedente = null
+
+    const animer = (maintenant) =>
+    {
+        image = null
+        if (!element || !mouvement)
+            return
+        const ecoule = precedente === null ? 16 : Math.min(64, maintenant - precedente)
+        precedente   = maintenant
+
+        if (mouvement.courbe)
+        {
+            const { depart, but, debut } = mouvement.courbe
+            const t  = Math.min(1, (maintenant - (debut ?? maintenant)) / DUREE_COURBE)
+            mouvement.courbe.debut ??= maintenant
+            const k  = adoucir(t)
+            // Point du contenu au milieu du plan, au départ et au but
+            const mx = element.clientWidth / 2
+            const my = element.clientHeight / 2
+            const cx = (mx - depart.x) / depart.zoom + ((mx - but.x) / but.zoom - (mx - depart.x) / depart.zoom) * k
+            const cy = (my - depart.y) / depart.zoom + ((my - but.y) / but.zoom - (my - depart.y) / depart.zoom) * k
+            const zoom = depart.zoom * (but.zoom / depart.zoom) ** k
+            Object.assign(vue, t >= 1 ? but : { x: mx - cx * zoom, y: my - cy * zoom, zoom })
+            appliquer()
+            if (t >= 1)
+                return arreter_mouvement()
+        }
+        else
+        {
+            const reste = mouvement.molette
+            const k     = 1 - Math.exp(-ecoule / LISSAGE_MOLETTE)
+            const fin   = Math.abs(reste.dx) < 0.2 && Math.abs(reste.dy) < 0.2 && Math.abs(reste.log) < 0.0005
+            const part  = fin ? 1 : k
+            Object.assign(vue, vue_zoomee(vue, Math.exp(reste.log * part), reste.px, reste.py))
+            vue.x += reste.dx * part
+            vue.y += reste.dy * part
+            reste.dx  -= reste.dx * part
+            reste.dy  -= reste.dy * part
+            reste.log -= reste.log * part
+            appliquer()
+            if (fin)
+                return arreter_mouvement()
+        }
+        image = requestAnimationFrame(animer)
+    }
+
+    const lancer = () =>
+    {
+        if (image !== null)
+            return
+        precedente = null
+        image = requestAnimationFrame(animer)
+    }
+
+    // Va à une vue : en suivant une courbe, ou d un coup (fluide faux : au montage)
+    const aller_vers = (but, fluide = true) =>
+    {
+        const vise = { x: but.x, y: but.y, zoom: borner_zoom(but.zoom) }
+        if (!fluide || !element)
+        {
+            arreter_mouvement()
+            Object.assign(vue, vise)
+            return appliquer()
+        }
+        mouvement = { courbe: { depart: { ...vue }, but: vise, debut: null } }
+        lancer()
+    }
+
+    // Ajoute un pas de molette au reste à parcourir (une courbe en cours s arrête là où elle en
+    // est) : un déplacement, ou un zoom autour d un point du plan
+    const ajouter_molette = (dx, dy, facteur = 1, px = 0, py = 0) =>
+    {
+        if (!mouvement?.molette)
+            mouvement = { molette: { dx: 0, dy: 0, log: 0, px, py } }
+        const reste = mouvement.molette
+        reste.dx += dx
+        reste.dy += dy
+        if (facteur !== 1)
+        {
+            // Le reste du zoom est repris autour du nouveau point, sans dépasser les bornes
+            reste.px   = px
+            reste.py   = py
+            const vise = borner_zoom(vue.zoom * Math.exp(reste.log) * facteur)
+            reste.log  = Math.log(vise / vue.zoom)
+        }
+        lancer()
     }
 
     // Partie du plan où le contenu se voit, donnée par $zone, sinon le plan moins sa marge
@@ -222,18 +356,19 @@
             : { x: MARGE, y: MARGE, largeur: Math.max(1, boite.width - 2 * MARGE), hauteur: Math.max(1, boite.height - 2 * MARGE) }
     }
 
+    // Zoom autour du milieu de la partie visible, depuis la vue visée (deux clics rapides
+    // s ajoutent)
     $zoomer_plan = (facteur) =>
     {
         if (!element)
             return
-        const boite = element.getBoundingClientRect()
-        const cadre = cadre_visible(boite)
-        zoomer_autour(facteur, boite.left + cadre.x + cadre.largeur / 2, boite.top + cadre.y + cadre.hauteur / 2)
+        const cadre = cadre_visible(element.getBoundingClientRect())
+        aller_vers(vue_zoomee(vue_visee(), facteur, cadre.x + cadre.largeur / 2, cadre.y + cadre.hauteur / 2))
     }
 
     // Cadre la vue sur le contenu (sans l agrandir au-delà de 100 %), ou place l origine au
-    // centre d un plan vide
-    $cadrer_plan = () =>
+    // centre d un plan vide ; d un coup au montage (fluide faux)
+    $cadrer_plan = (fluide = true) =>
     {
         if (!element)
             return
@@ -243,10 +378,7 @@
             .map(noeud => noeud.getBoundingClientRect())
             .filter(rect => rect.width > 0 || rect.height > 0)
         if (!elements.length)
-        {
-            Object.assign(vue, { x: cadre.x + cadre.largeur / 2, y: cadre.y + cadre.hauteur / 2, zoom: 1 })
-            return appliquer()
-        }
+            return aller_vers({ x: cadre.x + cadre.largeur / 2, y: cadre.y + cadre.hauteur / 2, zoom: 1 }, fluide)
 
         // Rectangles de l écran ramenés au plan
         const vers_plan = (x, y) => [ (x - boite.left - vue.x) / vue.zoom, (y - boite.top - vue.y) / vue.zoom ]
@@ -256,10 +388,11 @@
         const hauteur = Math.max(1, bas - haut)
         const zoom    = Math.max(ZOOM_MIN, Math.min(1, cadre.largeur / largeur, cadre.hauteur / hauteur))
 
-        vue.zoom = zoom
-        vue.x    = cadre.x + cadre.largeur / 2 - (gauche + largeur / 2) * zoom
-        vue.y    = cadre.y + cadre.hauteur / 2 - (haut + hauteur / 2) * zoom
-        appliquer()
+        aller_vers({
+            x    : cadre.x + cadre.largeur / 2 - (gauche + largeur / 2) * zoom,
+            y    : cadre.y + cadre.hauteur / 2 - (haut + hauteur / 2) * zoom,
+            zoom
+        }, fluide)
     }
 
     // Vue gardée, sinon cadrage dès que le contenu s affiche (ou au bout d une seconde)
@@ -269,21 +402,18 @@
         {
             const gardee = clef_vue ? JSON.parse(localStorage.getItem(clef_vue) ?? 'null') : null
             if ([ gardee?.x, gardee?.y, gardee?.zoom ].every(Number.isFinite))
-            {
-                Object.assign(vue, gardee)
-                return appliquer()
-            }
+                return aller_vers(gardee, false)
         }
         catch {}
 
-        $cadrer_plan()
+        $cadrer_plan(false)
         const essayer = () =>
         {
             if (!calque.querySelector('.noeud:not([data-id="root"])'))
                 return
             observateur?.disconnect()
             observateur = null
-            requestAnimationFrame(() => $cadrer_plan())
+            requestAnimationFrame(() => $cadrer_plan(false))
         }
         observateur = new MutationObserver(essayer)
         observateur.observe(calque, { childList: true, subtree: true })
@@ -298,25 +428,57 @@
         evenement.preventDefault()
         const ligne = evenement.deltaMode === 1 ? 16 : evenement.deltaMode === 2 ? element.clientHeight : 1
         if (evenement.ctrlKey || evenement.metaKey)
-            return zoomer_autour(Math.exp(-evenement.deltaY * ligne * 0.01), evenement.clientX, evenement.clientY)
+        {
+            const boite = element.getBoundingClientRect()
+            return ajouter_molette(0, 0, Math.exp(-evenement.deltaY * ligne * 0.01), evenement.clientX - boite.left, evenement.clientY - boite.top)
+        }
         // Maj et molette : défilement horizontal, que certains navigateurs laissent vertical
         const horizontal = evenement.shiftKey && !evenement.deltaX
-        vue.x -= (horizontal ? evenement.deltaY : evenement.deltaX) * ligne
-        vue.y -= (horizontal ? 0 : evenement.deltaY) * ligne
-        appliquer()
+        ajouter_molette(-(horizontal ? evenement.deltaY : evenement.deltaX) * ligne, -(horizontal ? 0 : evenement.deltaY) * ligne)
     }
 
-    // Centre la partie visible du plan sur un élément de son contenu, au même zoom
+    // Point du contenu (en pixels du plan) sous un point de l écran
+    const vers_contenu = (client_x, client_y) =>
+    {
+        const boite = element.getBoundingClientRect()
+        return { x: (client_x - boite.left - vue.x) / vue.zoom, y: (client_y - boite.top - vue.y) / vue.zoom }
+    }
+
+    // Rectangle à l écran d un élément du contenu, ou de plusieurs (celui qui les contient)
+    const rect_cibles = (cibles) =>
+    {
+        const rects = [].concat(cibles).filter(cible => cible?.isConnected && element.contains(cible)).map(cible => cible.getBoundingClientRect())
+        if (!rects.length)
+            return null
+        const left = Math.min(...rects.map(rect => rect.left))
+        const top  = Math.min(...rects.map(rect => rect.top))
+        return { left, top, width: Math.max(...rects.map(rect => rect.right)) - left, height: Math.max(...rects.map(rect => rect.bottom)) - top }
+    }
+
+    // Centre la partie visible du plan sur un élément de son contenu, au zoom visé
     const centrer_sur = (cible) =>
     {
-        if (!element || !cible?.isConnected || !element.contains(cible))
+        const rect = element ? rect_cibles(cible) : null
+        if (!rect)
+            return
+        const cadre  = cadre_visible(element.getBoundingClientRect())
+        const centre = vers_contenu(rect.left + rect.width / 2, rect.top + rect.height / 2)
+        const zoom   = vue_visee().zoom
+        aller_vers({ x: cadre.x + cadre.largeur / 2 - centre.x * zoom, y: cadre.y + cadre.hauteur / 2 - centre.y * zoom, zoom })
+    }
+
+    // Place un élément du contenu, ou plusieurs (le cadre qui les contient) : la vue prend ce
+    // zoom (borné), et le milieu du haut de leur cadre à l écran (rotation comprise) vient au
+    // point (x, y) de l écran
+    const placer_element = (cibles, zoom, x, y) =>
+    {
+        const rect = element ? rect_cibles(cibles) : null
+        if (!rect)
             return
         const boite = element.getBoundingClientRect()
-        const cadre = cadre_visible(boite)
-        const rect  = cible.getBoundingClientRect()
-        vue.x += boite.left + cadre.x + cadre.largeur / 2 - (rect.left + rect.width / 2)
-        vue.y += boite.top + cadre.y + cadre.hauteur / 2 - (rect.top + rect.height / 2)
-        appliquer()
+        const haut  = vers_contenu(rect.left + rect.width / 2, rect.top)
+        const vise  = borner_zoom(zoom)
+        aller_vers({ x: x - boite.left - haut.x * vise, y: y - boite.top - haut.y * vise, zoom: vise })
     }
 
     // Le fond (ou le calque, sans taille) déplace la vue ; un nœud, ou un élément du contenu
@@ -331,6 +493,9 @@
             return
         if (tactile && pointeurs.size === 0 && !sur_le_fond(evenement.target))
             return
+
+        // Le geste prend la vue là où elle en est
+        arreter_mouvement()
 
         // Le clic du milieu et Espace ne font que déplacer la vue : l appui ne va pas plus loin
         // (base.avec désélectionnerait), et le clic qui suit le relâchement est bloqué
@@ -432,11 +597,13 @@
 
     const sur_commande = (evenement) =>
     {
-        const { cadrer, centrer, facteur, zoom } = evenement.detail ?? {}
+        const { cadrer, centrer, placer, facteur, zoom, x, y } = evenement.detail ?? {}
         if (cadrer)
             return $cadrer_plan()
         if (centrer)
             return centrer_sur(centrer)
+        if (placer)
+            return placer_element(placer, zoom, x, y)
         if (Number.isFinite(facteur))
             return $zoomer_plan(facteur)
         if (Number.isFinite(zoom))
@@ -489,6 +656,7 @@
         media_densite = null
         window.removeEventListener('keydown', sur_touche)
         window.removeEventListener('keyup', sur_touche)
+        arreter_mouvement()
         element = null
         calque  = null
         grille  = null

@@ -11,7 +11,7 @@
     .reglages-noeud .ligne-peinture {
         flex-direction: row;
         align-items: center;
-        gap: 0.25rem;
+        gap: 0.5rem;
     }
 
     /* Ligne de champs de réglage (coordonnées), espacés comme les rangées */

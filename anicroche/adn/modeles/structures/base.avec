@@ -1008,6 +1008,19 @@
         return true
     }
 
+    // Règle la hauteur du tiroir ouvert, comme $ouvrir_tiroir(nom, haut) : son haut à haut
+    // pixels du haut de l écran (agrandi, il revient à cette hauteur)
+    $placer_tiroir = (haut) =>
+    {
+        const tiroir = tiroir_ouvert()
+        if (!tiroir || !Number.isFinite(haut))
+            return false
+        tiroir.classList.add('positionne')
+        tiroir.classList.remove('agrandi')
+        tiroir.style.setProperty('--haut-tiroir', `${Math.max(0, haut)}px`)
+        return true
+    }
+
     // Ferme le tiroir ouvert, avec son animation
     $fermer_tiroir = () =>
     {

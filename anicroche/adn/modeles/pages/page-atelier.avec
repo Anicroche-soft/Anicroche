@@ -306,7 +306,7 @@
         border-style: dashed;
     }
 
-    /* Trois cartes flottent sur la toile, à 1rem des bords, au fond translucide et flou
+    /* Trois cartes flottent sur la toile, à 0.5rem des bords, au fond translucide et flou
        (comme le menu et les notifications) : à gauche les actions (retour, historique, état de
        l enregistrement), l arborescence et les toiles ; à droite les réglages et le zoom ; en
        bas les outils */
@@ -346,37 +346,37 @@
        de gauche (ses actions seulement) garde sa taille, pour laisser la toile */
     .page-atelier .carte-gauche,
     .page-atelier .carte-droite {
-        top: 1rem;
+        top: 0.5rem;
         width: 17rem;
-        max-width: calc(100% - 2rem);
-        max-height: calc(100% - 2rem);
+        max-width: calc(100% - 1rem);
+        max-height: calc(100% - 1rem);
     }
 
     .grand .page-atelier .carte-gauche,
     .grand .page-atelier .carte-droite {
-        bottom: 1rem;
+        bottom: 0.5rem;
     }
 
-    /* Notifications (flux) dans le coin en haut à gauche, à 1rem des cartes (flux a une marge
-       intérieure de 0.5rem) : à droite de la carte de gauche sur grand écran, jusqu à celle
-       des réglages ; sous la barre des actions sur petit écran (1.5rem de haut, plus sa marge
-       intérieure) */
+    /* Notifications (flux) dans le coin en haut à gauche, à 0.5rem du bord et des cartes (flux a
+       une marge intérieure de 0.5rem) : à droite de la carte de gauche sur grand écran (0.5rem
+       du bord, 17rem de large), jusqu à celle des réglages ; sous la barre des actions sur petit
+       écran (0.5rem du bord, 1.5rem de haut plus sa marge intérieure) */
     :root:has(.page-atelier .carte-gauche) .flux {
-        top: 0.5rem;
-        left: 18.5rem;
-        right: 18.5rem;
+        top: 0;
+        left: 17.5rem;
+        right: 17.5rem;
     }
 
     :root.petit:has(.page-atelier .carte-gauche) .flux {
-        top: 4rem;
-        left: 0.5rem;
-        right: 0.5rem;
+        top: 3rem;
+        left: 0;
+        right: 0;
     }
 
     /* Sur petit écran, la carte de gauche (ses actions) devient une barre en haut, sur toute la
        largeur, resserrée comme la barre des outils */
     .petit .page-atelier .carte-gauche {
-        right: 1rem;
+        right: 0.5rem;
         width: auto;
         max-width: none;
 
@@ -394,12 +394,12 @@
     }
 
     .page-atelier .carte-gauche {
-        left: 1rem;
+        left: 0.5rem;
         gap: 1rem;
     }
 
     .page-atelier .carte-droite {
-        right: 1rem;
+        right: 0.5rem;
     }
 
     .page-atelier .carte-atelier > .defilement {
@@ -445,10 +445,10 @@
     /* Carte des outils, resserrée autour de la barre : une marge de 0.5rem, et un rayon de
        celui des boutons plus la marge */
     .page-atelier .carte-bas {
-        bottom: 1rem;
+        bottom: 0.5rem;
         left: 50%;
         transform: translateX(-50%);
-        max-width: calc(100% - 2rem);
+        max-width: calc(100% - 1rem);
 
         padding: 0.5rem;
         border-radius: 1rem;
@@ -488,6 +488,14 @@
     .page-atelier .entree-toile {
         position: relative;
         flex-shrink: 0;
+    }
+
+    /* Au toucher, un appui long sur une toile ou une entrée de l arborescence la saisit (voir
+       armer_appui_long) : ni sélection de texte, ni menu du système */
+    .page-atelier :is(.entree-toile, .entree-arbre) {
+        user-select: none;
+        -webkit-user-select: none;
+        -webkit-touch-callout: none;
     }
 
     /* Nom de la toile affichée, à côté de son icône */
@@ -763,7 +771,7 @@
         window.document.querySelector('.toile-atelier .plan-infini')
             ?.dispatchEvent(new CustomEvent('commande-plan', { detail: commande }))
 
-    // Partie du plan que les cartes laissent voir, à 1rem d elles (passée au plan, pour son
+    // Partie du plan que les cartes laissent voir, à 0.5rem d elles (passée au plan, pour son
     // cadrage et son zoom) : une carte plus haute que la moitié du plan (de côté, sur grand
     // écran) le borne à gauche ou à droite, une autre en haut ou en bas
     $zone_visible_atelier = () =>
@@ -789,7 +797,7 @@
             else
                 zone.bottom = Math.min(zone.bottom, rect.top)
         }
-        const marge = parseFloat(getComputedStyle(window.document.documentElement).fontSize) || 16
+        const marge = (parseFloat(getComputedStyle(window.document.documentElement).fontSize) || 16) / 2
         return { left: zone.left + marge, top: zone.top + marge, right: zone.right - marge, bottom: zone.bottom - marge }
     }
 
@@ -815,9 +823,42 @@
         if (!$document_atelier)
             return
         if (evenement.shiftKey && id !== 'root')
-            $basculer_noeud($document_atelier, id)
-        else
-            $selectionner_noeud($document_atelier, id)
+            return $basculer_noeud($document_atelier, id)
+        $selectionner_noeud($document_atelier, id)
+        montrer_selection()
+    }
+
+    // Sur petit écran, tiroir ouvert (toiles ou réglages), les nœuds sélectionnés (pas la toile)
+    // se montrent entre la barre du haut et le tiroir : centrés, le haut de leur cadre à 0.5rem
+    // sous la barre, à 0.5rem au moins des bords, et pas plus hauts qu un tiers de l écran (sans
+    // dépasser 100 %) ; le tiroir commence 0.5rem sous eux. Le plan y va en douceur : leur bas
+    // se calcule d après le zoom visé
+    const montrer_selection = () =>
+    {
+        if ($format === 'grand' || !$document_atelier || $selection_edition?.document !== $document_atelier)
+            return
+        const elements = $selection_edition.ids.filter(id => id !== 'root').map(element_toile).filter(Boolean)
+        const plan     = elements[0]?.closest('.plan-infini')
+        const barre    = window.document.querySelector('.page-atelier .carte-gauche')
+        if (!plan || !barre)
+            return
+        const rects   = elements.map(element => element.getBoundingClientRect())
+        const marge   = (parseFloat(getComputedStyle(window.document.documentElement).fontSize) || 16) / 2
+        const boite   = plan.getBoundingClientRect()
+        const actuel  = zoom_plan(plan)
+        const largeur = Math.max(1, (Math.max(...rects.map(rect => rect.right)) - Math.min(...rects.map(rect => rect.left))) / actuel)
+        const hauteur = Math.max(1, (Math.max(...rects.map(rect => rect.bottom)) - Math.min(...rects.map(rect => rect.top))) / actuel)
+        const zoom    = Math.max(0.1, Math.min(1, (boite.width - 2 * marge) / largeur, (window.innerHeight / 3) / hauteur))
+        const haut    = barre.getBoundingClientRect().bottom + marge
+        commander_plan({ placer: elements, zoom, x: boite.left + boite.width / 2, y: haut })
+        $placer_tiroir(haut + hauteur * zoom + marge)
+    }
+
+    // Tiroirs des toiles et des réglages (petit écran) : ouverts, ils montrent la sélection
+    $ouvrir_tiroir_atelier = (nom) =>
+    {
+        if ($ouvrir_tiroir(nom))
+            montrer_selection()
     }
 
     // Nœuds pliés dans l arborescence (leurs descendants sont cachés), oubliés avec la toile
@@ -932,6 +973,8 @@
         $etat_atelier = 'prete'
     }
 
+    // Le tiroir des toiles (petit écran) reste ouvert : on y voit la toile choisie, et on peut
+    // en choisir une autre
     $choisir_toile = (rang) =>
     {
         if (rang !== $toile_atelier)
@@ -943,7 +986,6 @@
         }
         $toile_atelier  = rang
         $toile_affichee = $toiles_atelier[rang] ?? null
-        $fermer_tiroir()
     }
 
     // Une toile vide s ajoute à la suite, dans la langue d origine de l anicroche, et s affiche
@@ -969,12 +1011,42 @@
         $notifier("Toile ajoutée")
     }
 
+    // ─── Appui long au toucher ───────────────────────────────────────────────
+
+    // Au toucher, un glisser de la carte de gauche (toile, entrée de l arborescence) ne démarre
+    // qu après un appui long, sans bouger : bouger avant laisse la liste défiler (le glisser est
+    // abandonné). Une fois saisi, le doigt ne fait plus défiler (touchmove annulé), et le menu du
+    // système ne s ouvre pas
+    const DELAI_APPUI_LONG = 450
+
+    // Démarre le glisser au bout du délai ; renvoie le minuteur, à annuler à la fin du glisser
+    const armer_appui_long = (demarrer) => setTimeout(() =>
+    {
+        demarrer()
+        navigator.vibrate?.(10)
+    }, DELAI_APPUI_LONG)
+
+    const glisser_tactile = () => !!(glisser_toile?.tactile || glisser_arbre?.tactile)
+
+    const bloquer_defilement_glisser = (evenement) =>
+    {
+        if ((glisser_toile?.tactile && glisser_toile.demarre) || (glisser_arbre?.tactile && glisser_arbre.demarre))
+            evenement.preventDefault()
+    }
+
+    const bloquer_menu_glisser = (evenement) =>
+    {
+        if (glisser_tactile())
+            evenement.preventDefault()
+    }
+
     // ─── Ordre des toiles ────────────────────────────────────────────────────
 
     // Une toile se glisse à la souris vers un emplacement, entre deux toiles ou aux bouts de la
     // rangée : celui le plus proche du pointeur, marqué par une barre (avant une toile, ou après
     // la dernière). Lâchée ailleurs qu à sa place, sa source change de position (l API refuse
-    // une fois une version parue ou programmée). Au toucher, la rangée défile
+    // une fois une version parue ou programmée). Au toucher, elle se saisit par un appui long
+    // (voir armer_appui_long), et la rangée défile sinon
     let glisser_toile = null
 
     const finir_glisser_toile = () =>
@@ -984,14 +1056,24 @@
         window.removeEventListener('pointercancel', sur_relache_toile)
         marquer_emplacement(null)
         window.document.querySelector('.rangee-toiles')?.classList.remove('glisser-toiles')
+        clearTimeout(glisser_toile?.appui)
         glisser_toile = null
+    }
+
+    const demarrer_glisser_toile = () =>
+    {
+        glisser_toile.demarre = true
+        window.document.querySelector('.rangee-toiles')?.classList.add('glisser-toiles')
     }
 
     $saisir_toile = (evenement, rang) =>
     {
-        if (evenement.button !== 0 || !evenement.isPrimary || evenement.pointerType === 'touch' || glisser_toile || $toiles_atelier.length < 2)
+        if (evenement.button !== 0 || !evenement.isPrimary || glisser_toile || $toiles_atelier.length < 2)
             return
-        glisser_toile = { rang, pointeur: evenement.pointerId, depart: { x: evenement.clientX, y: evenement.clientY }, demarre: false, emplacement: null }
+        const tactile = evenement.pointerType === 'touch'
+        glisser_toile = { rang, pointeur: evenement.pointerId, depart: { x: evenement.clientX, y: evenement.clientY }, demarre: false, emplacement: null, tactile, appui: null }
+        if (tactile)
+            glisser_toile.appui = armer_appui_long(demarrer_glisser_toile)
         window.addEventListener('pointermove', sur_mouvement_toile)
         window.addEventListener('pointerup', sur_relache_toile)
         window.addEventListener('pointercancel', sur_relache_toile)
@@ -1034,8 +1116,9 @@
         {
             if (Math.hypot(evenement.clientX - glisser_toile.depart.x, evenement.clientY - glisser_toile.depart.y) <= SEUIL_GLISSER)
                 return
-            glisser_toile.demarre = true
-            window.document.querySelector('.rangee-toiles')?.classList.add('glisser-toiles')
+            if (glisser_toile.tactile)
+                return finir_glisser_toile()
+            demarrer_glisser_toile()
         }
         const emplacement = emplacement_toile(evenement.clientX, evenement.clientY)
         if (emplacement !== glisser_toile.emplacement)
@@ -2934,8 +3017,16 @@
         glisser_arbre?.marque?.classList.remove('depot-dans')
         marquer_barre_arbre(null)
         clearTimeout(glisser_arbre?.minuteur)
+        clearTimeout(glisser_arbre?.appui)
         window.document.querySelector('.arbre-atelier')?.classList.remove('glisser-arbre')
         glisser_arbre = null
+    }
+
+    const demarrer_glisser_arbre = () =>
+    {
+        glisser_arbre.demarre = true
+        window.document.querySelector('.arbre-atelier')?.classList.add('glisser-arbre')
+        $selectionner_noeud($document_atelier, glisser_arbre.id)
     }
 
     $saisir_entree_arbre = (evenement, id) =>
@@ -2953,8 +3044,13 @@
             marque   : null,
             survol   : null,
             minuteur : null,
-            depliees : []
+            depliees : [],
+            tactile  : evenement.pointerType === 'touch',
+            appui    : null
         }
+        // Au toucher, un appui long (voir armer_appui_long)
+        if (glisser_arbre.tactile)
+            glisser_arbre.appui = armer_appui_long(demarrer_glisser_arbre)
         window.addEventListener('pointermove', sur_mouvement_arbre)
         window.addEventListener('pointerup', sur_relache_arbre)
         window.addEventListener('pointercancel', sur_relache_arbre)
@@ -3141,9 +3237,9 @@
         {
             if (Math.hypot(evenement.clientX - glisser_arbre.depart.x, evenement.clientY - glisser_arbre.depart.y) <= SEUIL_GLISSER)
                 return
-            glisser_arbre.demarre = true
-            window.document.querySelector('.arbre-atelier')?.classList.add('glisser-arbre')
-            $selectionner_noeud(document, glisser_arbre.id)
+            if (glisser_arbre.tactile)
+                return finir_glisser_arbre()
+            demarrer_glisser_arbre()
         }
         suivre_survol_arbre(evenement.clientY)
         const noeud = document?.resolve().nodes.get(glisser_arbre.id)
@@ -3836,6 +3932,8 @@
         window.addEventListener('pointerdown', oublier_frere, true)
         window.addEventListener('pointerdown', sur_appui_nom, true)
         window.addEventListener('click', sur_clic_nom, true)
+        window.addEventListener('touchmove', bloquer_defilement_glisser, { passive: false })
+        window.addEventListener('contextmenu', bloquer_menu_glisser)
     }
 
     $oublier_atelier = () =>
@@ -3844,6 +3942,8 @@
         window.removeEventListener('pointerdown', oublier_frere, true)
         window.removeEventListener('pointerdown', sur_appui_nom, true)
         window.removeEventListener('click', sur_clic_nom, true)
+        window.removeEventListener('touchmove', bloquer_defilement_glisser)
+        window.removeEventListener('contextmenu', bloquer_menu_glisser)
         finir_renommage(true)
         finir_trace()
         finir_deplacement()
@@ -3950,9 +4050,9 @@ $puce  = creer
                         <span .separateur-outils>
                         zoom-atelier
                         <span .separateur-outils>
-                        <button .bouton-outil type="button" title="Toiles" aria-label="Toiles" @click="$ouvrir_tiroir('toiles')">
+                        <button .bouton-outil type="button" title="Toiles" aria-label="Toiles" @click="$ouvrir_tiroir_atelier('toiles')">
                             icone-feuille
-                        <button .bouton-outil type="button" title="Réglages" aria-label="Réglages" @click="$ouvrir_tiroir('reglages')">
+                        <button .bouton-outil type="button" title="Réglages" aria-label="Réglages" @click="$ouvrir_tiroir_atelier('reglages')">
                             icone-engrenage
 
             @if [$format != grand]
