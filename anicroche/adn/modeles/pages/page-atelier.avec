@@ -318,14 +318,20 @@
     }
 
     /* Dans les cartes de côté, les textes (hors titres) sont en 12px ; les icônes de 24px qui
-       suivent la fonte gardent leur taille, sauf celles d un texte (lettre) */
+       suivent la fonte gardent leur taille, sauf celles d un texte (lettre), et une icône
+       recadrée sur ses 16 × 16 du centre (voir icone-oeil) garde ses 16px */
     .page-atelier :is(.carte-gauche, .carte-droite) {
         --l-fonte: 0.75rem;
     }
 
-    .page-atelier :is(.carte-gauche, .carte-droite) .icone:not(.lettre, [viewBox="0 0 16 16"]) {
+    .page-atelier :is(.carte-gauche, .carte-droite) .icone:not(.lettre, .recadre, [viewBox="0 0 16 16"]) {
         width: 1.5rem;
         height: 1.5rem;
+    }
+
+    .page-atelier :is(.carte-gauche, .carte-droite) .icone.recadre {
+        width: 1rem;
+        height: 1rem;
     }
 
     /* Sur grand écran, les cartes de côté prennent toute la hauteur ; sur petit écran, celle
@@ -1239,7 +1245,10 @@
     // sa zone (taille fixe), puis l outil revient à la sélection. Le nœud s ajoute à la fin de la
     // boîte la plus profonde sous le point de départ, sinon de la racine ; il n est positionné
     // qu à la racine, dans une boîte libre (dont tous les enfants le sont), ou dans une boîte vide
-    // où il est tracé en glissant (elle devient libre), et va sinon dans le flux de la boîte
+    // où il est tracé en glissant (elle devient libre), et va sinon dans le flux de la boîte.
+    // Tracé en glissant et positionné, un nœud qui peut avoir des enfants reçoit ses futurs frères
+    // qui tiennent entiers dans sa zone (voir freres_dans_zone) : il devient libre, et ils y
+    // gardent leur place
     $outil_atelier = 'selection'
 
     // Un outil de tracé désélectionne le nœud (la toile l est alors, voir
@@ -1320,6 +1329,39 @@
         })
     }
 
+    // Enfants d un parent libre que recevrait un nœud de ce type tracé dans la zone (en pixels du
+    // parent, de min à max) : ceux qui y tiennent entiers (leurs coins, même tournés), qu il
+    // accepte, dans leur ordre, sans dépasser son maximum d enfants ni faire descendre le parent
+    // sous son minimum (il y gagne le nœud tracé)
+    const freres_dans_zone = (document, parent, type, min, max) =>
+    {
+        const schema  = document.trame.schema.nodes
+        const accueil = schema[type]
+        if (!accueil?.children.length)
+            return []
+        const noeud_parent = document.resolve().nodes.get(parent)
+        const toile        = window.document.querySelector('.toile-atelier')
+        const dedans       = noeud_parent.children.filter(noeud =>
+        {
+            const element = toile?.querySelector(`.noeud[data-id="${CSS.escape(noeud.id)}"]`)
+            if (!element || !accueil.children.includes(noeud.type))
+                return false
+            const { largeur, hauteur } = $taille_noeud(element)
+            const x       = lire_noeud(document, noeud.id, 'x') ?? 0
+            const y       = lire_noeud(document, noeud.id, 'y') ?? 0
+            const radians = (lire_noeud(document, noeud.id, 'rotation') ?? 0) * Math.PI / 180
+            return [ [ -1, -1 ], [ 1, -1 ], [ 1, 1 ], [ -1, 1 ] ].every(([ sx, sy ]) =>
+            {
+                const coin = tourner(sx * largeur / 2, sy * hauteur / 2, radians)
+                const cx   = x + largeur / 2 + coin.x
+                const cy   = y + hauteur / 2 + coin.y
+                return cx >= min.x - 0.5 && cx <= max.x + 0.5 && cy >= min.y - 0.5 && cy <= max.y + 0.5
+            })
+        })
+        const restants = noeud_parent.children.length + 1 - (schema[noeud_parent.type]?.min_children ?? 0)
+        return dedans.slice(0, Math.max(0, Math.min(accueil.max_children ?? Infinity, restants)))
+    }
+
     const sur_relache_trace = (evenement) =>
     {
         if (evenement.pointerId !== trace?.id)
@@ -1350,6 +1392,11 @@
             })
         if (type === 'texte')
             proprietes.peintures = peinture_texte(document, parent)
+        const recus = glisser && libre && !devient_libre
+            ? freres_dans_zone(document, parent, type, { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y) }, { x: Math.max(a.x, b.x), y: Math.max(a.y, b.y) })
+            : []
+        if (recus.length)
+            proprietes.direction = 'libre'
         let id = null
         document.doc.transact(() =>
         {
@@ -1366,6 +1413,18 @@
                     }
             }
             id = document.add({ type, parent, properties: proprietes })
+            // Ses nouveaux enfants restent où ils étaient, depuis son coin
+            for (const noeud of recus)
+            {
+                const carte = document.doc.getMap('nodes').get(noeud.id)
+                const x     = lire_noeud(document, noeud.id, 'x') ?? 0
+                const y     = lire_noeud(document, noeud.id, 'y') ?? 0
+                document.move(noeud.id, id)
+                if (carte.has('positionne'))
+                    carte.delete('positionne')
+                carte.set('x', Math.round(x - proprietes.x))
+                carte.set('y', Math.round(y - proprietes.y))
+            }
         })
         $outil_atelier = 'selection'
         selectionner_apres_affichage(document, id)
@@ -2864,6 +2923,8 @@
 
     $saisir_entree_arbre = (evenement, id) =>
     {
+        if (evenement.button === 1 && evenement.isPrimary)
+            return saisir_milieu_arbre(evenement, id)
         if (evenement.button !== 0 || !evenement.isPrimary || id === 'root' || !$document_atelier || glisser_arbre)
             return
         glisser_arbre = {
@@ -2880,6 +2941,29 @@
         window.addEventListener('pointermove', sur_mouvement_arbre)
         window.addEventListener('pointerup', sur_relache_arbre)
         window.addEventListener('pointercancel', sur_relache_arbre)
+    }
+
+    // Le clic du milieu sur une entrée, relâché sans glisser, centre la vue sur son nœud, au même
+    // zoom (comme dans la toile, voir plan-infini) ; sur la racine, sur toute la toile
+    const saisir_milieu_arbre = (evenement, id) =>
+    {
+        // Ni défilement automatique, ni sélection
+        evenement.preventDefault()
+        const depart  = { x: evenement.clientX, y: evenement.clientY }
+        const relache = (fin) =>
+        {
+            if (fin.pointerId !== evenement.pointerId)
+                return
+            window.removeEventListener('pointerup', relache)
+            window.removeEventListener('pointercancel', relache)
+            if (fin.type !== 'pointerup' || Math.hypot(fin.clientX - depart.x, fin.clientY - depart.y) > SEUIL_GLISSER)
+                return
+            const noeud = window.document.querySelector(`.toile-atelier .noeud[data-id="${CSS.escape(id)}"]`)
+            if (noeud)
+                commander_plan({ centrer: noeud })
+        }
+        window.addEventListener('pointerup', relache)
+        window.addEventListener('pointercancel', relache)
     }
 
     // Décalage d un niveau de l arborescence, en rem : la place d une flèche et son écart

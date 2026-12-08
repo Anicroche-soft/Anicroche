@@ -100,8 +100,8 @@
 # ne l'est pas
 # Sans $commandes, ses commandes de zoom ne s'affichent pas : la page les place elle-même, et le
 # plan reçoit ses ordres par l'événement commande-plan ({ facteur } ou { zoom } autour du centre,
-# { cadrer } sur le contenu), et annonce son zoom par l'événement vue-plan ({ pourcentage }), qui
-# remonte jusqu'à elle
+# { cadrer } sur le contenu, { centrer : élément } sur un élément du contenu, au même zoom), et
+# annonce son zoom par l'événement vue-plan ({ pourcentage }), qui remonte jusqu'à elle
 # $zone : fonction qui donne la partie de l'écran où le plan se voit ({ left, top, right, bottom },
 # en pixels de l'écran, sans marge à ajouter), quand d'autres éléments le recouvrent : le cadrage
 # et le zoom des commandes s'y rapportent
@@ -432,9 +432,11 @@
 
     const sur_commande = (evenement) =>
     {
-        const { cadrer, facteur, zoom } = evenement.detail ?? {}
+        const { cadrer, centrer, facteur, zoom } = evenement.detail ?? {}
         if (cadrer)
             return $cadrer_plan()
+        if (centrer)
+            return centrer_sur(centrer)
         if (Number.isFinite(facteur))
             return $zoomer_plan(facteur)
         if (Number.isFinite(zoom))

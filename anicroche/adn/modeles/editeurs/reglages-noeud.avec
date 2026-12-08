@@ -25,11 +25,11 @@
     .reglages-noeud :is(.champ-peinture, .champ-reglage) {
         flex: 1;
         min-width: 0;
-        height: 1.75rem;
+        height: 1.5rem;
 
-        border: 0.125rem solid color-mix(in oklch, var(--c-boue) 50%, transparent);
+        border: 0.125rem solid color-mix(in oklch, var(--c-inverse) 50%, transparent);
         border-radius: 0.5rem;
-        padding: 0.25rem;
+        padding: 0.125rem;
 
         flex-direction: row;
         align-items: center;
@@ -37,6 +37,17 @@
 
         --p-fonte: var(--p-champ);
         --l-ecart: 0;
+    }
+
+    /* Le focus d une valeur à saisir (coordonnée, angle, code hexadécimal, opacité) entoure le
+       champ entier, et non la valeur, seulement au clavier (voir $entrer_valeur) ; le carré de
+       couleur garde le sien */
+    .reglages-noeud :is(.champ-peinture, .champ-reglage) input:not(.couleur-peinture):focus-visible {
+        outline-color: transparent;
+    }
+
+    .reglages-noeud :is(.champ-peinture, .champ-reglage):not(.focus-pointeur):has(input:not(.couleur-peinture):focus-visible) {
+        outline-color: var(--c-focus);
     }
 
     .reglages-noeud .ligne-peinture.masque > .champ-peinture {
@@ -89,6 +100,16 @@
 
     .reglages-noeud .champ-reglage {
         cursor: var(--curseur-texte, text);
+    }
+
+    /* Champ qui ne se règle pas (coordonnées d un nœud du flux) : grisé, au curseur interdit */
+    .reglages-noeud .champ-reglage.inactif {
+        opacity: 0.5;
+    }
+
+    .reglages-noeud .champ-reglage.inactif,
+    .reglages-noeud .champ-reglage.inactif > input {
+        cursor: var(--curseur-interdit, not-allowed);
     }
 
     /* Repère (X, Y ou icône) et unité (%) d un champ, estompés : un caractère en gras, centré
@@ -213,9 +234,9 @@
 @script [
     // Listes fixes : un choix reconstruit ses options quand sa liste change, et son fond doit
     // rester calé sur elles
-    const liste_choix = (choix) => choix.map(([ nom, etiquette ]) => ({ nom, etiquette }))
+    const liste_choix = (choix) => choix.map(([ nom, etiquette, icone ]) => ({ nom, etiquette, icone }))
     $choix_reglages = {
-        direction             : liste_choix([ [ 'verticale', "Verticale" ], [ 'horizontale', "Horizontale" ], [ 'libre', "Libre" ] ]),
+        direction             : liste_choix([ [ 'libre', "Libre", 'icone-noeuds-desordonnes' ], [ 'verticale', "Verticale", 'icone-noeuds-verticaux' ], [ 'horizontale', "Horizontale", 'icone-noeuds-horizontaux' ] ]),
         alignement_principal  : liste_choix([ [ 'debut', "Début" ], [ 'centre', "Centre" ], [ 'fin', "Fin" ], [ 'reparti', "Réparti" ] ]),
         alignement_secondaire : liste_choix([ [ 'debut', "Début" ], [ 'centre', "Centre" ], [ 'fin', "Fin" ], [ 'etire', "Étiré" ] ]),
         taille                : liste_choix([ [ 'fixe', "Fixe" ], [ 'contenu', "Contenu" ], [ 'contenant', "Contenant" ] ]),
@@ -307,9 +328,18 @@
 
         const libre = est_libre(document, noeud)
 
-        // Positionné, dans un parent libre ou par exception : ses coordonnées se règlent
+        // Positionné, dans un parent libre ou par exception : ses coordonnées se règlent ; sinon,
+        // elles sont celles de sa place affichée dans son parent, montrées sans se régler (vides
+        // s il n est pas affiché)
         if (proprietes.positionne)
             valeurs.positionne = $noeud_positionne(document, noeud.id)
+        if (disponibles.x && noeud.parent && !$noeud_positionne(document, noeud.id))
+        {
+            const affiche = element_noeud(document, noeud.id) && element_noeud(document, noeud.parent.id)
+            const place   = affiche ? place_affichee(document, noeud.id, noeud.parent.id) : { x: null, y: null }
+            valeurs.x = place.x
+            valeurs.y = place.y
+        }
 
         // Valeurs permises par le format, pour les réglages qui en ont
         const permises = Object.fromEntries(Object.entries(proprietes)
@@ -474,10 +504,11 @@
             ecrire(document, changements)
     }
 
-    // Positionné par exception : il part de la place où il est affiché
-    $regler_positionne = () =>
+    // Positionné par exception (bouton de la rubrique Position) : il part de la place où il est
+    // affiché ; tous le deviennent si certains seulement le sont
+    $basculer_positionne = () =>
     {
-        if (!$event.target.checked)
+        if ($reglages_panneau?.valeurs.positionne === true)
             return regler({ positionne: null })
         regler_chacun((id, document) =>
         {
@@ -595,11 +626,22 @@
 
     // Un clic qui entre dans une valeur (sur elle, ou ailleurs dans son champ) la sélectionne
     // toute ; une fois dedans, il place le curseur
+    // Une valeur entrée au pointeur ne montre pas le contour du focus de son champ, réservé au
+    // clavier (le navigateur le montre toujours dans un texte à saisir) : le champ est marqué
+    // .focus-pointeur jusqu à ce que la valeur perde le focus
     $entrer_valeur = (evenement) =>
     {
         const cible = evenement.currentTarget
         const champ = cible.matches('input') ? cible : cible.querySelector('input')
-        if (evenement.button !== 0 || window.document.activeElement === champ)
+        if (evenement.button !== 0 || champ.disabled)
+            return
+        const englobant = champ.closest('.champ-reglage, .champ-peinture')
+        if (englobant && !englobant.classList.contains('focus-pointeur'))
+        {
+            englobant.classList.add('focus-pointeur')
+            champ.addEventListener('blur', () => englobant.classList.remove('focus-pointeur'), { once: true })
+        }
+        if (window.document.activeElement === champ)
             return
         evenement.preventDefault()
         champ.focus()
@@ -836,18 +878,29 @@ $reglages_panneau = $lire_reglages($selection_edition, $version_edition)
 $texte_panneau    = $lire_texte($texte_actif, $version_texte, $selection_edition)
 $rangs_peintures  = $rangs_peintures_de($reglages_panneau)
 
+# Icônes que des noms calculés affichent (action des rubriques, choix de la disposition)
+@preload [icone-noeud-autonome, icone-plus, icone-noeuds-desordonnes, icone-noeuds-verticaux, icone-noeuds-horizontaux]
+
 <div .reglages-noeud>
     @if [! $reglages_panneau]
         information-formulaire
             "Cliquez dans un élément du document pour voir ses réglages."
     @else
         @if [$reglages_panneau.disponibles.positionne | $reglages_panneau.disponibles.x | $reglages_panneau.disponibles.rotation]
-            rubrique ["Position"]
-                @if [$reglages_panneau.disponibles.positionne & ! $reglages_panneau.parent_libre]
-                    case-a-cocher ["Positionné", reglage-positionne, $coche : $reglages_panneau.valeurs.positionne, $action : $regler_positionne]
-                @if [$reglages_panneau.valeurs.positionne]
+            # Dans un parent disposé automatiquement, le bouton du titre positionne les nœuds hors
+            # du flux, ou les y remet
+            rubrique [
+                "Position"
+                $action        : [$reglages_panneau.disponibles.positionne & ! $reglages_panneau.parent_libre] ? $basculer_positionne : :(
+                $icone_action  : icone-noeud-autonome
+                $titre_action  : "Positionné hors du flux"
+                $action_active : [$reglages_panneau.valeurs.positionne] ? :) : :(
+                $vide          : [! $reglages_panneau.disponibles.x & ! $reglages_panneau.disponibles.rotation] ? :) : :(
+            ]
+                # Les coordonnées d un nœud du flux se voient, grisées, sans se régler
+                @if [$reglages_panneau.disponibles.x]
                     <div .ligne-reglage>
-                        <label .champ-reglage title="Abscisse" @pointerdown="$entrer_valeur($event)">
+                        <label .champ-reglage [! $reglages_panneau.valeurs.positionne] ? .inactif title="Abscisse" @pointerdown="$entrer_valeur($event)">
                             <span .repere-reglage aria-hidden="true">
                                 "X"
                             <input
@@ -858,9 +911,10 @@ $rangs_peintures  = $rangs_peintures_de($reglages_panneau)
                                 aria-label="Abscisse"
                                 [$nombre_reglage($reglages_panneau.valeurs.x) != :o] ? value="$nombre_reglage($reglages_panneau.valeurs.x)"
                                 [$reglages_panneau.mixtes.x] ? placeholder="Mixte"
+                                [! $reglages_panneau.valeurs.positionne] ? disabled
                                 @change="$regler_nombre()"
                             >
-                        <label .champ-reglage title="Ordonnée" @pointerdown="$entrer_valeur($event)">
+                        <label .champ-reglage [! $reglages_panneau.valeurs.positionne] ? .inactif title="Ordonnée" @pointerdown="$entrer_valeur($event)">
                             <span .repere-reglage aria-hidden="true">
                                 "Y"
                             <input
@@ -871,6 +925,7 @@ $rangs_peintures  = $rangs_peintures_de($reglages_panneau)
                                 aria-label="Ordonnée"
                                 [$nombre_reglage($reglages_panneau.valeurs.y) != :o] ? value="$nombre_reglage($reglages_panneau.valeurs.y)"
                                 [$reglages_panneau.mixtes.y] ? placeholder="Mixte"
+                                [! $reglages_panneau.valeurs.positionne] ? disabled
                                 @change="$regler_nombre()"
                             >
                 @if [$reglages_panneau.disponibles.rotation]
@@ -930,7 +985,7 @@ $rangs_peintures  = $rangs_peintures_de($reglages_panneau)
 
         @if [$reglages_panneau.disponibles.direction]
             rubrique ["Disposition"]
-                choix-unique ["Direction", reglage-direction, $choix_reglages.direction, $action : $regler_choix, $valeur : $reglages_panneau.valeurs.direction]
+                choix-unique ["Direction", reglage-direction, $choix_reglages.direction, $action : $regler_choix, $valeur : $reglages_panneau.valeurs.direction, $compact : :)]
                 @if [! $reglages_panneau.libre]
                     choix-unique ["Alignement principal", reglage-alignement_principal, $choix_reglages.alignement_principal, $action : $regler_choix, $valeur : $reglages_panneau.valeurs.alignement_principal]
                     choix-unique ["Alignement secondaire", reglage-alignement_secondaire, $choix_reglages.alignement_secondaire, $action : $regler_choix, $valeur : $reglages_panneau.valeurs.alignement_secondaire]
@@ -1005,7 +1060,7 @@ $rangs_peintures  = $rangs_peintures_de($reglages_panneau)
                                     <input type="number" aria-label="Opacité (%)" min="0" max="100" inputmode="numeric" value="$reglages_panneau.peintures[$rang].pourcentage" @pointerdown="$entrer_valeur($event)" @change="$regler_opacite_peinture($event, $rang)">
                         @if [$reglages_panneau.regles_peintures.visible]
                             <button .bouton-peinture type="button" title="$reglages_panneau.peintures[$rang].titre_visibilite" @click="$basculer_peinture($rang, $reglages_panneau.peintures[$rang].visible)">
-                                icone-oeil [$reglages_panneau.peintures[$rang].visible]
+                                icone-oeil [$reglages_panneau.peintures[$rang].visible, $recadre : :)]
                         @if [$reglages_panneau.regles_peintures.suppression]
                             <button .bouton-peinture type="button" title="Supprimer" @click="$supprimer_peinture($rang)">
                                 icone-moins

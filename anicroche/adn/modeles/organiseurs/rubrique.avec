@@ -3,13 +3,12 @@
         gap: 0.5rem;
     }
 
-    /* Le titre est deux fois plus près du contenu que les éléments du contenu entre eux */
+    /* La ligne du titre occupe exactement sa place : 0.5rem la séparent du contenu */
     .rubrique > .entete-rubrique {
         flex-direction: row;
         align-items: center;
         gap: 0.5rem;
 
-        margin-bottom: -0.25rem;
         border-radius: 0.1875rem;
     }
 
@@ -29,10 +28,15 @@
         border-radius: 0.1875rem;
     }
 
+    /* Action qui bascule un état ($action_active), activée */
+    .entete-rubrique > .action-rubrique.active {
+        --c-flux: var(--c-moins);
+    }
+
     /* Rubrique sans valeur, où l on peut en ajouter : titre et action estompés, jusqu au survol
        de leur ligne */
     .rubrique > .entete-rubrique > :is(h3, .action-rubrique) {
-        transition: opacity var(--d-animation);
+        transition: opacity var(--d-animation), outline-color var(--d-animation);
     }
 
     .rubrique.vide > .entete-rubrique:not(:hover) > :is(h3, .action-rubrique) {
@@ -42,9 +46,11 @@
 
 # Rubrique à titre : sur la ligne du titre, une icône facultative (nom de son modèle) et, tout à
 # droite, une action facultative (fonction, icône et titre) ; un clic sur le reste de la ligne
-# appelle $clic, s'il est donné. Vide ($vide : sans valeur, où l'on peut en ajouter), son titre
-# et son action sont estompés, jusqu'au survol de leur ligne. Le contenu se passe en @stud
-@args [$titre, $icone : '', $action : :(, $icone_action : '', $titre_action : '', $clic : :(, $vide : :(]
+# appelle $clic, s'il est donné. Une action qui bascule un état reçoit cet état dans
+# $action_active (vrai ou faux ; aria-pressed, et couleur --c-moins une fois activée). Vide
+# ($vide : sans valeur, où l'on peut en ajouter), son titre et son action sont estompés, jusqu'au
+# survol de leur ligne. Le contenu se passe en @stud
+@args [$titre, $icone : '', $action : :(, $icone_action : '', $titre_action : '', $action_active : :o, $clic : :(, $vide : :(]
 
 <div .rubrique [$vide] ? .vide>
     <div .entete-rubrique>
@@ -55,6 +61,15 @@
         <h3>
             "$titre"
         @if [$action]
-            <button .action-rubrique type="button" title="$titre_action" aria-label="$titre_action" @click="$action()">
+            <button
+                .action-rubrique
+                [$action_active = :)] ? .active
+                type="button"
+                title="$titre_action"
+                aria-label="$titre_action"
+                [$action_active = :)] ? aria-pressed="true"
+                [$action_active = :(] ? aria-pressed="false"
+                @click="$action()"
+            >
                 @model ["-$icone_action"]
     @stud

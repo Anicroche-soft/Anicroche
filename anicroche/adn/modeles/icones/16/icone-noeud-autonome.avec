@@ -1,0 +1,10 @@
+@style [
+    .icone-noeud-autonome {
+        width: 1rem;
+        height: 1rem;
+    }
+]
+
+<svg .icone .icone-noeud-autonome viewBox="0 0 16 16">
+    <path d="M1 11H15M1 15H15">
+    <path d="M7.5 1H13.5C14.328 1 15 1.672 15 2.5V5.5C15 6.328 14.328 7 13.5 7H7.5C6.672 7 6 6.328 6 5.5V2.5C6 1.672 6.672 1 7.5 1Z">

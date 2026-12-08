@@ -17,15 +17,16 @@
 
         const actualiser = (sans_transition = false) =>
         {
+            // Sans option cochée (valeurs mixtes de plusieurs éléments), le fond disparaît
             const labels      = lire_labels()
             const selectionne = labels.find(label =>
             {
                 const input = label.querySelector('input[type="radio"]')
                 return input && input.checked
-            }) || labels[0]
+            })
 
             if (!selectionne)
-                return
+                return conteneur.style.setProperty('--choix-largeur', '0px')
 
             // Mesures ramenées à l échelle de la mise en page : un ancêtre transformé (boîte de
             // dialogue qui s agrandit à l ouverture) fausserait sinon la position du fond, sans
@@ -57,22 +58,28 @@
             })
         }
 
-        $vars.observateur_choix_unique    = new ResizeObserver(() => actualiser(true))
-        $vars.conteneur_choix_unique      = conteneur
-        $vars.sur_changement_choix_unique = sur_changement
-        $vars.sur_clic_choix_unique       = sur_clic
+        // Les fonctions appelées plus tard (observateurs) gardent les leurs : $vars n y désigne
+        // plus ce champ, mais celui dont un script s exécute à ce moment
+        const observateur_taille = new ResizeObserver(() => actualiser(true))
 
         // L option choisie peut changer sans clic (valeur venue d ailleurs), et les options
-        // elles-mêmes : le fond suit, et les nouvelles options sont observées
-        const observer_labels = () => lire_labels().forEach(label => $vars.observateur_choix_unique.observe(label))
-        $vars.observateur_coche_choix_unique = new MutationObserver(() =>
+        // elles-mêmes (une icône chargée après coup) : le fond suit, et les nouvelles options
+        // sont observées
+        const observer_labels = () => lire_labels().forEach(label => observateur_taille.observe(label))
+        const observateur_coche = new MutationObserver(() =>
         {
             observer_labels()
             actualiser()
         })
-        $vars.observateur_coche_choix_unique.observe(conteneur, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: [ 'checked' ] })
+        observateur_coche.observe(conteneur, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: [ 'checked' ] })
 
-        $vars.observateur_choix_unique.observe(conteneur)
+        $vars.observateur_choix_unique       = observateur_taille
+        $vars.observateur_coche_choix_unique = observateur_coche
+        $vars.conteneur_choix_unique         = conteneur
+        $vars.sur_changement_choix_unique    = sur_changement
+        $vars.sur_clic_choix_unique          = sur_clic
+
+        observateur_taille.observe(conteneur)
         observer_labels()
         conteneur.addEventListener('change', sur_changement)
         noeud.addEventListener('click', sur_clic)
@@ -176,6 +183,72 @@
         --c-flux: var(--c-creme);
     }
 
+    /* Version compacte, au style des champs de réglage de l atelier (voir reglages-noeud) :
+       24 pixels de haut, bordure et fond de l option choisie à 50 % de la couleur inverse du
+       thème (boue sur un thème clair, crème sur un thème sombre), une icône par option (son
+       étiquette en infobulle), dans la couleur opposée une fois choisie ; l étiquette du champ
+       n est lue que par les lecteurs d écran */
+    .choix-unique.compact > legend {
+        display: block;
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
+
+    .choix-unique.compact > div {
+        height: 1.5rem;
+        border-color: color-mix(in oklch, var(--c-inverse) 50%, transparent);
+        --c-focus: var(--c-inverse);
+    }
+
+    .choix-unique.compact > div::before {
+        --f-fond: color-mix(in oklch, var(--c-inverse) 50%, transparent);
+        --c-fond: var(--c-inverse);
+    }
+
+    /* Contour du focus seulement au clavier, pas au clic */
+    .choix-unique.compact > div:focus-within {
+        outline-color: transparent;
+    }
+
+    .choix-unique.compact > div:has(input:focus-visible) {
+        outline-color: var(--c-focus);
+    }
+
+    .choix-unique.compact > div > label {
+        margin: 0;
+        padding: 0;
+        justify-content: center;
+        align-items: center;
+    }
+
+    .choix-unique.compact > div > label:has(> input:checked) {
+        --c-fond: var(--c-inverse);
+        --c-flux: var(--c-analogue);
+    }
+
+    /* Icônes des options non choisies d un trait deux fois plus fin, à 50 % d opacité */
+    .choix-unique.compact > div > label > .icone {
+        opacity: 0.5;
+        transition: opacity var(--d-animation);
+    }
+
+    .choix-unique.compact > div > label path {
+        stroke-width: 0.0625rem;
+        transition: stroke var(--d-animation), stroke-width var(--d-animation);
+    }
+
+    .choix-unique.compact > div > label:has(> input:checked) > .icone {
+        opacity: 1;
+    }
+
+    .choix-unique.compact > div > label:has(> input:checked) path {
+        stroke-width: 0.125rem;
+    }
+
     .choix-unique > div > label > input[type="radio"] {
         position: absolute;
         width: 1px;
@@ -191,11 +264,13 @@
     }
 ]
 
-@args [$etiquette, $nom, $choix, $action : :(, $valeur : :o]
+# $compact : version compacte, où chaque choix montre son icône (nom de son modèle, dans icone)
+@args [$etiquette, $nom, $choix, $action : :(, $valeur : :o, $compact : :(]
 
 <fieldset
     .champ
     .choix-unique
+    [$compact] ? .compact
     @mount="$monter_choix_unique()"
     @unmount="$demonter_choix_unique()"
 >
@@ -205,13 +280,18 @@
         @for-each [$i, $ch] of [$choix]
             <label
                 for="champ-$nom-$ch.nom"
+                [$compact] ? title="$ch.etiquette"
             >
-                "$ch.etiquette"
+                @if [$compact]
+                    @model ["-$ch.icone"]
+                @else
+                    "$ch.etiquette"
                 <input
                     #champ-$nom-$ch.nom
                     name="$nom"
                     type="radio"
                     value="$ch.nom"
+                    [$compact] ? aria-label="$ch.etiquette"
                     [($valeur != :o & $ch.nom = $valeur) | ($valeur = :o & $i = 0)] ? checked
                     [$action] ? @change="$action()"
                 >

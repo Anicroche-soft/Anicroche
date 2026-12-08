@@ -240,6 +240,13 @@ const valider_bloc_avec = (bloc, str, pos, fichier) =>
             if (bloc.enfants.length <= 0)
                 erreur(`${bloc.args[0]} doit avoir au moins un enfant`, fichier, str, pos)
         }
+        else if (bloc.args[0] == `@preload`)
+        {
+            if (bloc.args.length != 2 || !bloc.args[1].startsWith('[') || !bloc.args[1].endsWith(']'))
+                erreur(`${bloc.args[0]} doit avoir un argument : ${bloc.args[0]} [nom_1, nom_2]`, fichier, str, pos)
+            if (bloc.enfants.length > 0)
+                erreur(`${bloc.args[0]} ne doit pas avoir d'enfant`, fichier, str, pos)
+        }
         else if (bloc.args[0] == `@stud`)
         {
             if (bloc.args.length != 1)
@@ -427,6 +434,19 @@ const analyser_bloc_avec = (str, deb, fin, fichier, json) =>
     if (pos < fin)
         bloc.enfants = analyser_enfants_avec(str, pos + 1, fin, fichier, json)
     valider_bloc_avec(bloc, str, deb + indentation, fichier)
+
+    // Modèles chargés avec celui-ci, que des noms calculés (@model) appelleront
+    if (bloc.type == 'instruction' && bloc.args[0] == `@preload`)
+    {
+        const noms = bloc.args[1].slice(1, -1).split(',').map(nom => nom.trim()).filter(Boolean)
+        for (const nom of noms)
+        {
+            if (!/^[a-zA-Z][\w-]*$/.test(nom))
+                return erreur(`${nom} n'est pas un nom de modèle`, fichier, str, deb + indentation)
+            if (!json.dependances[nom] && analyser_dependance(nom, json) != 0)
+                return erreur("Chargement du modèle impossible", fichier, str, deb + indentation)
+        }
+    }
     return bloc
 }
 

@@ -288,7 +288,8 @@ Construit le modèle dont une expression donne le nom, éventuellement avec des 
 ```
 
 - Le nom s'écrit comme dans un appel ordinaire, [suffixes de classe](#suffixe-de-classe) compris (`"carte.$taille"`). Seul le préfixe `-` est permis : il charge le modèle comme un [modèle différé](#types-de-chargement), avec les modèles d'attente (`?nom`) et de repli (`!nom`) du bloc.
-- Sans `-`, le modèle doit déjà être chargé, ce que le cadriciel ne peut pas faire d'avance pour un nom calculé : c'est le cas d'un modèle appelé ailleurs, sans `-`, par un modèle déjà affiché, ou déclaré comme modèle d'attente ou de repli. Sinon, rien n'est construit et la console l'indique.
+- Sans `-`, le modèle doit déjà être chargé, ce que le cadriciel ne peut pas faire d'avance pour un nom calculé : c'est le cas d'un modèle appelé ailleurs, sans `-`, par un modèle déjà affiché, déclaré comme modèle d'attente ou de repli, ou par [`@preload`](#preload). Sinon, rien n'est construit et la console l'indique.
+- Avec `-`, un modèle déjà chargé est construit tout de suite ; sinon, il est demandé au serveur et le modèle d'attente du bloc (ou d'un bloc englobant, même dans un autre modèle : l'écran de chargement d'un routeur, par exemple) s'affiche à sa place d'ici là. Pour un petit modèle dont le nom est connu d'avance (une icône), [`@preload`](#preload) évite cette attente.
 - Le modèle est reconstruit, comme avec [`@key`](#key), quand le nom change.
 - Un nom nul, vide ou absent (`$route.model` sans route) ne construit rien ; un nom qui n'est pas un nom de modèle est signalé dans la console.
 
@@ -327,6 +328,19 @@ $page = $trouver_page($path)
 ?page-chargement
 !page-404
 ```
+
+### `@preload`
+
+Charge des modèles avec celui qui le contient, sans rien construire, comme s'il les appelait : un `@model` qui les nomme ensuite (nom calculé) les construit aussitôt, sans requête ni modèle d'attente. Il se place n'importe où dans le modèle, au premier niveau de préférence, et prend une liste de noms (sans préfixe ni suffixe de classe) :
+
+```
+# Icônes que la rubrique affiche par un nom calculé (@model ["-$icone_action"])
+@preload [icone-plus, icone-croix]
+
+rubrique ["Toiles", $action : $ajouter, $icone_action : icone-plus, $titre_action : "Ajouter"]
+```
+
+Un nom inconnu est une erreur d'analyse, comme un appel ordinaire.
 
 ### `@static`
 

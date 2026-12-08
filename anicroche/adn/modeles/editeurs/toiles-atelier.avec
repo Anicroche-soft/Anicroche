@@ -1,10 +1,14 @@
 # L'arborescence de la toile affichée ($arbre_atelier), qui défile verticalement sur la hauteur
-# libre : un nœud s'y sélectionne comme d'un clic dans la toile, et s'y déplace en le glissant
-# (voir page-atelier).
+# libre : un nœud s'y sélectionne comme d'un clic dans la toile, s'y déplace en le glissant, et la
+# vue se centre sur lui par un clic du milieu, au même zoom (voir page-atelier).
 # Tout en bas, les toiles de l'anicroche ouverte dans l'atelier ($toiles_atelier, voir
 # page-atelier), en une rangée d'icônes qui défile horizontalement : la toile affichée se choisit
 # ici, une toile se déplace en la glissant (voir page-atelier), et une toile s'ajoute par
 # l'action du titre
+
+# Icône de l'action du titre des toiles, que rubrique affiche par un nom calculé
+@preload [icone-plus]
+
 @if [_ $arbre_atelier > 0]
     <div .arbre-atelier data-garder-selection>
         rubrique ["Arborescence"]
