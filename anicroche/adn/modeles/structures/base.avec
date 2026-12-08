@@ -1095,6 +1095,59 @@
             $fermer_boite()
     }
 
+    // ─── Menu contextuel ─────────────────────────────────────────────────────
+
+    // Entrées du menu contextuel (modèle menu-contextuel, placé une fois ci-dessous) :
+    // { etiquette, icone, action, actif, desactivee, titre }
+    $entrees_menu_contextuel = []
+
+    const menu_contextuel = () => document.querySelector('dialog.menu-contextuel')
+    let chemin_menu_contextuel = null
+
+    // Ouvre le menu contextuel au point (x, y) de l écran (en pixels, comme clientX et clientY),
+    // son coin en haut à gauche, décalé vers la gauche juste assez pour rester à 0.5rem du bord
+    // droit de l écran, ou au-dessus du point s il déborde en bas ; un menu
+    // déjà ouvert est remplacé. Chaque entrée a son etiquette, et, facultatifs, une icone (nom
+    // de son modèle), actif (choix en cours, en --c-moins), desactivee et titre (infobulle) ; son action est appelée,
+    // le menu fermé, quand on la choisit. Renvoie false sans entrée
+    $ouvrir_menu_contextuel = (x, y, entrees) =>
+    {
+        const menu = menu_contextuel()
+        if (!menu || !entrees?.length)
+            return false
+        chemin_menu_contextuel   = location.pathname
+        $entrees_menu_contextuel = entrees
+        menu.dispatchEvent(new CustomEvent('ouvrir-menu-contextuel', { detail: { x, y } }))
+        return true
+    }
+
+    // Ferme le menu contextuel, avec son animation
+    $fermer_menu_contextuel = () =>
+    {
+        menu_contextuel()?.dispatchEvent(new Event('fermer-menu-contextuel'))
+    }
+
+    $choisir_menu_contextuel = (rang) =>
+    {
+        const entree = $entrees_menu_contextuel[rang]
+        $fermer_menu_contextuel()
+        entree?.action?.()
+    }
+
+    // Une fois le menu fermé, ses entrées sont oubliées
+    $fin_menu_contextuel = () =>
+    {
+        $entrees_menu_contextuel = []
+    }
+
+    // Appelée par le menu à chaque changement de $path : une navigation vers une autre adresse
+    // ferme le menu ouvert
+    $suivre_navigation_menu_contextuel = (chemin) =>
+    {
+        if (menu_contextuel()?.open && chemin_menu_contextuel !== chemin)
+            $fermer_menu_contextuel()
+    }
+
     // ─── Paramètres ──────────────────────────────────────────────────────────
 
     // Paramètres choisis hors connexion (types hors_connexion de $types_parametres), gardés dans
@@ -1659,8 +1712,9 @@
     // Sélection d un nœud dans les documents ouverts (voir editeur-source), et ses réglages :
     // communes à l édition (section-edition-anicroche) et à l atelier (page-atelier), qui
     // appellent $ecouter_selection et $oublier_selection. Un clic ou le focus hors des nœuds
-    // désélectionne, sauf dans les réglages et les zones marquées data-garder-selection (zones
-    // de l atelier, boutons qui ouvrent les tiroirs), ainsi qu Échap ; les flèches
+    // désélectionne, sauf dans les réglages, le menu contextuel (un clic à côté ne fait que le
+    // fermer) et les zones marquées data-garder-selection (zones de l atelier, boutons qui
+    // ouvrent les tiroirs), ainsi qu Échap ; les flèches
     // déplacent les nœuds sélectionnés
 
     // Nœuds sélectionnés dans l un des documents (leurs réglages s affichent dans le panneau ou
@@ -1769,7 +1823,7 @@
         $selectionner_noeuds(document, [ ...selection.filter(autre => !parente(autre, id) && !parente(id, autre)), id ], id)
     }
 
-    const garder_selection = (cible) => !!cible?.closest?.('.noeud.en-edition, .panneau-reglages, [data-tiroir="reglages"], [data-garder-selection]')
+    const garder_selection = (cible) => !!cible?.closest?.('.noeud.en-edition, .panneau-reglages, [data-tiroir="reglages"], [data-garder-selection], .menu-contextuel')
 
     const deselectionner = () =>
     {
@@ -1965,6 +2019,9 @@ fond
 rideau
 
 flux
+
+# Menu contextuel du site, ouvert par $ouvrir_menu_contextuel(x, y, entrees)
+menu-contextuel
 
 # Reconstruits à chaque changement de teinte ou de thème, pour les appliquer
 @key [$teinte_site()]

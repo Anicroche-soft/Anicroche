@@ -11,8 +11,14 @@
         --c-fond: var(--c-theme);
         background: var(--c-theme);
 
-        /* Curseurs du site (images de $poser_curseurs, base.avec), pour l atelier seul : ailleurs,
-           les règles cursor: var(--curseur-<nom>, <mot-clef>) gardent ceux du système */
+        cursor: var(--curseur-fleche, default);
+    }
+
+    /* Curseurs du site (images de $poser_curseurs, base.avec), pour l atelier seul, et le menu
+       contextuel qui s y ouvre (placé hors de lui, dans base) : ailleurs, les règles
+       cursor: var(--curseur-<nom>, <mot-clef>) gardent ceux du système */
+    #atelier,
+    :root:has(#atelier) .menu-contextuel {
         --curseur-fleche            : var(--image-curseur-fleche);
         --curseur-main              : var(--image-curseur-main);
         --curseur-texte             : var(--image-curseur-texte);
@@ -23,8 +29,6 @@
         --curseur-rotation          : var(--image-curseur-rotation);
         --curseur-interdit          : var(--image-curseur-interdit);
         --curseur-attente           : var(--image-curseur-attente);
-
-        cursor: var(--curseur-fleche, default);
     }
 
     #atelier [contenteditable="true"] {

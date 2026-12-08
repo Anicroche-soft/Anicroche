@@ -1,0 +1,10 @@
+@style [
+    .icone-largeur-ajuster {
+        width: 1rem;
+        height: 1rem;
+    }
+]
+
+# Largeur ajustée au contenu : des flèches vers lui
+<svg .icone .icone-largeur-ajuster viewBox="0 0 16 16">
+    <path d="M1 11L2.58594 9.41406C2.97646 9.02354 3.17172 8.51177 3.17172 8M1 5L2.58594 6.58594C2.97646 6.97646 3.17172 7.48823 3.17172 8M15.0017 5L13.4158 6.58594C13.0252 6.97646 12.83 7.48823 12.83 8M15.0017 11L13.4158 9.41406C13.0252 9.02354 12.83 8.51177 12.83 8M3.17172 8L12.83 8">

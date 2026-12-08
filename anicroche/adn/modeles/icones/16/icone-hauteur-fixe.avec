@@ -1,0 +1,10 @@
+@style [
+    .icone-hauteur-fixe {
+        width: 1rem;
+        height: 1rem;
+    }
+]
+
+# Hauteur fixe : une cote
+<svg .icone .icone-hauteur-fixe viewBox="0 0 16 16">
+    <path d="M11 1H8M8 1H5M8 1L8 15M11 15H8M8 15H5">

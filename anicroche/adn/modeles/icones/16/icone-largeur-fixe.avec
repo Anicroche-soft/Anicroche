@@ -1,0 +1,10 @@
+@style [
+    .icone-largeur-fixe {
+        width: 1rem;
+        height: 1rem;
+    }
+]
+
+# Largeur fixe : une cote
+<svg .icone .icone-largeur-fixe viewBox="0 0 16 16">
+    <path d="M1 5V8M1 8V11M1 8H15M15 5V8M15 8V11">

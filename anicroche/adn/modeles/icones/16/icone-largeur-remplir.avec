@@ -1,0 +1,10 @@
+@style [
+    .icone-largeur-remplir {
+        width: 1rem;
+        height: 1rem;
+    }
+]
+
+# Largeur qui remplit le parent : des flèches vers ses bords
+<svg .icone .icone-largeur-remplir viewBox="0 0 16 16">
+    <path d="M3.17172 5L1.58579 6.58594C1.19433 6.9774 0.999068 7.49068 1 8.00367M3.17172 11L1.58579 9.41406C1.1962 9.02447 1.00093 8.51421 1 8.00367M12.83 11L14.4159 9.41406C14.8055 9.02447 15.0008 8.51421 15.0017 8.00367M12.83 5L14.4159 6.58594C14.8074 6.9774 15.0026 7.49068 15.0017 8.00367M1 8.00367L15.0017 8.00367">
