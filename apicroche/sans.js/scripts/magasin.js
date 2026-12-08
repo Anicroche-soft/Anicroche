@@ -1,5 +1,6 @@
 import mysql  from 'mysql2/promise'
 import crypto from 'node:crypto'
+import net    from 'node:net'
 
 import { hacher_hmac, hacher_argon2, chiffrer_aes, dechiffrer_aes } from './crypto.js'
 import { evaluer, ERREUR as ERREUR_AUGURE } from './augure.js'
@@ -10,6 +11,15 @@ import { lire_tri, tri_par_defaut, tri_en_sql, clause_tri, comparable, comparer_
 const mode_dev = (process.env.mode || 'prod') === 'dev'
 
 // ─── Pool de connexions ───────────────────────────────────────────────────────
+
+// Socket vers le serveur MySQL. Un hôte à la fois en IPv4 et en IPv6 est essayé adresse par
+// adresse ; Node abandonne chacune au bout de 250 ms, ce qui coupe toute connexion plus lente
+// (serveur distant), puis échoue sur une adresse injoignable (IPv6 dans Docker) : chaque adresse
+// a ici 5 secondes, le délai de la connexion restant celui de mysql2 (connectTimeout)
+const DELAI_ADRESSE = 5000
+
+export const flux_mysql = (host, port) => () =>
+    net.connect({ host, port, autoSelectFamilyAttemptTimeout: DELAI_ADRESSE })
 
 let _pool = null
 
@@ -26,9 +36,29 @@ const pool = () =>
     if (!name || !user)
         throw new Error("Variables d'environnement manquantes : database_name, database_user")
 
+    // Une connexion inactive est fermée au bout de database_idle_timeout secondes, avant que le
+    // serveur MySQL ne la coupe de lui-même (wait_timeout, 60 secondes chez certains hébergeurs) :
+    // une connexion coupée, restée dans le pool, ferait échouer la requête suivante
+    // (ECONNRESET). mysql2 ne ferme les connexions inactives que si maxIdle est inférieur à
+    // connectionLimit
+    const limite   = 10
+    const inactive = Math.max(1, Number(process.env.database_idle_timeout) || 30) * 1000
+
     // Tout en UTC, quels que soient les fuseaux du serveur MySQL et de la machine : la
     // session pour NOW() et les valeurs par défaut, le pilote pour lire et écrire les dates
-    _pool = mysql.createPool({ host, port, user, password: pass, database: name, timezone: 'Z' })
+    _pool = mysql.createPool({
+        host,
+        port,
+        user,
+        password        : pass,
+        database        : name,
+        timezone        : 'Z',
+        stream          : flux_mysql(host, port),
+        connectionLimit : limite,
+        maxIdle         : limite - 1,
+        idleTimeout     : inactive,
+        enableKeepAlive : true
+    })
     _pool.on('connection', (connexion) => connexion.query(`SET time_zone = '+00:00'`))
     return _pool
 }

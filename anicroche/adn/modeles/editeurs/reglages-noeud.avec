@@ -14,8 +14,15 @@
         gap: 0.25rem;
     }
 
-    /* Un seul champ : couleur, code hexadécimal et opacité */
-    .reglages-noeud .champ-peinture {
+    /* Ligne de champs de réglage (coordonnées), espacés comme les rangées */
+    .reglages-noeud .ligne-reglage {
+        flex-direction: row;
+        gap: 0.5rem;
+    }
+
+    /* Un seul champ : couleur, code hexadécimal et opacité ; de même, un champ de réglage
+       (repère estompé, X, Y ou icône, puis sa valeur) */
+    .reglages-noeud :is(.champ-peinture, .champ-reglage) {
         flex: 1;
         min-width: 0;
         height: 1.75rem;
@@ -73,11 +80,54 @@
         border-radius: 0.25rem;
     }
 
-    .reglages-noeud .champ-peinture input:not(.couleur-peinture) {
+    .reglages-noeud :is(.champ-peinture, .champ-reglage) input:not(.couleur-peinture) {
         outline: none;
         min-width: 0;
         font-variant-numeric: tabular-nums;
         cursor: var(--curseur-texte, text);
+    }
+
+    .reglages-noeud .champ-reglage {
+        cursor: var(--curseur-texte, text);
+    }
+
+    /* Repère (X, Y ou icône) et unité (%) d un champ, estompés : un caractère en gras, centré
+       dans un carré de 16 pixels, comme une icône. Hors de * (dont --e-fonte), le pseudo-élément
+       de l unité prend sa graisse directement */
+    .reglages-noeud .repere-reglage,
+    .reglages-noeud .opacite-peinture::after {
+        display: flex;
+        flex-shrink: 0;
+        justify-content: center;
+        align-items: center;
+        width: 1rem;
+        height: 1rem;
+
+        opacity: 0.5;
+        font-weight: 700;
+        line-height: 1;
+    }
+
+    .reglages-noeud .repere-reglage {
+        --e-fonte: var(--e-gras);
+    }
+
+    .reglages-noeud .champ-reglage > input {
+        width: 0;
+        flex-grow: 1;
+
+        -moz-appearance: textfield;
+    }
+
+    .reglages-noeud .champ-reglage > input::placeholder {
+        color: var(--c-plus);
+        font-style: italic;
+    }
+
+    .reglages-noeud .champ-reglage > input::-webkit-inner-spin-button,
+    .reglages-noeud .champ-reglage > input::-webkit-outer-spin-button {
+        -webkit-appearance: none;
+        margin: 0;
     }
 
     .reglages-noeud .hexa-peinture {
@@ -93,11 +143,8 @@
         gap: 0.5rem;
     }
 
-    /* Hors de * (dont --e-fonte), le pseudo-élément prend sa graisse directement */
     .reglages-noeud .opacite-peinture::after {
         content: "%";
-        opacity: 0.5;
-        font-weight: 700;
     }
 
     .reglages-noeud .opacite-peinture > input {
@@ -542,10 +589,16 @@
         return rangs_peintures
     }
 
-    // Un clic qui entre dans une valeur la sélectionne toute ; une fois dedans, il place le curseur
-    $entrer_valeur_peinture = (evenement) =>
+    // Valeur d un champ de nombre : null sans nombre lisible (une expression en erreur, le
+    // temps qu un panneau disparaisse, par exemple)
+    $nombre_reglage = (valeur) => valeur !== null && valeur !== '' && Number.isFinite(Number(valeur)) ? valeur : null
+
+    // Un clic qui entre dans une valeur (sur elle, ou ailleurs dans son champ) la sélectionne
+    // toute ; une fois dedans, il place le curseur
+    $entrer_valeur = (evenement) =>
     {
-        const champ = evenement.target
+        const cible = evenement.currentTarget
+        const champ = cible.matches('input') ? cible : cible.querySelector('input')
         if (evenement.button !== 0 || window.document.activeElement === champ)
             return
         evenement.preventDefault()
@@ -788,6 +841,53 @@ $rangs_peintures  = $rangs_peintures_de($reglages_panneau)
         information-formulaire
             "Cliquez dans un élément du document pour voir ses réglages."
     @else
+        @if [$reglages_panneau.disponibles.positionne | $reglages_panneau.disponibles.x | $reglages_panneau.disponibles.rotation]
+            rubrique ["Position"]
+                @if [$reglages_panneau.disponibles.positionne & ! $reglages_panneau.parent_libre]
+                    case-a-cocher ["Positionné", reglage-positionne, $coche : $reglages_panneau.valeurs.positionne, $action : $regler_positionne]
+                @if [$reglages_panneau.valeurs.positionne]
+                    <div .ligne-reglage>
+                        <label .champ-reglage title="Abscisse" @pointerdown="$entrer_valeur($event)">
+                            <span .repere-reglage aria-hidden="true">
+                                "X"
+                            <input
+                                name="reglage-x"
+                                type="number"
+                                step="any"
+                                inputmode="decimal"
+                                aria-label="Abscisse"
+                                [$nombre_reglage($reglages_panneau.valeurs.x) != :o] ? value="$nombre_reglage($reglages_panneau.valeurs.x)"
+                                [$reglages_panneau.mixtes.x] ? placeholder="Mixte"
+                                @change="$regler_nombre()"
+                            >
+                        <label .champ-reglage title="Ordonnée" @pointerdown="$entrer_valeur($event)">
+                            <span .repere-reglage aria-hidden="true">
+                                "Y"
+                            <input
+                                name="reglage-y"
+                                type="number"
+                                step="any"
+                                inputmode="decimal"
+                                aria-label="Ordonnée"
+                                [$nombre_reglage($reglages_panneau.valeurs.y) != :o] ? value="$nombre_reglage($reglages_panneau.valeurs.y)"
+                                [$reglages_panneau.mixtes.y] ? placeholder="Mixte"
+                                @change="$regler_nombre()"
+                            >
+                @if [$reglages_panneau.disponibles.rotation]
+                    <label .champ-reglage title="Angle" @pointerdown="$entrer_valeur($event)">
+                        <span .repere-reglage aria-hidden="true">
+                            icone-angle
+                        <input
+                            name="reglage-rotation"
+                            type="number"
+                            step="any"
+                            inputmode="decimal"
+                            aria-label="Angle"
+                            [$nombre_reglage($reglages_panneau.valeurs.rotation) != :o] ? value="$nombre_reglage($reglages_panneau.valeurs.rotation)"
+                            [$reglages_panneau.mixtes.rotation] ? placeholder="Mixte"
+                            @change="$regler_rotation()"
+                        >
+
         @if [$texte_panneau]
             rubrique ["Texte"]
                 @if [_ $texte_panneau.marques > 0]
@@ -834,18 +934,6 @@ $rangs_peintures  = $rangs_peintures_de($reglages_panneau)
                 @if [! $reglages_panneau.libre]
                     choix-unique ["Alignement principal", reglage-alignement_principal, $choix_reglages.alignement_principal, $action : $regler_choix, $valeur : $reglages_panneau.valeurs.alignement_principal]
                     choix-unique ["Alignement secondaire", reglage-alignement_secondaire, $choix_reglages.alignement_secondaire, $action : $regler_choix, $valeur : $reglages_panneau.valeurs.alignement_secondaire]
-
-        @if [$reglages_panneau.disponibles.positionne | $reglages_panneau.disponibles.x | $reglages_panneau.disponibles.rotation]
-            rubrique ["Position"]
-                @if [$reglages_panneau.disponibles.positionne & ! $reglages_panneau.parent_libre]
-                    case-a-cocher ["Positionné", reglage-positionne, $coche : $reglages_panneau.valeurs.positionne, $action : $regler_positionne]
-                @if [$reglages_panneau.valeurs.positionne]
-                    <div .rangee-reglages>
-                        champ-nombre ["X", reglage-x, $valeur : $reglages_panneau.valeurs.x, $vide : [$reglages_panneau.mixtes.x] ? "Mixte" : '', $action : $regler_nombre]
-                        champ-nombre ["Y", reglage-y, $valeur : $reglages_panneau.valeurs.y, $vide : [$reglages_panneau.mixtes.y] ? "Mixte" : '', $action : $regler_nombre]
-                @if [$reglages_panneau.disponibles.rotation]
-                    <div .rangee-reglages>
-                        champ-nombre ["Rotation", reglage-rotation, $valeur : $reglages_panneau.valeurs.rotation, $unite : '°', $vide : [$reglages_panneau.mixtes.rotation] ? "Mixte" : '', $action : $regler_rotation]
 
         @if [$reglages_panneau.disponibles.largeur_mode | $reglages_panneau.disponibles.hauteur_mode]
             rubrique ["Taille"]
@@ -902,6 +990,7 @@ $rangs_peintures  = $rangs_peintures_de($reglages_panneau)
                 $icone_action : icone-plus
                 $titre_action : [$reglages_panneau.peintures_mixtes] ? "Remplacer les peintures par une seule" : "Ajouter une peinture (au-dessus des autres)"
                 $clic         : [$sans_peinture($reglages_panneau)] ? $ajouter_peinture : :(
+                $vide         : [$sans_peinture($reglages_panneau)] ? :) : :(
             ]
                 @if [$reglages_panneau.peintures_mixtes]
                     <p .peintures-mixtes>
@@ -910,10 +999,10 @@ $rangs_peintures  = $rangs_peintures_de($reglages_panneau)
                     <div .ligne-peinture [! $reglages_panneau.peintures[$rang].visible] ? .masque>
                         <div .champ-peinture>
                             <input .couleur-peinture type="color" title="Couleur" value="$reglages_panneau.peintures[$rang].couleur" @click="$ouvrir_couleur_peinture($event)" @input="$regler_couleur_peinture($event, $rang)">
-                            <input .hexa-peinture type="text" title="Code hexadécimal" aria-label="Code hexadécimal" maxlength="7" spellcheck="false" autocomplete="off" value="$reglages_panneau.peintures[$rang].hexa" @pointerdown="$entrer_valeur_peinture($event)" @change="$regler_hexa_peinture($event, $rang, $reglages_panneau.peintures[$rang].hexa)">
+                            <input .hexa-peinture type="text" title="Code hexadécimal" aria-label="Code hexadécimal" maxlength="7" spellcheck="false" autocomplete="off" value="$reglages_panneau.peintures[$rang].hexa" @pointerdown="$entrer_valeur($event)" @change="$regler_hexa_peinture($event, $rang, $reglages_panneau.peintures[$rang].hexa)">
                             @if [$reglages_panneau.regles_peintures.opacite]
                                 <label .opacite-peinture title="Opacité">
-                                    <input type="number" aria-label="Opacité (%)" min="0" max="100" inputmode="numeric" value="$reglages_panneau.peintures[$rang].pourcentage" @pointerdown="$entrer_valeur_peinture($event)" @change="$regler_opacite_peinture($event, $rang)">
+                                    <input type="number" aria-label="Opacité (%)" min="0" max="100" inputmode="numeric" value="$reglages_panneau.peintures[$rang].pourcentage" @pointerdown="$entrer_valeur($event)" @change="$regler_opacite_peinture($event, $rang)">
                         @if [$reglages_panneau.regles_peintures.visible]
                             <button .bouton-peinture type="button" title="$reglages_panneau.peintures[$rang].titre_visibilite" @click="$basculer_peinture($rang, $reglages_panneau.peintures[$rang].visible)">
                                 icone-oeil [$reglages_panneau.peintures[$rang].visible]

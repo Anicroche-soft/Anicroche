@@ -1,6 +1,8 @@
 import mysql from "mysql2/promise"
 import { createHash } from "crypto"
 
+import { flux_mysql } from "./magasin.js"
+
 // ─── Types SQL ────────────────────────────────────────────────────────────────
 
 const type_sql = (champ) =>
@@ -106,7 +108,7 @@ const creer_connexion = async () =>
     try
     {
         // En UTC, comme les connexions du magasin
-        const connexion = await mysql.createConnection({ host, port, user, password: pass, database: name, timezone: 'Z' })
+        const connexion = await mysql.createConnection({ host, port, user, password: pass, database: name, timezone: 'Z', stream: flux_mysql(host, port) })
         await connexion.query(`SET time_zone = '+00:00'`)
         return connexion
     }

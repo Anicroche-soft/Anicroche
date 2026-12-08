@@ -73,6 +73,7 @@ Au démarrage, sans.js lit aussi le fichier `.env` du dossier courant ou, à dé
 | `database_name` | — | Nom de la base de données (**obligatoire**) |
 | `database_user` | — | Utilisateur MySQL (**obligatoire**) |
 | `database_pass` | *(vide)* | Mot de passe MySQL |
+| `database_idle_timeout` | `30` | Secondes d'inactivité après lesquelles une connexion du pool est fermée ; à garder sous le `wait_timeout` du serveur MySQL |
 
 > **Important :** la base de données doit exister avant le démarrage. sans.js ne la crée pas : il affiche une erreur si la connexion échoue.
 

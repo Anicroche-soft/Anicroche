@@ -28,14 +28,25 @@
 
         border-radius: 0.1875rem;
     }
+
+    /* Rubrique sans valeur, où l on peut en ajouter : titre et action estompés, jusqu au survol
+       de leur ligne */
+    .rubrique > .entete-rubrique > :is(h3, .action-rubrique) {
+        transition: opacity var(--d-animation);
+    }
+
+    .rubrique.vide > .entete-rubrique:not(:hover) > :is(h3, .action-rubrique) {
+        opacity: 0.5;
+    }
 ]
 
 # Rubrique à titre : sur la ligne du titre, une icône facultative (nom de son modèle) et, tout à
 # droite, une action facultative (fonction, icône et titre) ; un clic sur le reste de la ligne
-# appelle $clic, s'il est donné. Le contenu se passe en @stud
-@args [$titre, $icone : '', $action : :(, $icone_action : '', $titre_action : '', $clic : :(]
+# appelle $clic, s'il est donné. Vide ($vide : sans valeur, où l'on peut en ajouter), son titre
+# et son action sont estompés, jusqu'au survol de leur ligne. Le contenu se passe en @stud
+@args [$titre, $icone : '', $action : :(, $icone_action : '', $titre_action : '', $clic : :(, $vide : :(]
 
-<div .rubrique>
+<div .rubrique [$vide] ? .vide>
     <div .entete-rubrique>
         @if [$clic]
             boite-action [$clic, $titre, $etendue : :)]
