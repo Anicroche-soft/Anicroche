@@ -36,6 +36,18 @@
         opacity: 0.4;
     }
 
+    /* Peintures différentes d un élément sélectionné à l autre : l invitation à en appliquer
+       une commune (bouton + de la rubrique), estompée */
+    .reglages-noeud .peintures-mixtes {
+        opacity: 0.5;
+    }
+
+    /* Le titre d une rubrique qui ajoute au clic (Peinture, sans peinture encore) garde la
+       flèche : seul le bouton + prend la main */
+    .reglages-noeud .entete-rubrique > .boite-action.etendue {
+        cursor: var(--curseur-fleche, default);
+    }
+
     .reglages-noeud .couleur-peinture {
         flex-shrink: 0;
         width: 1rem;
@@ -101,13 +113,12 @@
         margin: 0;
     }
 
+    /* Visibilité et suppression d une peinture : à la taille de leur icône, comme le bouton +
+       de la rubrique (action-rubrique) */
     .reglages-noeud .bouton-peinture {
+        display: flex;
         flex-shrink: 0;
-        justify-content: center;
-        align-items: center;
-        width: 2rem;
-        height: 2rem;
-        border-radius: 0.5rem;
+        border-radius: 0.1875rem;
         cursor: var(--curseur-main, pointer);
     }
 
@@ -474,6 +485,11 @@
                 document.list_remove(id, 'peintures', rang)
         document.list_insert(id, 'peintures', 0, { type: 'couleur' })
     })
+    // Sans peinture encore (et non des peintures différentes d un élément à l autre), un clic
+    // sur le titre de la rubrique en ajoute une, comme son bouton +
+    $sans_peinture = (reglages) =>
+        !!reglages?.regles_peintures?.ajout && !reglages.peintures_mixtes && !(reglages.peintures?.length > 0)
+
     $supprimer_peinture = (index) => sur_peintures((document, id) => document.list_remove(id, 'peintures', index))
     $basculer_peinture  = (index, visible) => sur_peintures((document, id) => document.list_update(id, 'peintures', index, { visible: !visible }))
 
@@ -885,10 +901,11 @@ $rangs_peintures  = $rangs_peintures_de($reglages_panneau)
                 $action       : [$reglages_panneau.regles_peintures.ajout] ? $ajouter_peinture : :(
                 $icone_action : icone-plus
                 $titre_action : [$reglages_panneau.peintures_mixtes] ? "Remplacer les peintures par une seule" : "Ajouter une peinture (au-dessus des autres)"
+                $clic         : [$sans_peinture($reglages_panneau)] ? $ajouter_peinture : :(
             ]
                 @if [$reglages_panneau.peintures_mixtes]
-                    indication
-                        "Les éléments sélectionnés n'ont pas les mêmes peintures."
+                    <p .peintures-mixtes>
+                        "Cliquez sur + pour appliquer une valeur commune"
                 @for-each [$rang] of [$rangs_peintures]
                     <div .ligne-peinture [! $reglages_panneau.peintures[$rang].visible] ? .masque>
                         <div .champ-peinture>

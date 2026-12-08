@@ -144,12 +144,6 @@
         transition: color var(--d-animation);
     }
 
-    /* Plusieurs nœuds sélectionnés : chacun a un cadre fin, et leur boîte le cadre plein et les
-       poignées */
-    .page-atelier .cadre-membre {
-        --l-contour: 0.0625rem;
-    }
-
     /* --c-cadre et --f-poignee : boue, ou crème, sur un fond trop proche du vif (voir
        contraster_cadres) */
     .page-atelier .cadre-atelier.visible {
@@ -240,7 +234,7 @@
         --f-fond: transparent;
     }
 
-    .page-atelier :is(.curseur-autre, .cadre-autre) {
+    .page-atelier :is(.curseur-autre, .cadre-autre, .zone-autre) {
         --c-creme: oklch(0.95 calc(var(--s-theme) / 20) var(--t-theme));
         --c-vif:   oklch(0.65 var(--s-theme) var(--t-theme));
     }
@@ -297,6 +291,11 @@
 
         border: 0.0625rem solid var(--c-vif);
         background: color-mix(in oklch, var(--c-vif) 10%, transparent);
+    }
+
+    /* Zone de sélection d un autre (voir placer_autres), en pointillés comme ses cadres */
+    .page-atelier .zone-autre {
+        border-style: dashed;
     }
 
     /* Trois cartes flottent sur la toile, à 1rem des bords, au fond translucide et flou
@@ -1558,6 +1557,51 @@
         window.addEventListener('pointercancel', sur_relache_deplacement)
     }
 
+    // Plusieurs nœuds sélectionnés : un appui dans leur boîte (sur l un d eux ou entre eux, hors
+    // des poignées ; sans Maj, qui garde son rôle sur un nœud) la prend tout entière. Glissé, il
+    // déplace toute la sélection, emmenée par son nœud principal ; relâché sur place, il retire
+    // la sélection, sans choisir le nœud sous le pointeur (voir relacher_deplacement)
+    const sur_appui_boite_selection = (evenement) =>
+    {
+        const plan      = evenement.target.closest?.('.plan-infini')
+        const document  = $document_atelier
+        const selection = selection_toile()
+        if ($outil_atelier !== 'selection' || !document || !plan || !selection?.multiple || geste || plan.classList.contains('espace')
+            || evenement.button !== 0 || !evenement.isPrimary || evenement.shiftKey || deplacement || trace || zone
+            || evenement.target.closest('.poignees-atelier, .commandes-plan, [data-objet-plan]'))
+            return
+        const boite = boite_selection(selection)
+        const x     = evenement.clientX
+        const y     = evenement.clientY
+        if (Math.abs(x - boite.x) > boite.largeur / 2 || Math.abs(y - boite.y) > boite.hauteur / 2)
+            return
+
+        // Ni le nœud sous le pointeur, ni la zone, ni la désélection hors des nœuds (base.avec)
+        evenement.preventDefault()
+        evenement.stopPropagation()
+        $quitter_texte(plan)
+
+        const { element, id } = selection
+        const rect = element.getBoundingClientRect()
+        deplacement = {
+            plan,
+            element,
+            document,
+            id,
+            pointeur : evenement.pointerId,
+            depart   : { x, y },
+            prise    : { x: x - rect.left, y: y - rect.top },
+            rect,
+            maj      : false,
+            boite    : true,
+            suiveurs : [],
+            demarre  : false
+        }
+        window.addEventListener('pointermove', sur_mouvement_deplacement)
+        window.addEventListener('pointerup', sur_relache_deplacement)
+        window.addEventListener('pointercancel', sur_relache_deplacement)
+    }
+
     const lire_noeud = (document, id, nom) => document.trame.read(document.doc, id, nom)
 
     // Boîte où irait le nœud, sous le pointeur : { id, element }, la racine (element null), ou
@@ -1713,12 +1757,19 @@
 
     const relacher_deplacement = (evenement, abandon) =>
     {
-        const { plan, document, id, prise, demarre, element, rect, depart, suiveurs } = deplacement
+        const { plan, document, id, prise, demarre, element, rect, depart, suiveurs, boite } = deplacement
         const x = evenement?.clientX
         const y = evenement?.clientY
         const noeud = demarre && !abandon && evenement?.type === 'pointerup' ? document.resolve().nodes.get(id) : null
         const conteneur = noeud ? conteneur_sous_pointeur(document, noeud, x, y) : null
         finir_deplacement()
+        // Appui relâché sur place dans la boîte d une sélection multiple : elle est retirée, et
+        // le clic qui suit ne choisit pas le nœud sous le pointeur
+        if (boite && !demarre && !abandon && evenement?.type === 'pointerup' && document.status !== 'closed')
+        {
+            bloquer_clic()
+            return $selectionner_noeud(document, 'root')
+        }
         if (!conteneur)
             return
         if (suiveurs.length)
@@ -1760,8 +1811,11 @@
         window.removeEventListener('pointermove', sur_mouvement_zone)
         window.removeEventListener('pointerup', sur_relache_zone)
         window.removeEventListener('pointercancel', sur_relache_zone)
+        const tracee = !!zone?.cadre
         zone?.cadre?.remove()
         zone = null
+        if (tracee)
+            prevoir_presence()
     }
 
     const sur_appui_zone = (evenement) =>
@@ -1812,9 +1866,46 @@
             width  : `${Math.abs(actuel.x - depart.x)}px`,
             height : `${Math.abs(actuel.y - depart.y)}px`
         })
+        prevoir_presence()
     }
 
-    // Le rectangle d un nœud à l écran contient ses coins, même tourné
+    // Nœuds dans la zone tracée : ceux dont le rectangle à l écran (qui contient leurs coins,
+    // même tournés) y tient entier
+    const noeuds_dans_zone = ({ plan, depart, actuel }) =>
+    {
+        const gauche = Math.min(depart.x, actuel.x)
+        const droite = Math.max(depart.x, actuel.x)
+        const haut   = Math.min(depart.y, actuel.y)
+        const bas    = Math.max(depart.y, actuel.y)
+        return [ ...plan.querySelectorAll('.noeud.en-edition:not([data-id="root"])') ]
+            .filter(element =>
+            {
+                const rect = element.getBoundingClientRect()
+                return rect.left >= gauche && rect.right <= droite && rect.top >= haut && rect.bottom <= bas
+            })
+            .map(element => element.dataset.id)
+    }
+
+    // Nœuds que la zone ajouterait à la sélection si on la relâchait (aperçu du tracé) : ceux
+    // qu elle contient, sans ceux déjà choisis, ni ceux dont un ancêtre est aussi choisi (comme
+    // $selectionner_noeuds)
+    const apercu_zone = () =>
+    {
+        if (!zone?.cadre || zone.document.status === 'closed')
+            return []
+        const noeuds = zone.document.resolve().nodes
+        const choisis = new Set([ ...zone.avant, ...noeuds_dans_zone(zone) ].filter(id => id !== 'root' && noeuds.has(id)))
+        return [ ...choisis ].filter(id =>
+        {
+            if (zone.avant.includes(id))
+                return false
+            for (let parent = noeuds.get(id).parent; parent; parent = parent.parent)
+                if (choisis.has(parent.id))
+                    return false
+            return true
+        })
+    }
+
     const sur_relache_zone = (evenement) =>
     {
         if (evenement.pointerId !== zone?.pointeur)
@@ -1824,17 +1915,7 @@
         if (!cadre || evenement.type !== 'pointerup' || document.status === 'closed')
             return
         bloquer_clic()
-        const gauche = Math.min(depart.x, actuel.x)
-        const droite = Math.max(depart.x, actuel.x)
-        const haut   = Math.min(depart.y, actuel.y)
-        const bas    = Math.max(depart.y, actuel.y)
-        const dedans = [ ...plan.querySelectorAll('.noeud.en-edition:not([data-id="root"])') ]
-            .filter(element =>
-            {
-                const rect = element.getBoundingClientRect()
-                return rect.left >= gauche && rect.right <= droite && rect.top >= haut && rect.bottom <= bas
-            })
-            .map(element => element.dataset.id)
+        const dedans = noeuds_dans_zone({ plan, depart, actuel })
         const ids = [ ...avant.filter(id => id !== 'root'), ...dedans ]
         if (ids.length)
             $selectionner_noeuds(document, ids, avant.at(-1) ?? dedans[0])
@@ -1897,6 +1978,49 @@
         survole = nom ? element_toile(nom.dataset.boite) : cible?.closest?.('.toile-atelier .noeud.en-edition:not([data-id="root"])') ?? null
     }
 
+    // Marge en pixels : une longueur en px ou en rem, ou une variable CSS du calque qui en vaut
+    // une (var(--l-contour))
+    const marge_px = (calque, marge) =>
+    {
+        const valeur = marge.startsWith('var(') ? getComputedStyle(calque).getPropertyValue(marge.slice(4, -1)).trim() : marge
+        const nombre = parseFloat(valeur) || 0
+        return valeur.endsWith('rem') ? nombre * parseFloat(getComputedStyle(window.document.documentElement).fontSize) : nombre
+    }
+
+    // Pose un élément du calque sur une boîte de l écran : son centre (x, y), sa largeur et sa
+    // hauteur (agrandies de marge) et son angle, en pixels et en degrés de l écran. Droite ou
+    // d un quart de tour, ses bords tombent sur les pixels de l écran : sinon un contour fin,
+    // à cheval sur deux pixels, s étalerait sur un de plus, à demi teinté, et paraîtrait épais
+    const poser_calque = (calque, x, y, largeur, hauteur, angle, marge) =>
+    {
+        const base  = calque.parentElement.getBoundingClientRect()
+        const ajout = marge_px(calque, marge)
+        let [ l, h ] = [ largeur + ajout, hauteur + ajout ]
+        const quart  = Math.round(angle / 90)
+        if (Math.abs(angle - quart * 90) < 0.01)
+        {
+            const densite = window.devicePixelRatio || 1
+            const arrondi = (valeur) => Math.round(valeur * densite) / densite
+            const tourne  = quart % 2 !== 0
+            const [ le, he ] = tourne ? [ h, l ] : [ l, h ]
+            const gauche = arrondi(x - le / 2)
+            const droite = arrondi(x + le / 2)
+            const haut   = arrondi(y - he / 2)
+            const bas    = arrondi(y + he / 2)
+            x = (gauche + droite) / 2
+            y = (haut + bas) / 2
+            l = tourne ? bas - haut : droite - gauche
+            h = tourne ? droite - gauche : bas - haut
+        }
+        Object.assign(calque.style, {
+            left      : `${x - base.left}px`,
+            top       : `${y - base.top}px`,
+            width     : `${l}px`,
+            height    : `${h}px`,
+            transform : `translate(-50%, -50%) rotate(${angle}deg)`
+        })
+    }
+
     // Pose un élément du calque des contours ou des poignées sur un nœud à l écran (centre,
     // taille et rotation), agrandi de marge, et l affiche s il est visible ; sans nœud, il
     // s efface sur place
@@ -1907,16 +2031,10 @@
         if (!plan)
             return false
         const rect   = element.getBoundingClientRect()
-        const base   = calque.parentElement.getBoundingClientRect()
         const zoom   = zoom_plan(plan)
         const taille = $taille_noeud(element)
-        Object.assign(calque.style, {
-            left      : `${rect.left + rect.width / 2 - base.left}px`,
-            top       : `${rect.top + rect.height / 2 - base.top}px`,
-            width     : `calc(${taille.largeur * zoom}px + ${marge})`,
-            height    : `calc(${taille.hauteur * zoom}px + ${marge})`,
-            transform : `translate(-50%, -50%) rotate(${angle_ecran($document_atelier, element)}deg)`
-        })
+        poser_calque(calque, rect.left + rect.width / 2, rect.top + rect.height / 2,
+            taille.largeur * zoom, taille.hauteur * zoom, angle_ecran($document_atelier, element), marge)
         return true
     }
 
@@ -1925,25 +2043,18 @@
     const placer_boite = (calque, boite, marge = '0px') =>
     {
         calque.classList.toggle('visible', !!boite)
-        if (!boite)
-            return
-        const base = calque.parentElement.getBoundingClientRect()
-        Object.assign(calque.style, {
-            left      : `${boite.x - base.left}px`,
-            top       : `${boite.y - base.top}px`,
-            width     : `calc(${boite.largeur}px + ${marge})`,
-            height    : `calc(${boite.hauteur}px + ${marge})`,
-            transform : `translate(-50%, -50%) rotate(${boite.angle}deg)`
-        })
+        if (boite)
+            poser_calque(calque, boite.x, boite.y, boite.largeur, boite.hauteur, boite.angle, marge)
     }
 
     // Boîte de plusieurs nœuds à l écran : celle qui contient leurs rectangles, droite ; pendant
     // leur rotation, celle du départ, tournée avec eux (voir $saisir_poignee)
-    const boite_selection = (selection) =>
+    const boite_selection = (selection) => geste?.boite ?? boite_elements(selection.membres.map(membre => membre.element))
+
+    // Boîte droite qui contient les rectangles de plusieurs éléments à l écran
+    const boite_elements = (elements) =>
     {
-        if (geste?.boite)
-            return geste.boite
-        const rects = selection.membres.map(membre => membre.element.getBoundingClientRect())
+        const rects = elements.map(element => element.getBoundingClientRect())
         const gauche = Math.min(...rects.map(rect => rect.left))
         const haut   = Math.min(...rects.map(rect => rect.top))
         const droite = Math.max(...rects.map(rect => rect.right))
@@ -1952,8 +2063,57 @@
     }
 
     // Cadre de la sélection (et poignées) : celui du nœud sélectionné, ou de la boîte de
-    // plusieurs, chacun ayant alors le sien (créés au besoin, effacés quand ils sont de trop)
-    let cadres_membres = []
+    // plusieurs, chacun ayant alors le sien ; cadres de survol des nœuds que sélectionnerait la
+    // zone tracée (voir apercu_zone)
+    const cadres_membres = new Map()
+    const cadres_apercu  = new Map()
+
+    // Au-delà de cette durée (en ms, plus que --d-animation), un cadre effacé est retiré
+    const DUREE_EFFACEMENT = 1000
+
+    // Cadres suivis chacun par son nœud (id → { cadre, element, efface }), selon les nœuds visés
+    // (id → élément) : créés au besoin, sans jamais passer d un nœud à un autre ; celui d un nœud
+    // qui n est plus visé s efface sur place, avec sa couleur, puis est retiré. Puis placés
+    const suivre_cadres = (suivis, visees, creer) =>
+    {
+        const maintenant = performance.now()
+        for (const [ id, element ] of visees)
+        {
+            const suivi = suivis.get(id) ?? { cadre: creer(), element }
+            suivis.set(id, suivi)
+            suivi.element = element
+            suivi.efface  = null
+        }
+        for (const [ id, suivi ] of suivis)
+        {
+            if (!visees.has(id))
+                suivi.efface ??= maintenant
+            if (suivi.efface !== null && (maintenant - suivi.efface > DUREE_EFFACEMENT || !suivi.element.isConnected))
+            {
+                suivi.cadre.remove()
+                suivis.delete(id)
+                continue
+            }
+            placer_sur(suivi.cadre, suivi.element, 'var(--l-contour)', suivi.efface === null)
+        }
+    }
+
+    const oublier_cadres = (suivis) =>
+    {
+        for (const suivi of suivis.values())
+            suivi.cadre.remove()
+        suivis.clear()
+    }
+
+    const creer_cadre = (classes, avant) => () =>
+    {
+        const cadre = window.document.createElement('div')
+        cadre.className = classes
+        avant.before(cadre)
+        return cadre
+    }
+
+    const visees_par_id = (elements) => new Map(elements.map(element => [ element.dataset.id, element ]))
 
     const placer_selection = (calque, selection, marge) =>
         selection?.multiple ? placer_boite(calque, boite_selection(selection), marge) : placer_sur(calque, selection?.element, marge)
@@ -1965,18 +2125,14 @@
         const depot = deplacement?.cible_marquee ?? null
         derniers.survol = survole ?? derniers.survol
         derniers.depot  = depot ?? derniers.depot
-        const membres = selection?.multiple ? selection.membres : []
-        while (cadres_membres.length < membres.length)
-        {
-            const cadre = window.document.createElement('div')
-            cadre.className = 'cadre-atelier cadre-membre'
-            cadres.selection.before(cadre)
-            cadres_membres.push(cadre)
-        }
-        cadres_membres.forEach((cadre, rang) => placer_sur(cadre, membres[rang]?.element ?? null, 'var(--l-contour)'))
+        const membres = selection?.multiple ? selection.membres.map(membre => membre.element) : []
+        suivre_cadres(cadres_membres, visees_par_id(membres), creer_cadre('cadre-atelier cadre-membre', cadres.selection))
         placer_selection(cadres.selection, selection, 'var(--l-contour)')
+        const apercu = apercu_zone().map(element_toile).filter(Boolean)
+        suivre_cadres(cadres_apercu, visees_par_id(apercu), creer_cadre('cadre-atelier cadre-survol', cadres.survol))
+        // Pendant le tracé d une zone, le survol cède la place à son aperçu
         const selectionne = selection?.membres.some(membre => membre.element === survole)
-        placer_sur(cadres.survol, derniers.survol, 'var(--l-contour)', !!survole && !selectionne)
+        placer_sur(cadres.survol, derniers.survol, 'var(--l-contour)', !!survole && !selectionne && !zone?.cadre)
         placer_sur(cadres.depot, derniers.depot, 'var(--l-contour)', !!depot)
         contraster_cadres(selection)
     }
@@ -2068,8 +2224,33 @@
         return couleur ? `color-mix(in oklch, ${couleur} 30%, transparent)` : null
     }
 
+    // Variables communes à tous les cadres d une sélection de plusieurs éléments (et à ses
+    // poignées) : celles du premier qui en demande, le principal d abord, pour qu ils restent
+    // d une même couleur
+    const contraste_commun = (elements, vif = null) =>
+    {
+        for (const element of elements)
+        {
+            const variables = contraste_cadre(element, vif)
+            if (Object.keys(variables).length)
+                return variables
+        }
+        return {}
+    }
+
+    // Un cadre (ou les poignées) qui s efface garde sa couleur jusqu au bout
+    const poser_contraste = (calque, variables) =>
+    {
+        if (!calque.classList.contains('visible'))
+            return
+        for (const nom of [ '--c-cadre', '--f-poignee' ])
+            poser_variable(calque, nom, variables[nom] ?? null)
+    }
+
     // Un cadre qui s efface garde sa couleur jusqu au bout. Le texte sélectionné (celui où l on
-    // sélectionne) contraste de même sa sélection et son curseur, vif comme son cadre
+    // sélectionne) contraste de même sa sélection et son curseur, vif comme son cadre. Les
+    // cadres d une sélection multiple partagent une même couleur, comme ceux de l aperçu d une
+    // zone (voir apercu_zone)
     const contraster_cadres = (selection) =>
     {
         const texte = !selection?.multiple && selection?.element?.dataset.type === 'texte' ? selection.element : null
@@ -2083,18 +2264,26 @@
         }
         derniers.texte = texte
 
-        const poser = (calque, element) =>
+        const poser = (calque, element) => poser_contraste(calque, contraste_cadre(element))
+        if (selection?.multiple)
         {
-            const variables = contraste_cadre(element)
-            for (const nom of [ '--c-cadre', '--f-poignee' ])
-                poser_variable(calque, nom, variables[nom] ?? null)
+            const elements = selection.membres.map(membre => membre.element)
+            const commun   = contraste_commun([ selection.element, ...elements ].filter(Boolean))
+            for (const calque of [ cadres.selection, ...[ ...cadres_membres.values() ].map(suivi => suivi.cadre), poignees ].filter(Boolean))
+                poser_contraste(calque, commun)
         }
-        poser(cadres.selection, selection?.element)
-        cadres_membres.forEach((cadre, rang) => poser(cadre, selection?.membres[rang]?.element))
+        else
+        {
+            poser(cadres.selection, selection?.element)
+            if (poignees)
+                poser(poignees, selection?.element)
+        }
+        const apercu = [ ...cadres_apercu.values() ].filter(suivi => suivi.efface === null)
+        const commun = apercu.length > 1 ? contraste_commun(apercu.map(suivi => suivi.element)) : null
+        for (const suivi of apercu)
+            commun ? poser_contraste(suivi.cadre, commun) : poser(suivi.cadre, suivi.element)
         poser(cadres.survol, derniers.survol)
         poser(cadres.depot, derniers.depot)
-        if (poignees)
-            poser(poignees, selection?.element)
     }
 
     // ─── Poignées : taille et rotation ───────────────────────────────────────
@@ -3149,13 +3338,17 @@
     // Chacun publie dans sa présence, au plus une fois par INTERVALLE_PRESENCE ms :
     // - pointeur : son point du document sur la toile, le curseur du site affiché et son angle
     //   (null hors de la toile) ;
-    // - selection : l id du nœud sélectionné (ni la racine) ;
+    // - selection : les id des nœuds sélectionnés (ni la racine), null sans sélection ;
+    // - zone : la zone de sélection en cours de tracé, ses deux coins opposés en points du
+    //   document ({ x1, y1, x2, y2 }, null sans tracé) ;
     // - deplacement : le nœud glissé et son décalage en pixels du document, que les
     //   coordonnées n attendent qu au relâchement (taille et rotation s écrivent pendant le
     //   geste).
     // Les autres s affichent dans leur teinte : curseur à leur point, avec leur nom, cadre en
-    // pointillés autour de leur sélection, nœud glissé décalé comme chez eux ; entre deux
-    // annonces, curseurs et nœuds glissent vers la dernière valeur annoncée
+    // pointillés autour de leur sélection (pour plusieurs nœuds, un cadre autour de chacun
+    // et un autour de leur boîte), zone de sélection en cours, nœud glissé décalé comme chez
+    // eux ; entre deux annonces, curseurs, zones et nœuds glissent vers la dernière valeur
+    // annoncée
     const INTERVALLE_PRESENCE = 50
     const SUIVI_PRESENCE      = 0.35
 
@@ -3172,7 +3365,20 @@
     const arrondir = (valeur) => Math.round(valeur * 10) / 10
 
     const selection_publiee = (document) =>
-        $selection_edition?.document === document && $selection_edition.id !== 'root' ? $selection_edition.id : null
+    {
+        const ids = $selection_edition?.document === document ? $selection_edition.ids.filter(id => id !== 'root') : []
+        return ids.length ? ids : null
+    }
+
+    // Zone de sélection tracée, une fois visible, en points du document
+    const zone_publiee = (document, plan) =>
+    {
+        if (!zone?.cadre || zone.document !== document || !plan)
+            return null
+        const depart = point_plan(plan, zone.depart.x, zone.depart.y)
+        const actuel = point_plan(plan, zone.actuel.x, zone.actuel.y)
+        return { x1: arrondir(depart.x), y1: arrondir(depart.y), x2: arrondir(actuel.x), y2: arrondir(actuel.y) }
+    }
 
     const publier_presence = () =>
     {
@@ -3191,6 +3397,7 @@
         const champs  = {
             pointeur    : point ? { x: arrondir(point.x), y: arrondir(point.y), curseur: curseur.nom, angle: curseur.angle } : null,
             selection   : selection_publiee(document),
+            zone        : zone_publiee(document, plan),
             deplacement : decal ? { id: deplacement.id, x: arrondir(decal.x), y: arrondir(decal.y) } : null
         }
         const annonce = JSON.stringify(champs)
@@ -3247,6 +3454,8 @@
     {
         autre.curseur.remove()
         autre.cadre.remove()
+        autre.zone.remove()
+        oublier_cadres(autre.cadres_membres)
         if (autre.deplace)
             decaler(autre.deplace.id, null)
     }
@@ -3263,13 +3472,20 @@
         const cadre   = window.document.createElement('div')
         const curseur = window.document.createElement('div')
         const nom     = window.document.createElement('span')
+        const zone    = window.document.createElement('div')
         cadre.className   = 'cadre-atelier cadre-autre'
         curseur.className = 'curseur-autre'
         nom.className     = 'nom-curseur-autre'
+        zone.className    = 'zone-selection zone-autre'
+        zone.hidden       = true
         curseur.append(nom)
-        calque_autres.prepend(cadre)
+        calque_autres.prepend(zone, cadre)
         calque_autres.append(curseur)
-        return { cadre, curseur, nom, dessin: null, forme: null, point: null, cible: null, selection: null, element_selection: null, deplace: null, deplacement: null, depose: null, vif: null }
+        return {
+            cadre, curseur, nom, zone, cadres_membres: new Map(), dessin: null, forme: null, point: null, cible: null,
+            selection: null, elements_selection: [], zone_cible: null, zone_point: null,
+            deplace: null, deplacement: null, depose: null, vif: null
+        }
     }
 
     // Relit les présences du document affiché : autres ajoutés, changés ou retirés
@@ -3280,15 +3496,17 @@
         {
             const pointeur = Number.isFinite(etat.pointeur?.x) && Number.isFinite(etat.pointeur?.y) ? etat.pointeur : null
             const decal    = etat.deplacement?.id && Number.isFinite(etat.deplacement.x) && Number.isFinite(etat.deplacement.y) ? etat.deplacement : null
-            const selection = typeof etat.selection === 'string' ? etat.selection : null
-            if (!pointeur && !decal && !selection)
+            const ids       = typeof etat.selection === 'string' ? [ etat.selection ] : Array.isArray(etat.selection) ? etat.selection : []
+            const selection = ids.filter(id => typeof id === 'string')
+            const zone      = [ 'x1', 'y1', 'x2', 'y2' ].every(clef => Number.isFinite(etat.zone?.[clef])) ? etat.zone : null
+            if (!pointeur && !decal && !selection.length && !zone)
                 continue
             presents.add(etat.client)
             const autre = autres.get(etat.client) ?? creer_autre()
             autres.set(etat.client, autre)
 
             const teinte = Number(etat.user?.teinte)
-            for (const element of [ autre.curseur, autre.cadre ])
+            for (const element of [ autre.curseur, autre.cadre, autre.zone, ...[ ...autre.cadres_membres.values() ].map(suivi => suivi.cadre) ])
                 if (Number.isFinite(teinte))
                     element.style.setProperty('--t-theme', teinte)
                 else
@@ -3313,6 +3531,9 @@
                 autre.point = null
 
             autre.selection   = selection
+            autre.zone_cible  = zone && { x1: zone.x1, y1: zone.y1, x2: zone.x2, y2: zone.y2 }
+            if (!autre.zone_cible)
+                autre.zone_point = null
             autre.deplacement = decal && { id: decal.id, x: decal.x, y: decal.y }
             if (autre.depose !== decal?.id)
                 autre.depose = null
@@ -3370,6 +3591,57 @@
         decaler(vise.id, autre.deplace)
     }
 
+    // Sélection d un autre : un nœud, ou plusieurs (un cadre chacun, créés ou retirés au
+    // besoin, et un autour de leur boîte, tous d une même couleur). Une sélection retirée
+    // s efface sur place
+    const placer_selection_autre = (autre) =>
+    {
+        const elements = autre.selection.map(element_toile).filter(element => element?.isConnected)
+        const visible  = elements.length > 0
+        if (visible)
+            autre.elements_selection = elements
+        const affiches = autre.elements_selection.filter(element => element.isConnected)
+        const vif      = vif_autre(autre)
+        const membres  = affiches.length > 1 ? affiches : []
+        const creer    = () =>
+        {
+            const cadre = creer_cadre('cadre-atelier cadre-autre cadre-membre', autre.cadre)()
+            cadre.style.setProperty('--t-theme', autre.curseur.style.getPropertyValue('--t-theme'))
+            return cadre
+        }
+        suivre_cadres(autre.cadres_membres, visees_par_id(visible ? membres : []), creer)
+        if (membres.length)
+        {
+            const couleur = { '--c-cadre': contraste_commun(membres, vif)['--c-cadre'] }
+            placer_boite(autre.cadre, boite_elements(membres), 'var(--l-contour)')
+            autre.cadre.classList.toggle('visible', visible)
+            for (const calque of [ autre.cadre, ...[ ...autre.cadres_membres.values() ].map(suivi => suivi.cadre) ])
+                poser_contraste(calque, couleur)
+            return
+        }
+        placer_sur(autre.cadre, affiches[0] ?? null, 'var(--l-contour)', visible)
+        poser_contraste(autre.cadre, { '--c-cadre': contraste_cadre(affiches[0] ?? null, vif)['--c-cadre'] })
+    }
+
+    // Zone de sélection en cours d un autre, ses coins glissant vers les derniers annoncés
+    const placer_zone_autre = (autre, gauche, haut, zoom) =>
+    {
+        autre.zone.hidden = !autre.zone_cible
+        if (!autre.zone_cible)
+            return
+        const cible = autre.zone_cible
+        const point = autre.zone_point
+        const un    = rapprocher(point && { x: point.x1, y: point.y1 }, { x: cible.x1, y: cible.y1 })
+        const deux  = rapprocher(point && { x: point.x2, y: point.y2 }, { x: cible.x2, y: cible.y2 })
+        autre.zone_point = { x1: un.x, y1: un.y, x2: deux.x, y2: deux.y }
+        Object.assign(autre.zone.style, {
+            left   : `${gauche + Math.min(un.x, deux.x) * zoom}px`,
+            top    : `${haut + Math.min(un.y, deux.y) * zoom}px`,
+            width  : `${Math.abs(deux.x - un.x) * zoom}px`,
+            height : `${Math.abs(deux.y - un.y) * zoom}px`
+        })
+    }
+
     // À chaque image : suit le document affiché (une autre toile, un autre document), annonce
     // une sélection changée, puis place les autres
     const placer_autres = () =>
@@ -3384,7 +3656,8 @@
             lire_presences()
             prevoir_presence()
         }
-        else if (document_suivi && selection_publiee(document_suivi) !== JSON.parse(derniere_annonce ?? 'null')?.selection)
+        else if (document_suivi && (zone?.cadre
+            || JSON.stringify(selection_publiee(document_suivi)) !== JSON.stringify(JSON.parse(derniere_annonce ?? 'null')?.selection ?? null)))
             prevoir_presence()
 
         const plan = plan_toile()
@@ -3402,10 +3675,8 @@
         const haut   = boite.top - base.top + (Number(calque?.dataset.y) || 0)
         for (const autre of autres.values())
         {
-            const element = autre.selection ? element_toile(autre.selection) : null
-            autre.element_selection = element ?? autre.element_selection
-            placer_sur(autre.cadre, autre.element_selection, 'var(--l-contour)', !!element)
-            poser_variable(autre.cadre, '--c-cadre', contraste_cadre(autre.element_selection, vif_autre(autre))['--c-cadre'] ?? null)
+            placer_selection_autre(autre)
+            placer_zone_autre(autre, gauche, haut, zoom)
 
             autre.curseur.hidden = !autre.cible || !autre.dessin
             if (autre.curseur.hidden)
@@ -3432,7 +3703,7 @@
         clearTimeout(envoi_presence)
         envoi_presence = null
         if (document_suivi && document_suivi.status !== 'closed')
-            document_suivi.set_presence({ pointeur: null, selection: null, deplacement: null })
+            document_suivi.set_presence({ pointeur: null, selection: null, zone: null, deplacement: null })
         document_suivi?.awareness.off('change', lire_presences)
         document_suivi   = null
         derniere_annonce = null
@@ -3446,6 +3717,7 @@
         ecouter_autres($node)
         $node.addEventListener('vue-plan', sur_vue_plan)
         $node.addEventListener('pointerdown', sur_appui_trace, { capture: true })
+        $node.addEventListener('pointerdown', sur_appui_boite_selection, { capture: true })
         $node.addEventListener('pointerdown', sur_appui_deplacement)
         $node.addEventListener('pointerdown', sur_appui_zone)
         poignees = $node.querySelector('.poignees-atelier')
@@ -3484,8 +3756,8 @@
         poignees = null
         window.removeEventListener('pointermove', sur_survol)
         cadres   = null
-        cadres_membres.forEach(cadre => cadre.remove())
-        cadres_membres = []
+        oublier_cadres(cadres_membres)
+        oublier_cadres(cadres_apercu)
         survole  = null
         Object.assign(derniers, { survol: null, depot: null })
         $outil_atelier = 'selection'
