@@ -322,16 +322,15 @@
         return rect && boite ? { x: rect.left - boite.left, y: rect.top - boite.top } : null
     }
 
-    // Place d un nœud dans son parent à écrire dans le document pour qu il reste où il est affiché
-    // (voir decalage_cadre) : son cadre, au pixel près, comme les coordonnées montrées d un nœud
-    // du flux
+    // Place d un nœud dans son parent à écrire dans le document pour qu il reste exactement où il
+    // est affiché, sans arrondi au pixel (voir decalage_cadre)
     const place_affichee = (document, id, id_parent) =>
     {
         const cadre    = cadre_affiche(document, id, id_parent)
         const decalage = decalage_cadre(document, id)
         return {
-            x : cadre ? au_dix_millieme(Math.round(cadre.x) - decalage.x) : 0,
-            y : cadre ? au_dix_millieme(Math.round(cadre.y) - decalage.y) : 0
+            x : cadre ? au_dix_millieme(cadre.x - decalage.x) : 0,
+            y : cadre ? au_dix_millieme(cadre.y - decalage.y) : 0
         }
     }
 
@@ -375,8 +374,8 @@
         if (disponibles.x && noeud.parent && !$noeud_positionne(document, noeud.id))
         {
             const cadre = cadre_affiche(document, noeud.id, noeud.parent.id)
-            valeurs.x = cadre ? Math.round(cadre.x) : null
-            valeurs.y = cadre ? Math.round(cadre.y) : null
+            valeurs.x = cadre ? au_centieme(cadre.x) : null
+            valeurs.y = cadre ? au_centieme(cadre.y) : null
         }
         else if (disponibles.x)
         {
