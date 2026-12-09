@@ -1734,10 +1734,7 @@
                 carte.set('direction', 'libre')
                 for (const [ axe, mesure ] of [ [ 'largeur', 'largeur' ], [ 'hauteur', 'hauteur' ] ])
                     if (lire_noeud(document, parent, `${axe}_mode`) === 'contenu')
-                    {
-                        carte.set(`${axe}_mode`, 'fixe')
-                        carte.set(axe, Math.round(taille[mesure]))
-                    }
+                        $ecrire_reglages(carte, $taille_fixe(axe, Math.round(taille[mesure])))
             }
             id = document.add({ type, parent, properties: proprietes })
             // Ses nouveaux enfants restent où ils étaient, depuis son coin
@@ -3088,15 +3085,9 @@
                 const largeur = Math.max(1, Math.round(membre.largeur * ex))
                 const hauteur = Math.max(1, Math.round(membre.hauteur * ey))
                 if (ax)
-                {
-                    carte.set('largeur_mode', 'fixe')
-                    carte.set('largeur', largeur)
-                }
+                    $ecrire_reglages(carte, $taille_fixe('largeur', largeur))
                 if (ay)
-                {
-                    carte.set('hauteur_mode', 'fixe')
-                    carte.set('hauteur', hauteur)
-                }
+                    $ecrire_reglages(carte, $taille_fixe('hauteur', hauteur))
                 if (!membre.positionne)
                     continue
                 const coin = coin_pour_centre(membre,
@@ -3168,15 +3159,9 @@
         document.doc.transact(() =>
         {
             if (sx || proportions)
-            {
-                carte.set('largeur_mode', 'fixe')
-                carte.set('largeur', largeur)
-            }
+                $ecrire_reglages(carte, $taille_fixe('largeur', largeur))
             if (sy || proportions)
-            {
-                carte.set('hauteur_mode', 'fixe')
-                carte.set('hauteur', hauteur)
-            }
+                $ecrire_reglages(carte, $taille_fixe('hauteur', hauteur))
             if (place)
             {
                 carte.set('x', place.x)

@@ -1,0 +1,10 @@
+@style [
+    .icone-largeur-maximale {
+        width: 1rem;
+        height: 1rem;
+    }
+]
+
+# Largeur maximale : des flèches qui butent sur une cote longue
+<svg .icone .icone-largeur-maximale viewBox="0 0 16 16">
+    <path d="M7.99997 1V15M3.17264 5L1.58579 6.58685C0.804738 7.3679 0.804738 8.63393 1.58579 9.41498L3.17264 11.0018M12.83 11.0018L14.4168 9.41498C15.1979 8.63393 15.1979 7.3679 14.4168 6.58685L12.83 5">

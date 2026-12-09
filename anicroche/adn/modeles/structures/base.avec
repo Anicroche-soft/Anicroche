@@ -424,6 +424,17 @@
             || document.trame.read(document.doc, id, 'positionne') === true)
     }
 
+    // Réglages d une taille qui devient fixe (axe : largeur ou hauteur) : ses limites, qui ne
+    // valent que pour une taille automatique, sont retirées (null : réglage effacé)
+    $taille_fixe = (axe, valeur) => ({ [`${axe}_mode`]: 'fixe', [axe]: valeur, [`${axe}_min`]: null, [`${axe}_max`]: null })
+
+    // Écrit des réglages dans la carte d un nœud, null effaçant le réglage
+    $ecrire_reglages = (carte, reglages) =>
+    {
+        for (const [ nom, valeur ] of Object.entries(reglages))
+            valeur === null ? carte.delete(nom) : carte.set(nom, valeur)
+    }
+
     $style_noeud = (noeud, parent = null, schema = null) =>
     {
         const styles = {}
@@ -521,9 +532,10 @@
             else if (etire)
                 styles['align-self'] = 'flex-start'
 
-            if (noeud[`${axe}_min`] !== null && noeud[`${axe}_min`] !== undefined)
+            // Les limites ne valent que pour une taille automatique (voir $taille_fixe)
+            if (mode !== 'fixe' && noeud[`${axe}_min`] !== null && noeud[`${axe}_min`] !== undefined)
                 styles[`min-${propriete}`] = px(noeud[`${axe}_min`])
-            if (noeud[`${axe}_max`] !== null && noeud[`${axe}_max`] !== undefined)
+            if (mode !== 'fixe' && noeud[`${axe}_max`] !== null && noeud[`${axe}_max`] !== undefined)
                 styles[`max-${propriete}`] = px(noeud[`${axe}_max`])
         }
 

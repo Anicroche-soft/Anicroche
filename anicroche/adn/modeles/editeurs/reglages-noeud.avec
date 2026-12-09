@@ -20,6 +20,15 @@
         gap: 0.5rem;
     }
 
+    /* Grille de la rubrique Nœud : la largeur et ses limites dans la colonne de gauche, la
+       hauteur et les siennes dans celle de droite, une case vide tenant la place d un champ
+       absent */
+    .reglages-noeud .grille-taille {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        gap: 0.5rem;
+    }
+
     /* Toute ligne d une rubrique (champ, ligne de champs, choix, case…) laisse à sa droite la
        place d une icône et de son écart : celle des boutons qui basculent un réglage, alignés
        dans la grille de Disposition, ou de ceux d une peinture (une peinture sans bouton, comme
@@ -165,9 +174,9 @@
         opacity: 0.5;
     }
 
-    /* Champ de la largeur ou de la hauteur : l icône de son mode, sa valeur, puis la flèche
-       qui ouvre le menu des modes */
-    .reglages-noeud .champ-taille > .bouton-mode-taille {
+    /* Bouton à droite d un champ : la flèche qui ouvre le menu des modes de la largeur ou de la
+       hauteur, la croix qui retire une limite */
+    .reglages-noeud .champ-reglage > .bouton-champ {
         display: flex;
         flex: none;
         border-radius: 0.125rem;
@@ -265,9 +274,17 @@
         -moz-appearance: textfield;
     }
 
+    /* « Mixte » : la couleur de la valeur, à moitié estompée (opacité remise à 1 pour Firefox,
+       qui estompe déjà le texte indicatif) */
     .reglages-noeud :is(.champ-reglage, .valeur-reglage) > input::placeholder {
-        color: var(--c-plus);
+        color: color-mix(in oklch, currentColor 50%, transparent);
+        opacity: 1;
         font-style: italic;
+    }
+
+    /* Une valeur automatique est déjà estompée : « Mixte » y garde sa couleur */
+    .reglages-noeud .champ-reglage.automatique input:not(:focus)::placeholder {
+        color: inherit;
     }
 
     .reglages-noeud :is(.champ-reglage, .valeur-reglage) > input::-webkit-inner-spin-button,
@@ -486,7 +503,41 @@
             return null
         const lus      = (selection.ids ?? [ selection.id ]).map(id => lire_reglages_noeud(document, id)).filter(Boolean)
         const reglages = lus.length > 1 ? fusionner_reglages(lus, selection.id) : lus[0] ?? null
-        return reglages && marges_par_axe(reglages)
+        return reglages && limites_taille(marges_par_axe(reglages))
+    }
+
+    // Limites de la taille montrées dans la rubrique Nœud : celles qui ont une valeur (chez un
+    // des nœuds au moins), d une taille automatique (voir $taille_fixe). Celles de la largeur
+    // à gauche, celles de la hauteur à droite, chaque colonne remplie depuis le haut
+    // (lignes_limites : { gauche, droite }, chacune un champ ou null)
+    const LIMITES = [ 'largeur_min', 'largeur_max', 'hauteur_min', 'hauteur_max' ]
+
+    const limites_taille = (reglages) =>
+    {
+        const { valeurs, mixtes } = reglages
+        reglages.limites = Object.fromEntries(LIMITES.map(nom =>
+            [ nom, !!reglages.disponibles[nom] && valeurs[`${nom.split('_')[0]}_mode`] !== 'fixe'
+                && (!!mixtes[nom] || Number.isFinite(valeurs[nom])) ]))
+
+        const champ = (nom) =>
+        {
+            const [ axe, borne ] = nom.split('_')
+            const libelle        = `${axe} ${borne === 'min' ? 'minimale' : 'maximale'}`
+            return {
+                nom,
+                titre   : libelle[0].toUpperCase() + libelle.slice(1),
+                icone   : `icone-${libelle.replace(' ', '-')}`,
+                retirer : `Retirer la ${libelle}`,
+                valeur  : valeurs[nom],
+                mixte   : !!mixtes[nom]
+            }
+        }
+        const colonne = (axe) => [ `${axe}_min`, `${axe}_max` ].filter(nom => reglages.limites[nom]).map(champ)
+        const gauche  = colonne('largeur')
+        const droite  = colonne('hauteur')
+        reglages.lignes_limites = Array.from({ length: Math.max(gauche.length, droite.length) },
+            (_, rang) => ({ gauche: gauche[rang] ?? null, droite: droite[rang] ?? null }))
+        return reglages
     }
 
     // Marges de gauche et de droite (marge_horizontale), du haut et du bas (marge_verticale),
@@ -561,7 +612,7 @@
                 valeurs.y = au_centieme(valeurs.y + decalage.y)
         }
 
-        // Largeur et hauteur montrées dans la rubrique Position, avec l icône de leur mode : la
+        // Largeur et hauteur montrées dans la rubrique Nœud, avec l icône de leur mode : la
         // taille fixe, sinon la taille affichée, sans sa rotation (vide s il n est pas affiché),
         // grisée car automatique. Elles se règlent si la taille est fixe, ou peut le devenir (une
         // saisie l y fait passer)
@@ -683,8 +734,8 @@
         document.doc.transact(() =>
         {
             for (const [ id, reglages ] of Object.entries(changements))
-                for (const [ nom, valeur ] of Object.entries(reglages))
-                    valeur === null ? noeuds.get(id)?.delete(nom) : noeuds.get(id)?.set(nom, valeur)
+                if (noeuds.get(id))
+                    $ecrire_reglages(noeuds.get(id), reglages)
         })
     }
 
@@ -742,7 +793,7 @@
                         : place_affichee(document, enfant.id, id)
                 for (const [ axe, mesure ] of [ [ 'largeur', 'width' ], [ 'hauteur', 'height' ] ])
                     if (document.trame.read(document.doc, id, `${axe}_mode`) === 'contenu')
-                        Object.assign(changements[id], { [`${axe}_mode`]: 'fixe', [axe]: Math.round(boite?.[mesure] ?? 0) })
+                        Object.assign(changements[id], $taille_fixe(axe, Math.round(boite?.[mesure] ?? 0)))
             }
         }
         if (ids.length)
@@ -773,24 +824,62 @@
             return regler_chacun((id, document) =>
             {
                 const rect = mesurer(element_noeud(document, id))
-                return { [nom]: valeur, [axe]: Math.round(axe === 'largeur' ? rect?.width : rect?.height) || 0 }
+                return $taille_fixe(axe, Math.round(axe === 'largeur' ? rect?.width : rect?.height) || 0)
             })
         regler({ [nom]: valeur })
     }
 
     $regler_choix = () => regler_mode(nom_reglage(), $event.target.value)
 
+    // Ajoute une limite (largeur_min…) à la taille affichée de chaque nœud ; la croix de son
+    // champ la retire
+    const ajouter_limite = (axe, nom) => regler_chacun((id, document) =>
+    {
+        const element = element_noeud(document, id)
+        return { [nom]: element ? Math.round($taille_noeud(element)[axe]) : 0 }
+    })
+
+    $retirer_limite = (nom) => regler({ [nom]: null })
+
+    // Une limite saisie qui dépasse l autre (minimale au-dessus de la maximale, ou l inverse)
+    // l entraîne avec elle, chez chaque nœud
+    $regler_limite = () =>
+    {
+        const nom    = nom_reglage()
+        const valeur = nombre()
+        if (valeur === null)
+            return regler({ [nom]: null })
+        const [ axe, borne ] = nom.split('_')
+        const autre          = `${axe}_${borne === 'min' ? 'max' : 'min'}`
+        regler_chacun((id, document) =>
+        {
+            const limite  = document.trame.read(document.doc, id, autre)
+            const depasse = Number.isFinite(limite) && (borne === 'min' ? valeur > limite : valeur < limite)
+            return depasse ? { [nom]: valeur, [autre]: valeur } : { [nom]: valeur }
+        })
+    }
+
     // Menu des modes de la largeur ou de la hauteur (flèche de son champ), sous le champ : la
     // taille fixe, puis les autres modes que le nœud permet, désactivés s ils dépendraient de
-    // son parent ou de ses enfants (voir modes_interdits)
+    // son parent ou de ses enfants (voir modes_interdits) ; puis l ajout de celles de ses limites
+    // qu il n a pas encore, pour une taille automatique seulement
     $ouvrir_menu_taille = (evenement, axe) =>
     {
         const reglages = $reglages_panneau
         if (!reglages)
             return
-        const champ = evenement.currentTarget.closest('.champ-taille').getBoundingClientRect()
-        const nom   = `${axe}_mode`
-        $ouvrir_menu_contextuel(champ.left, champ.bottom + 4, reglages[`choix_${axe}`].map(choix => ({
+        const champ       = evenement.currentTarget.closest('.champ-taille').getBoundingClientRect()
+        const nom         = `${axe}_mode`
+        const automatique = !reglages.mixtes[nom] && reglages.valeurs[nom] !== 'fixe'
+        const limites     = [ [ 'min', 'minimale' ], [ 'max', 'maximale' ] ]
+            .filter(([ borne ]) => automatique && reglages.disponibles[`${axe}_${borne}`] && !reglages.limites[`${axe}_${borne}`])
+            .map(([ borne, adjectif ], rang) => ({
+                etiquette : `Ajouter une ${axe} ${adjectif}`,
+                icone     : `icone-${axe}-${adjectif}`,
+                separee   : rang === 0,
+                action    : () => ajouter_limite(axe, `${axe}_${borne}`)
+            }))
+        $ouvrir_menu_contextuel(champ.left, champ.bottom + 4, [ ...reglages[`choix_${axe}`].map(choix => ({
             etiquette  : choix.etiquette,
             icone      : `icone-${axe}-${ICONES_TAILLE[choix.nom]}`,
             actif      : !reglages.mixtes[nom] && reglages.valeurs[nom] === choix.nom,
@@ -799,7 +888,7 @@
                 : choix.nom === 'contenant' ? "Le parent s'ajuste à son contenu"
                 : "Un enfant remplit cet élément",
             action     : () => regler_mode(nom, choix.nom)
-        })))
+        })), ...limites ])
     }
 
     // Une coordonnée saisie est celle du coin du cadre qui englobe le nœud : chacun reçoit la
@@ -831,7 +920,7 @@
         })
     }
 
-    // Largeur ou hauteur saisie dans la rubrique Position (W et H) : la taille de cet axe devient
+    // Largeur ou hauteur saisie dans la rubrique Nœud (W et H) : la taille de cet axe devient
     // fixe ; un champ vidé reprend la valeur affichée
     $regler_taille = () =>
     {
@@ -845,7 +934,7 @@
         $event.target.value = String(Math.max(0, valeur))
         regler_chacun((id, document) => document.trame.read(document.doc, id, `${axe}_mode`) === 'fixe'
             ? { [axe]: Math.max(0, valeur) }
-            : { [`${axe}_mode`]: 'fixe', [axe]: Math.max(0, valeur) })
+            : $taille_fixe(axe, Math.max(0, valeur)))
     }
 
     // Rotation en degrés, ramenée entre 0 et 360 (exclu)
@@ -1437,14 +1526,14 @@ $texte_panneau    = $lire_texte($texte_actif, $version_texte, $selection_edition
 $rangs_peintures  = $rangs_peintures_de($reglages_panneau)
 
 # Icônes que des noms calculés affichent (action des rubriques, choix de la disposition)
-@preload [icone-noeud-autonome, icone-plus, icone-noeuds-desordonnes, icone-noeuds-verticaux, icone-noeuds-horizontaux, icone-largeur-fixe, icone-largeur-ajuster, icone-largeur-remplir, icone-hauteur-fixe, icone-hauteur-ajuster, icone-hauteur-remplir, icone-ecart-vertical, icone-ecart-horizontal, icone-marges-horizontales, icone-marges-verticales, icone-marge-haute, icone-marge-droite, icone-marge-basse, icone-marge-gauche]
+@preload [icone-noeud-autonome, icone-plus, icone-noeuds-desordonnes, icone-noeuds-verticaux, icone-noeuds-horizontaux, icone-largeur-fixe, icone-largeur-ajuster, icone-largeur-remplir, icone-hauteur-fixe, icone-hauteur-ajuster, icone-hauteur-remplir, icone-largeur-minimale, icone-largeur-maximale, icone-hauteur-minimale, icone-hauteur-maximale, icone-ecart-vertical, icone-ecart-horizontal, icone-marges-horizontales, icone-marges-verticales, icone-marge-haute, icone-marge-droite, icone-marge-basse, icone-marge-gauche]
 
 <div .reglages-noeud @keydown="$quitter_valeur($event)">
     @if [! $reglages_panneau]
         information-formulaire
             "Cliquez dans un élément du document pour voir ses réglages."
     @else
-        @if [$reglages_panneau.disponibles.positionne | $reglages_panneau.disponibles.x | $reglages_panneau.disponibles.rotation | $reglages_panneau.disponibles.largeur | $reglages_panneau.disponibles.largeur_mode | $reglages_panneau.disponibles.hauteur | $reglages_panneau.disponibles.hauteur_mode]
+        @if [$reglages_panneau.disponibles.positionne | $reglages_panneau.disponibles.x | $reglages_panneau.disponibles.rotation]
             # Dans un parent disposé automatiquement, le bouton du titre positionne les nœuds hors
             # du flux, ou les y remet
             rubrique [
@@ -1453,7 +1542,7 @@ $rangs_peintures  = $rangs_peintures_de($reglages_panneau)
                 $icone_action  : icone-noeud-autonome
                 $titre_action  : "Positionné hors du flux"
                 $action_active : [$reglages_panneau.valeurs.positionne] ? :) : :(
-                $vide          : [! $reglages_panneau.disponibles.x & ! $reglages_panneau.disponibles.rotation & ! $reglages_panneau.disponibles.largeur & ! $reglages_panneau.disponibles.largeur_mode & ! $reglages_panneau.disponibles.hauteur & ! $reglages_panneau.disponibles.hauteur_mode] ? :) : :(
+                $vide          : [! $reglages_panneau.disponibles.x & ! $reglages_panneau.disponibles.rotation] ? :) : :(
             ]
                 # Les coordonnées d un nœud du flux se voient grisées ; une saisie le sort du flux, s il
                 # peut l être (sinon, elles ne se règlent pas)
@@ -1487,51 +1576,6 @@ $rangs_peintures  = $rangs_peintures_de($reglages_panneau)
                                 [! $reglages_panneau.valeurs.positionne & ! $reglages_panneau.disponibles.positionne] ? disabled
                                 @change="$regler_nombre()"
                             >
-                # Largeur et hauteur, dans un champ chacune : l icône de leur mode, leur valeur, grisée si
-                # la taille est automatique (une saisie la rend fixe), et la flèche du menu des modes, s il
-                # se règle ; le champ entier est grisé si rien ne s y règle
-                @if [$reglages_panneau.disponibles.largeur | $reglages_panneau.disponibles.largeur_mode | $reglages_panneau.disponibles.hauteur | $reglages_panneau.disponibles.hauteur_mode]
-                    <div .ligne-reglage>
-                        @if [$reglages_panneau.disponibles.largeur | $reglages_panneau.disponibles.largeur_mode]
-                            <div .champ-reglage .champ-taille [! $reglages_panneau.valeurs.largeur_reglable & ! $reglages_panneau.disponibles.largeur_mode] ? .inactif [$reglages_panneau.valeurs.largeur_auto] ? .automatique>
-                                <label .valeur-reglage title="Largeur" @pointerdown="$entrer_valeur($event)">
-                                    <span .repere-reglage aria-hidden="true">
-                                        @model ["-$reglages_panneau.valeurs.largeur_icone"]
-                                    <input
-                                        name="reglage-largeur_affichee"
-                                        type="number"
-                                        step="any"
-                                        min="0"
-                                        inputmode="decimal"
-                                        aria-label="Largeur"
-                                        [$nombre_reglage($reglages_panneau.valeurs.largeur_affichee) != :o] ? value="$nombre_reglage($reglages_panneau.valeurs.largeur_affichee)"
-                                        [$reglages_panneau.mixtes.largeur_affichee] ? placeholder="Mixte"
-                                        [! $reglages_panneau.valeurs.largeur_reglable] ? disabled
-                                        @change="$regler_taille()"
-                                    >
-                                @if [$reglages_panneau.disponibles.largeur_mode]
-                                    <button .bouton-mode-taille type="button" title="Mode de la largeur" aria-label="Mode de la largeur" aria-haspopup="menu" @click="$ouvrir_menu_taille($event, 'largeur')">
-                                        icone-fleche-depliable
-                        @if [$reglages_panneau.disponibles.hauteur | $reglages_panneau.disponibles.hauteur_mode]
-                            <div .champ-reglage .champ-taille [! $reglages_panneau.valeurs.hauteur_reglable & ! $reglages_panneau.disponibles.hauteur_mode] ? .inactif [$reglages_panneau.valeurs.hauteur_auto] ? .automatique>
-                                <label .valeur-reglage title="Hauteur" @pointerdown="$entrer_valeur($event)">
-                                    <span .repere-reglage aria-hidden="true">
-                                        @model ["-$reglages_panneau.valeurs.hauteur_icone"]
-                                    <input
-                                        name="reglage-hauteur_affichee"
-                                        type="number"
-                                        step="any"
-                                        min="0"
-                                        inputmode="decimal"
-                                        aria-label="Hauteur"
-                                        [$nombre_reglage($reglages_panneau.valeurs.hauteur_affichee) != :o] ? value="$nombre_reglage($reglages_panneau.valeurs.hauteur_affichee)"
-                                        [$reglages_panneau.mixtes.hauteur_affichee] ? placeholder="Mixte"
-                                        [! $reglages_panneau.valeurs.hauteur_reglable] ? disabled
-                                        @change="$regler_taille()"
-                                    >
-                                @if [$reglages_panneau.disponibles.hauteur_mode]
-                                    <button .bouton-mode-taille type="button" title="Mode de la hauteur" aria-label="Mode de la hauteur" aria-haspopup="menu" @click="$ouvrir_menu_taille($event, 'hauteur')">
-                                        icone-fleche-depliable
                 @if [$reglages_panneau.disponibles.rotation]
                     <label .champ-reglage title="Angle" @pointerdown="$entrer_valeur($event)">
                         <span .repere-reglage aria-hidden="true">
@@ -1546,6 +1590,68 @@ $rangs_peintures  = $rangs_peintures_de($reglages_panneau)
                             [$reglages_panneau.mixtes.rotation] ? placeholder="Mixte"
                             @change="$regler_rotation()"
                         >
+
+        # Largeur et hauteur, dans un champ chacune : l icône de leur mode, leur valeur, grisée si la
+        # taille est automatique (une saisie la rend fixe), et la flèche du menu des modes (qui ajoute
+        # aussi les limites d une taille automatique), s il se règle ; le champ entier est grisé si
+        # rien ne s y règle. Puis leurs limites minimale et maximale, s il y en a, chacune retirée par
+        # sa croix : la largeur toujours à gauche, la hauteur à droite
+        @if [$reglages_panneau.disponibles.largeur | $reglages_panneau.disponibles.largeur_mode | $reglages_panneau.disponibles.hauteur | $reglages_panneau.disponibles.hauteur_mode]
+            rubrique ["Nœud"]
+                <div .grille-taille>
+                    @if [$reglages_panneau.disponibles.largeur | $reglages_panneau.disponibles.largeur_mode]
+                        <div .champ-reglage .champ-taille [! $reglages_panneau.valeurs.largeur_reglable & ! $reglages_panneau.disponibles.largeur_mode] ? .inactif [$reglages_panneau.valeurs.largeur_auto] ? .automatique>
+                            <label .valeur-reglage title="Largeur" @pointerdown="$entrer_valeur($event)">
+                                <span .repere-reglage aria-hidden="true">
+                                    @model ["-$reglages_panneau.valeurs.largeur_icone"]
+                                <input
+                                    name="reglage-largeur_affichee"
+                                    type="number"
+                                    step="any"
+                                    min="0"
+                                    inputmode="decimal"
+                                    aria-label="Largeur"
+                                    [$nombre_reglage($reglages_panneau.valeurs.largeur_affichee) != :o] ? value="$nombre_reglage($reglages_panneau.valeurs.largeur_affichee)"
+                                    [$reglages_panneau.mixtes.largeur_affichee] ? placeholder="Mixte"
+                                    [! $reglages_panneau.valeurs.largeur_reglable] ? disabled
+                                    @change="$regler_taille()"
+                                >
+                            @if [$reglages_panneau.disponibles.largeur_mode]
+                                <button .bouton-champ type="button" title="Mode de la largeur" aria-label="Mode de la largeur" aria-haspopup="menu" @click="$ouvrir_menu_taille($event, 'largeur')">
+                                    icone-fleche-depliable
+                    @else
+                        <div>
+                    @if [$reglages_panneau.disponibles.hauteur | $reglages_panneau.disponibles.hauteur_mode]
+                        <div .champ-reglage .champ-taille [! $reglages_panneau.valeurs.hauteur_reglable & ! $reglages_panneau.disponibles.hauteur_mode] ? .inactif [$reglages_panneau.valeurs.hauteur_auto] ? .automatique>
+                            <label .valeur-reglage title="Hauteur" @pointerdown="$entrer_valeur($event)">
+                                <span .repere-reglage aria-hidden="true">
+                                    @model ["-$reglages_panneau.valeurs.hauteur_icone"]
+                                <input
+                                    name="reglage-hauteur_affichee"
+                                    type="number"
+                                    step="any"
+                                    min="0"
+                                    inputmode="decimal"
+                                    aria-label="Hauteur"
+                                    [$nombre_reglage($reglages_panneau.valeurs.hauteur_affichee) != :o] ? value="$nombre_reglage($reglages_panneau.valeurs.hauteur_affichee)"
+                                    [$reglages_panneau.mixtes.hauteur_affichee] ? placeholder="Mixte"
+                                    [! $reglages_panneau.valeurs.hauteur_reglable] ? disabled
+                                    @change="$regler_taille()"
+                                >
+                            @if [$reglages_panneau.disponibles.hauteur_mode]
+                                <button .bouton-champ type="button" title="Mode de la hauteur" aria-label="Mode de la hauteur" aria-haspopup="menu" @click="$ouvrir_menu_taille($event, 'hauteur')">
+                                    icone-fleche-depliable
+                    @else
+                        <div>
+                    @for-each [$ligne] of [$reglages_panneau.lignes_limites]
+                        @if [$ligne.gauche]
+                            champ-reglage-nombre [$ligne.gauche.titre, $ligne.gauche.nom, $ligne.gauche.icone, $valeur : $ligne.gauche.valeur, $mixte : $ligne.gauche.mixte, $action : $regler_limite, $min : 0, $retirer : $retirer_limite, $titre_retirer : $ligne.gauche.retirer]
+                        @else
+                            <div>
+                        @if [$ligne.droite]
+                            champ-reglage-nombre [$ligne.droite.titre, $ligne.droite.nom, $ligne.droite.icone, $valeur : $ligne.droite.valeur, $mixte : $ligne.droite.mixte, $action : $regler_limite, $min : 0, $retirer : $retirer_limite, $titre_retirer : $ligne.droite.retirer]
+                        @else
+                            <div>
 
         @if [$texte_panneau]
             rubrique ["Texte"]
@@ -1645,18 +1751,6 @@ $rangs_peintures  = $rangs_peintures_de($reglages_panneau)
                             champ-reglage-nombre ["Marge du bas", marge_bas, icone-marge-basse, $valeur : $reglages_panneau.valeurs.marge_bas, $mixte : $reglages_panneau.mixtes.marge_bas, $action : $regler_marge, $min : 0]
                 @if [$reglages_panneau.disponibles.rogner]
                     case-a-cocher ["Rogner le contenu extérieur", reglage-rogner, $coche : $reglages_panneau.valeurs.rogner, $action : $regler_case, $compact : :)]
-
-        # Limites de la largeur et de la hauteur
-        @if [$reglages_panneau.disponibles.largeur_mode | $reglages_panneau.disponibles.hauteur_mode]
-            rubrique ["Taille"]
-                @if [$reglages_panneau.disponibles.largeur_mode]
-                    <div .rangee-reglages>
-                        champ-nombre ["Largeur minimum", reglage-largeur_min, $valeur : $reglages_panneau.valeurs.largeur_min, $min : 0, $vide : [$reglages_panneau.mixtes.largeur_min] ? "Mixte" : "Aucun", $action : $regler_nombre]
-                        champ-nombre ["Largeur maximum", reglage-largeur_max, $valeur : $reglages_panneau.valeurs.largeur_max, $min : 0, $vide : [$reglages_panneau.mixtes.largeur_max] ? "Mixte" : "Aucun", $action : $regler_nombre]
-                @if [$reglages_panneau.disponibles.hauteur_mode]
-                    <div .rangee-reglages>
-                        champ-nombre ["Hauteur minimum", reglage-hauteur_min, $valeur : $reglages_panneau.valeurs.hauteur_min, $min : 0, $vide : [$reglages_panneau.mixtes.hauteur_min] ? "Mixte" : "Aucun", $action : $regler_nombre]
-                        champ-nombre ["Hauteur maximum", reglage-hauteur_max, $valeur : $reglages_panneau.valeurs.hauteur_max, $min : 0, $vide : [$reglages_panneau.mixtes.hauteur_max] ? "Mixte" : "Aucun", $action : $regler_nombre]
 
         @if [$reglages_panneau.disponibles.peintures]
             rubrique [

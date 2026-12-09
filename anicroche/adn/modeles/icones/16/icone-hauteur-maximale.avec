@@ -1,0 +1,10 @@
+@style [
+    .icone-hauteur-maximale {
+        width: 1rem;
+        height: 1rem;
+    }
+]
+
+# Hauteur maximale : des flèches qui butent sur une cote longue
+<svg .icone .icone-hauteur-maximale viewBox="0 0 16 16">
+    <path d="M15 7.99863L1 7.99863M11 3.1713L9.41315 1.58444C8.6321 0.803395 7.36607 0.803395 6.58502 1.58444L4.99817 3.1713M4.99817 12.8286L6.58502 14.4155C7.36607 15.1965 8.6321 15.1965 9.41315 14.4155L11 12.8286">

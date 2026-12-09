@@ -1,0 +1,10 @@
+@style [
+    .icone-hauteur-minimale {
+        width: 1rem;
+        height: 1rem;
+    }
+]
+
+# Hauteur minimale : des flèches qui butent sur une cote courte
+<svg .icone .icone-hauteur-minimale viewBox="0 0 16 16">
+    <path d="M15 7.99866L1 7.99866M4.99817 0.998657L6.58502 2.58551C7.36607 3.36656 8.6321 3.36656 9.41315 2.58551L11 0.998657M11 15.0013L9.41315 13.4145C8.6321 12.6334 7.36607 12.6334 6.58502 13.4145L4.99817 15.0013">
