@@ -2495,8 +2495,9 @@
     // ni rien d autre hors de la toile
     let cadres  = null
     let survole = null
-    // Derniers nœuds des cadres de survol et de dépôt : un cadre qui s efface les suit encore
-    const derniers = { survol: null, depot: null, texte: null }
+    // Derniers nœuds des cadres de survol et de dépôt, et dernière sélection (cadre et
+    // poignées) : un cadre qui s efface les suit encore
+    const derniers = { survol: null, depot: null, texte: null, selection: null }
 
     const sur_survol = (evenement) =>
     {
@@ -2572,9 +2573,9 @@
 
     // Pose un élément du calque sur une boîte de l écran : { x, y } (son centre), largeur,
     // hauteur et angle, en pixels et en degrés de l écran ; sans boîte, il s efface sur place
-    const placer_boite = (calque, boite, marge = '0px') =>
+    const placer_boite = (calque, boite, marge = '0px', visible = true) =>
     {
-        calque.classList.toggle('visible', !!boite)
+        calque.classList.toggle('visible', !!boite && visible)
         if (boite)
             poser_calque(calque, boite.x, boite.y, boite.largeur, boite.hauteur, boite.angle, marge)
     }
@@ -2701,8 +2702,16 @@
 
     const visees_par_id = (elements) => new Map(elements.map(element => [ element.dataset.id, element ]))
 
+    // Sans sélection, le cadre et les poignées s effacent sur la dernière, qu ils suivent encore
+    // (déplacement de la vue) ; celle de plusieurs nœuds, tant qu il en reste dans la toile
     const placer_selection = (calque, selection, marge) =>
-        selection?.multiple ? placer_boite(calque, boite_selection(selection), marge) : placer_sur(calque, selection?.element, marge)
+    {
+        const suivie = selection ?? derniers.selection
+        if (!suivie?.multiple)
+            return placer_sur(calque, suivie?.element, marge, !!selection)
+        const presents = suivie.membres.filter(membre => membre.element?.isConnected)
+        placer_boite(calque, presents.length ? boite_selection({ ...suivie, membres: presents }) : null, marge, !!selection)
+    }
 
     const placer_cadres = (selection) =>
     {
@@ -2710,6 +2719,7 @@
             return
         const depot = deplacement?.cible_marquee ?? null
         derniers.depot  = depot ?? derniers.depot
+        derniers.selection = selection ?? derniers.selection
         const membres = selection?.multiple ? selection.membres.map(membre => membre.element) : []
         suivre_cadres(cadres_membres, visees_par_id(membres), creer_cadre('cadre-atelier cadre-membre', cadres.selection))
         placer_selection(cadres.selection, selection, 'var(--l-contour)')
@@ -4481,7 +4491,7 @@
         oublier_cadres(cadres_apercu)
         oublier_cadres(cadres_survol)
         survole  = null
-        Object.assign(derniers, { survol: null, depot: null })
+        Object.assign(derniers, { survol: null, depot: null, selection: null })
         $outil_atelier = 'selection'
         $oublier_selection()
     }
