@@ -482,17 +482,31 @@
     // Icône de chaque mode de taille (icone-largeur-<nom> ou icone-hauteur-<nom>)
     const ICONES_TAILLE = { fixe: 'fixe', contenu: 'ajuster', contenant: 'remplir' }
 
-    // Modes de taille interdits à un nœud, par axe, pour ne pas dépendre l un de l autre : remplir
-    // un parent ajusté à son contenu, ou s ajuster à un enfant qui le remplit. Un nœud positionné
-    // ne compte pas dans la taille de son parent : il peut le remplir, et l un de ses enfants
-    // positionnés aussi
-    const modes_interdits = (document, noeud) =>
+    // Modes de taille interdits à un nœud, par axe, pour qu un parent ajusté à son contenu et
+    // ses enfants qui le remplissent ne dépendent pas les uns des autres. Dans l axe de sa
+    // disposition, un parent ajusté ne laisse aucune place à remplir : aucun enfant ne peut l y
+    // remplir. Dans l autre axe, il faut au moins un enfant qui ne le remplit pas, dont la
+    // taille donne celle du parent : le remplir est interdit si tous ses autres enfants le
+    // remplissent (ou le rempliraient : les nœuds sélectionnés avec lui, selection), et s ajuster,
+    // si tous ses enfants le remplissent. Un nœud positionné ne compte pas dans la taille de son
+    // parent : il peut le remplir, et ses enfants positionnés ne comptent pas
+    const modes_interdits = (document, noeud, selection = []) =>
     {
-        const mode    = (id, axe) => document.trame.read(document.doc, id, `${axe}_mode`)
-        const enfants = noeud.children.filter(enfant => !$noeud_positionne(document, enfant.id))
+        const mode      = (id, axe) => document.trame.read(document.doc, id, `${axe}_mode`)
+        const du_flux   = (noeuds) => noeuds.filter(autre => !$noeud_positionne(document, autre.id))
+        const enfants   = du_flux(noeud.children)
+        const dans_flux = noeud.parent && !$noeud_positionne(document, noeud.id)
+        const freres    = dans_flux ? du_flux(noeud.parent.children).filter(frere => frere.id !== noeud.id) : []
+        // Axe de la disposition d un nœud (aucun sans direction, ou libre)
+        const AXES_DIRECTION = { verticale: 'hauteur', horizontale: 'largeur' }
+        const principal      = (id) => AXES_DIRECTION[document.trame.read(document.doc, id, 'direction')] ?? null
+        const remplit        = (autre, axe) => mode(autre.id, axe) === 'contenant'
         return Object.fromEntries([ 'largeur', 'hauteur' ].map(axe => [ axe, [
-            ...(noeud.parent && !$noeud_positionne(document, noeud.id) && mode(noeud.parent.id, axe) === 'contenu' ? [ 'contenant' ] : []),
-            ...(enfants.some(enfant => mode(enfant.id, axe) === 'contenant') ? [ 'contenu' ] : [])
+            ...(dans_flux && mode(noeud.parent.id, axe) === 'contenu' && (principal(noeud.parent.id) === axe
+                || freres.every(frere => selection.includes(frere.id) || remplit(frere, axe))) ? [ 'contenant' ] : []),
+            ...((principal(noeud.id) === axe
+                ? enfants.some(enfant => remplit(enfant, axe))
+                : enfants.length && enfants.every(enfant => remplit(enfant, axe))) ? [ 'contenu' ] : [])
         ] ]))
     }
 
@@ -506,7 +520,7 @@
         const document = selection?.document
         if (!document || document.status === 'closed')
             return null
-        const lus      = (selection.ids ?? [ selection.id ]).map(id => lire_reglages_noeud(document, id)).filter(Boolean)
+        const lus      = (selection.ids ?? [ selection.id ]).map((id, _, ids) => lire_reglages_noeud(document, id, ids)).filter(Boolean)
         const reglages = lus.length > 1 ? fusionner_reglages(lus, selection.id) : lus[0] ?? null
         return reglages && limites_taille(rayon_commun(marges_par_axe(reglages)))
     }
@@ -595,7 +609,7 @@
         }
     }
 
-    const lire_reglages_noeud = (document, id) =>
+    const lire_reglages_noeud = (document, id, selection = [ id ]) =>
     {
         const noeud = document.resolve().nodes.get(id)
         if (!noeud)
@@ -688,7 +702,7 @@
             permises,
             libre,
             parent_libre : !!noeud.parent && est_libre(document, noeud.parent),
-            interdits    : modes_interdits(document, noeud)
+            interdits    : modes_interdits(document, noeud, selection)
         }
     }
 
@@ -906,8 +920,8 @@
             actif      : !reglages.mixtes[nom] && reglages.valeurs[nom] === choix.nom,
             desactivee : reglages.interdits[axe].includes(choix.nom),
             titre      : !reglages.interdits[axe].includes(choix.nom) ? null
-                : choix.nom === 'contenant' ? "Le parent s'ajuste à son contenu"
-                : "Un enfant remplit cet élément",
+                : choix.nom === 'contenant' ? "Le parent s'ajuste à son contenu, dans le sens de sa disposition ou que ses autres enfants remplissent"
+                : "Ses enfants remplissent cet élément",
             action     : () => regler_mode(nom, choix.nom)
         })), ...limites ])
     }
