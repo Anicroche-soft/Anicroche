@@ -1,0 +1,10 @@
+@style [
+    .icone-alignement-verticale-etire {
+        width: 1rem;
+        height: 1rem;
+    }
+]
+
+# Enfants les uns sous les autres, étirés
+<svg .icone .icone-alignement-verticale-etire viewBox="0 0 16 16">
+    <path d="M2 5.5H14M2 10.5H14">

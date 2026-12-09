@@ -53,9 +53,22 @@
         grid-column: span 2;
     }
 
-    /* Un champ qui tient lieu de deux (le rayon commun des angles) prend leurs deux colonnes */
+    /* Un champ qui tient lieu de deux (le rayon commun des angles) prend les deux colonnes de
+       champs */
     .reglages-noeud .grille-reglages > .champ-large {
         grid-column: span 2;
+    }
+
+    /* La grille des alignements dans la première colonne, sur la hauteur des deux écarts, qui
+       se placent l un sous l autre dans la deuxième, en partant du haut */
+    .reglages-noeud .grille-reglages.avec-alignement > .choix-grille {
+        grid-column: 1;
+        grid-row: 1 / span 2;
+    }
+
+    .reglages-noeud .grille-reglages.avec-alignement > .champ-reglage {
+        grid-column: 2;
+        align-self: start;
     }
 
     .reglages-noeud .grille-reglages > .champ-reglage {
@@ -383,13 +396,11 @@
     // rester calé sur elles
     const liste_choix = (choix) => choix.map(([ nom, etiquette, icone ]) => ({ nom, etiquette, icone }))
     $choix_reglages = {
-        direction             : liste_choix([ [ 'libre', "Libre", 'icone-noeuds-desordonnes' ], [ 'verticale', "Verticale", 'icone-noeuds-verticaux' ], [ 'horizontale', "Horizontale", 'icone-noeuds-horizontaux' ] ]),
-        alignement_principal  : liste_choix([ [ 'debut', "Début" ], [ 'centre', "Centre" ], [ 'fin', "Fin" ], [ 'reparti', "Réparti" ] ]),
-        alignement_secondaire : liste_choix([ [ 'debut', "Début" ], [ 'centre', "Centre" ], [ 'fin', "Fin" ], [ 'etire', "Étiré" ] ]),
-        taille                : liste_choix([ [ 'fixe', "Fixe" ], [ 'contenu', "Ajuster" ], [ 'contenant', "Remplir" ] ]),
-        taille_libre          : liste_choix([ [ 'fixe', "Fixe" ], [ 'contenant', "Remplir" ] ]),
-        police                : liste_choix([ [ 'sans', "Sans" ], [ 'serif', "Serif" ], [ 'mono', "Mono" ] ]),
-        liste                 : liste_choix([ [ 'aucune', "Aucune" ], [ 'puces', "Puces" ], [ 'numerotee', "Numérotée" ] ])
+        direction    : liste_choix([ [ 'libre', "Libre", 'icone-noeuds-desordonnes' ], [ 'verticale', "Verticale", 'icone-noeuds-verticaux' ], [ 'horizontale', "Horizontale", 'icone-noeuds-horizontaux' ] ]),
+        taille       : liste_choix([ [ 'fixe', "Fixe" ], [ 'contenu', "Ajuster" ], [ 'contenant', "Remplir" ] ]),
+        taille_libre : liste_choix([ [ 'fixe', "Fixe" ], [ 'contenant', "Remplir" ] ]),
+        police       : liste_choix([ [ 'sans', "Sans" ], [ 'serif', "Serif" ], [ 'mono', "Mono" ] ]),
+        liste        : liste_choix([ [ 'aucune', "Aucune" ], [ 'puces', "Puces" ], [ 'numerotee', "Numérotée" ] ])
     }
 
     const MARGES = [ 'marge_haut', 'marge_droite', 'marge_bas', 'marge_gauche' ]
@@ -522,7 +533,55 @@
             return null
         const lus      = (selection.ids ?? [ selection.id ]).map((id, _, ids) => lire_reglages_noeud(document, id, ids)).filter(Boolean)
         const reglages = lus.length > 1 ? fusionner_reglages(lus, selection.id) : lus[0] ?? null
-        return reglages && limites_taille(rayon_commun(marges_par_axe(reglages)))
+        return reglages && alignement_grille(limites_taille(rayon_commun(marges_par_axe(reglages))))
+    }
+
+    // Alignements des enfants dans la grille 3 × 3 (choix-grille) d une disposition verticale ou
+    // horizontale : l axe principal (celui de la direction) en lignes pour une verticale, en
+    // colonnes pour une horizontale, l axe secondaire dans l autre sens. Seul réparti (sur l axe
+    // principal, dans le sens de la disposition) choisit toute une ligne ou une colonne ; étiré
+    // (secondaire) se montre au début de son axe, avec l icône de l étirement. alignement : { cases,
+    // selection, position(rang) : { principal, secondaire } }, null sans grille (disposition
+    // libre, directions différentes d un nœud à l autre) ; ecart_principal, l écart de l axe
+    // principal (son menu propose Auto, qui le répartit)
+    const POSITIONS = [ 'debut', 'centre', 'fin' ]
+    const LIGNES    = [ "En haut", "Au milieu", "En bas" ]
+    const COLONNES  = [ "à gauche", "au centre", "à droite" ]
+
+    const alignement_grille = (reglages) =>
+    {
+        const { valeurs, disponibles } = reglages
+        const direction = valeurs.direction
+        reglages.ecart_principal = { verticale: 'ecart_vertical', horizontale: 'ecart_horizontal' }[direction] ?? null
+        reglages.alignement      = null
+        if (reglages.libre || !disponibles.alignement_principal || !disponibles.alignement_secondaire || !reglages.ecart_principal)
+            return reglages
+
+        // Places choisies sur un axe : [ début, nombre ], toutes pour réparti
+        const places = (valeur) => valeur === 'reparti' ? [ 0, 3 ] : valeur === 'etire' ? [ 0, 1 ] : POSITIONS.includes(valeur) ? [ POSITIONS.indexOf(valeur), 1 ] : null
+        const principal  = places(valeurs.alignement_principal)
+        const secondaire = places(valeurs.alignement_secondaire)
+        const verticale  = direction === 'verticale'
+        const [ lignes, colonnes ] = verticale ? [ principal, secondaire ] : [ secondaire, principal ]
+
+        const position = (rang) =>
+        {
+            const [ colonne, ligne ] = [ rang % 3, Math.floor(rang / 3) ]
+            return verticale
+                ? { principal: POSITIONS[ligne], secondaire: POSITIONS[colonne] }
+                : { principal: POSITIONS[colonne], secondaire: POSITIONS[ligne] }
+        }
+        const icone_choisie = `icone-alignement-${direction}-${valeurs.alignement_secondaire === 'etire' ? 'etire' : '{}'}`
+        reglages.alignement = {
+            position,
+            selection : lignes && colonnes ? { colonne: colonnes[0], colonnes: colonnes[1], ligne: lignes[0], lignes: lignes[1] } : null,
+            cases     : Array.from({ length: 9 }, (_, rang) => ({
+                titre         : rang === 4 ? "Au centre" : `${LIGNES[Math.floor(rang / 3)]} ${COLONNES[rang % 3]}`,
+                icone         : 'icone-point',
+                icone_choisie : icone_choisie.replace('{}', position(rang).secondaire)
+            }))
+        }
+        return reglages
     }
 
     // Limites de la taille montrées dans la rubrique Nœud : celles qui ont une valeur (chez un
@@ -874,7 +933,7 @@
         return { [nom]: element ? Math.round($taille_noeud(element)[axe]) : 0 }
     })
 
-    $retirer_limite = (nom) => regler({ [nom]: null })
+    $retirer_limite = (evenement, nom) => regler({ [nom]: null })
 
     // Une limite saisie qui dépasse l autre (minimale au-dessus de la maximale, ou l inverse)
     // l entraîne avec elle, chez chaque nœud
@@ -1398,10 +1457,65 @@
         regler(Object.fromEntries(cibles.map(nom => [ nom, valeur === null ? null : Math.max(0, valeur) ])))
     }
 
+    // Un écart saisi sur l axe principal, réparti (Auto), le rend fixe : les enfants partent du
+    // début
     $regler_ecart = () =>
     {
+        const nom    = nom_reglage()
         const valeur = nombre()
-        regler({ [nom_reglage()]: valeur === null ? null : Math.max(0, valeur) })
+        const fixe   = nom === $reglages_panneau?.ecart_principal && $reglages_panneau.valeurs.alignement_principal === 'reparti'
+        regler({ [nom]: valeur === null ? null : Math.max(0, valeur), ...(fixe ? { alignement_principal: 'debut' } : {}) })
+    }
+
+    // Menu de l écart de l axe principal (flèche de son champ) : fixe, ou Auto (les enfants
+    // répartis, voir alignement_grille)
+    $ouvrir_menu_ecart = (evenement, nom) =>
+    {
+        const reglages = $reglages_panneau
+        if (!reglages)
+            return
+        const champ = evenement.currentTarget.closest('.champ-reglage').getBoundingClientRect()
+        const axe   = nom === 'ecart_vertical' ? 'vertical' : 'horizontal'
+        const mode  = reglages.valeurs.alignement_principal
+        $ouvrir_menu_contextuel(champ.left, champ.bottom + 4, [
+            {
+                etiquette : "Fixe",
+                icone     : `icone-ecart-${axe}`,
+                actif     : !!mode && mode !== 'reparti',
+                action    : () => mode === 'reparti' && regler({ alignement_principal: 'debut' })
+            },
+            {
+                etiquette : "Auto",
+                icone     : `icone-ecart-${axe}-auto`,
+                actif     : mode === 'reparti',
+                action    : () => regler({ alignement_principal: 'reparti' })
+            }
+        ])
+    }
+
+    // Grille des alignements : un clic choisit la case sur les deux axes ; Maj et un clic (ou
+    // une flèche) sur une case non choisie de la même ligne ou colonne que la case choisie,
+    // dans le sens de la disposition, l étend à toute cette ligne ou colonne (répartie), et
+    // sinon agit comme un clic ; un double clic répartit aussi
+    $choisir_alignement = (rang, evenement) =>
+    {
+        const alignement = $reglages_panneau?.alignement
+        if (!alignement)
+            return
+        const { principal, secondaire } = alignement.position(rang)
+        // Étiré se montre au début de son axe : il y reste en répartissant
+        const { alignement_principal: actuel_principal, alignement_secondaire: actuel_secondaire } = $reglages_panneau.valeurs
+        const secondaire_affiche = actuel_secondaire === 'etire' ? 'debut' : actuel_secondaire
+        if (evenement.shiftKey && secondaire_affiche === secondaire && ![ principal, 'reparti' ].includes(actuel_principal))
+            return regler({ alignement_principal: 'reparti' })
+        regler({ alignement_principal: principal, alignement_secondaire: secondaire })
+    }
+
+    $repartir_alignement = (rang) =>
+    {
+        const alignement = $reglages_panneau?.alignement
+        if (alignement)
+            regler({ alignement_principal: 'reparti', alignement_secondaire: alignement.position(rang).secondaire })
     }
 
     // ─── Mise en forme du texte ─────────────────────────────────────────────
@@ -1589,7 +1703,7 @@ $texte_panneau    = $lire_texte($texte_actif, $version_texte, $selection_edition
 $rangs_peintures  = $rangs_peintures_de($reglages_panneau)
 
 # Icônes que des noms calculés affichent (action des rubriques, choix de la disposition)
-@preload [icone-noeud-autonome, icone-plus, icone-noeuds-desordonnes, icone-noeuds-verticaux, icone-noeuds-horizontaux, icone-largeur-fixe, icone-largeur-ajuster, icone-largeur-remplir, icone-hauteur-fixe, icone-hauteur-ajuster, icone-hauteur-remplir, icone-largeur-minimale, icone-largeur-maximale, icone-hauteur-minimale, icone-hauteur-maximale, icone-rayon, icone-rayon-haut-gauche, icone-rayon-haut-droite, icone-rayon-bas-droite, icone-rayon-bas-gauche, icone-ecart-vertical, icone-ecart-horizontal, icone-marges-horizontales, icone-marges-verticales, icone-marge-haute, icone-marge-droite, icone-marge-basse, icone-marge-gauche]
+@preload [icone-noeud-autonome, icone-plus, icone-noeuds-desordonnes, icone-noeuds-verticaux, icone-noeuds-horizontaux, icone-largeur-fixe, icone-largeur-ajuster, icone-largeur-remplir, icone-hauteur-fixe, icone-hauteur-ajuster, icone-hauteur-remplir, icone-largeur-minimale, icone-largeur-maximale, icone-hauteur-minimale, icone-hauteur-maximale, icone-rayon, icone-rayon-haut-gauche, icone-rayon-haut-droite, icone-rayon-bas-droite, icone-rayon-bas-gauche, icone-point, icone-alignement-verticale-debut, icone-alignement-verticale-centre, icone-alignement-verticale-fin, icone-alignement-verticale-etire, icone-alignement-horizontale-debut, icone-alignement-horizontale-centre, icone-alignement-horizontale-fin, icone-alignement-horizontale-etire, icone-ecart-vertical-auto, icone-ecart-horizontal-auto, icone-ecart-vertical, icone-ecart-horizontal, icone-marges-horizontales, icone-marges-verticales, icone-marge-haute, icone-marge-droite, icone-marge-basse, icone-marge-gauche]
 
 <div .reglages-noeud @keydown="$quitter_valeur($event)">
     @if [! $reglages_panneau]
@@ -1708,11 +1822,11 @@ $rangs_peintures  = $rangs_peintures_de($reglages_panneau)
                         <div>
                     @for-each [$ligne] of [$reglages_panneau.lignes_limites]
                         @if [$ligne.gauche]
-                            champ-reglage-nombre [$ligne.gauche.titre, $ligne.gauche.nom, $ligne.gauche.icone, $valeur : $ligne.gauche.valeur, $mixte : $ligne.gauche.mixte, $action : $regler_limite, $min : 0, $retirer : $retirer_limite, $titre_retirer : $ligne.gauche.retirer]
+                            champ-reglage-nombre [$ligne.gauche.titre, $ligne.gauche.nom, $ligne.gauche.icone, $valeur : $ligne.gauche.valeur, $mixte : $ligne.gauche.mixte, $action : $regler_limite, $min : 0, $bouton : $retirer_limite, $titre_bouton : $ligne.gauche.retirer]
                         @else
                             <div>
                         @if [$ligne.droite]
-                            champ-reglage-nombre [$ligne.droite.titre, $ligne.droite.nom, $ligne.droite.icone, $valeur : $ligne.droite.valeur, $mixte : $ligne.droite.mixte, $action : $regler_limite, $min : 0, $retirer : $retirer_limite, $titre_retirer : $ligne.droite.retirer]
+                            champ-reglage-nombre [$ligne.droite.titre, $ligne.droite.nom, $ligne.droite.icone, $valeur : $ligne.droite.valeur, $mixte : $ligne.droite.mixte, $action : $regler_limite, $min : 0, $bouton : $retirer_limite, $titre_bouton : $ligne.droite.retirer]
                         @else
                             <div>
                 # Rayon des angles : un champ pour les quatre (sur deux colonnes), ou un par angle,
@@ -1802,17 +1916,17 @@ $rangs_peintures  = $rangs_peintures_de($reglages_panneau)
                                 @click="$basculer_retour_ligne()"
                             >
                                 icone-retour-ligne
-                    @if [! $reglages_panneau.libre]
-                        choix-unique ["Alignement principal", reglage-alignement_principal, $choix_reglages.alignement_principal, $action : $regler_choix, $valeur : $reglages_panneau.valeurs.alignement_principal]
-                        choix-unique ["Alignement secondaire", reglage-alignement_secondaire, $choix_reglages.alignement_secondaire, $action : $regler_choix, $valeur : $reglages_panneau.valeurs.alignement_secondaire]
-                @if [$reglages_panneau.ecarts.vertical | $reglages_panneau.ecarts.horizontal]
-                    <div .grille-reglages>
+                # Écarts à droite de la grille des alignements, dans la deuxième colonne
+                @if [$reglages_panneau.alignement | $reglages_panneau.ecarts.vertical | $reglages_panneau.ecarts.horizontal]
+                    <div .grille-reglages [$reglages_panneau.alignement] ? .avec-alignement>
+                        @if [$reglages_panneau.alignement]
+                            choix-grille ["Alignement", $reglages_panneau.alignement.cases, $selection : $reglages_panneau.alignement.selection, $action : $choisir_alignement, $action_double : $repartir_alignement]
                         @if [$reglages_panneau.ecarts.vertical & ! $reglages_panneau.ecarts.blocs]
-                            champ-reglage-nombre ["Écart vertical", ecart_vertical, icone-ecart-vertical, $valeur : $reglages_panneau.valeurs.ecart_vertical, $mixte : $reglages_panneau.mixtes.ecart_vertical, $action : $regler_ecart, $min : 0]
+                            champ-reglage-nombre ["Écart vertical", ecart_vertical, icone-ecart-vertical, $valeur : $reglages_panneau.valeurs.ecart_vertical, $mixte : $reglages_panneau.mixtes.ecart_vertical, $action : $regler_ecart, $min : 0, $automatique : [$reglages_panneau.ecart_principal = ecart_vertical & $reglages_panneau.valeurs.alignement_principal = reparti] ? :) : :(, $bouton : [$reglages_panneau.ecart_principal = ecart_vertical] ? $ouvrir_menu_ecart : :(, $icone_bouton : icone-fleche-depliable, $titre_bouton : "Mode de l'écart", $menu : :)]
                         @else-if [$reglages_panneau.ecarts.vertical]
                             champ-reglage-nombre ["Écart entre les blocs", ecart_vertical, icone-ecart-vertical, $valeur : $reglages_panneau.valeurs.ecart_vertical, $mixte : $reglages_panneau.mixtes.ecart_vertical, $action : $regler_ecart, $min : 0]
                         @if [$reglages_panneau.ecarts.horizontal]
-                            champ-reglage-nombre ["Écart horizontal", ecart_horizontal, icone-ecart-horizontal, $valeur : $reglages_panneau.valeurs.ecart_horizontal, $mixte : $reglages_panneau.mixtes.ecart_horizontal, $action : $regler_ecart, $min : 0]
+                            champ-reglage-nombre ["Écart horizontal", ecart_horizontal, icone-ecart-horizontal, $valeur : $reglages_panneau.valeurs.ecart_horizontal, $mixte : $reglages_panneau.mixtes.ecart_horizontal, $action : $regler_ecart, $min : 0, $automatique : [$reglages_panneau.ecart_principal = ecart_horizontal & $reglages_panneau.valeurs.alignement_principal = reparti] ? :) : :(, $bouton : [$reglages_panneau.ecart_principal = ecart_horizontal] ? $ouvrir_menu_ecart : :(, $icone_bouton : icone-fleche-depliable, $titre_bouton : "Mode de l'écart", $menu : :)]
                 @if [$reglages_panneau.disponibles.marge_haut]
                     <div .grille-reglages>
                         @if [$marges_detaillees($reglages_panneau, $bascules_details)]

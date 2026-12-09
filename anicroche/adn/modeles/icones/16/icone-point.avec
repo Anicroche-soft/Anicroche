@@ -1,0 +1,10 @@
+@style [
+    .icone-point {
+        width: 1rem;
+        height: 1rem;
+    }
+]
+
+# Point : une case non choisie d une grille
+<svg .icone .icone-point viewBox="0 0 16 16">
+    <path d="M7.5 8H8.5">

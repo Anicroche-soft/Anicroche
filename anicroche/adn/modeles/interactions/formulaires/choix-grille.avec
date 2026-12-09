@@ -1,0 +1,230 @@
+@script [
+    // Fond des cases choisies (un rectangle de la grille : { colonne, ligne, colonnes, lignes },
+    // de 0 à 3), en variables du style : sa place, et le rayon de chaque angle, arrondi sauf
+    // s il touche un bord du champ. Sans choix, le fond s efface sur place
+    $style_choix_grille = (selection) =>
+    {
+        if (!selection)
+            return ''
+        const { colonne, ligne, colonnes, lignes } = selection
+        const rayon = (touche) => touche ? '0rem' : 'var(--r-choix-grille)'
+        return [
+            `--colonne: ${colonne}`,
+            `--ligne: ${ligne}`,
+            `--colonnes: ${colonnes}`,
+            `--lignes: ${lignes}`,
+            `--r-hg: ${rayon(ligne === 0 || colonne === 0)}`,
+            `--r-hd: ${rayon(ligne === 0 || colonne + colonnes === 3)}`,
+            `--r-bd: ${rayon(ligne + lignes === 3 || colonne + colonnes === 3)}`,
+            `--r-bg: ${rayon(ligne + lignes === 3 || colonne === 0)}`
+        ].join('; ')
+    }
+
+    // Une seule case entre dans l ordre de tabulation : la première choisie, sinon la première
+    $case_tabulable = (selection, rang) =>
+        selection ? rang === selection.ligne * 3 + selection.colonne : rang === 0
+
+    // Les flèches passent à la case voisine, de l autre côté de la ligne ou de la colonne depuis
+    // un bord (comme choix-unique), et la choisissent comme un clic (avec Maj, comme un clic
+    // avec Maj) ; Début et Fin, à la première et à la dernière
+    const DEPLACEMENTS_GRILLE = { ArrowLeft: [ -1, 0 ], ArrowRight: [ 1, 0 ], ArrowUp: [ 0, -1 ], ArrowDown: [ 0, 1 ] }
+
+    $naviguer_choix_grille = (evenement) =>
+    {
+        const cases = [ ...evenement.currentTarget.querySelectorAll(':scope > .case-choix') ]
+        const rang  = cases.indexOf(evenement.target.closest?.('.case-choix'))
+        if (rang < 0)
+            return
+        const [ colonne, ligne ] = [ rang % 3, Math.floor(rang / 3) ]
+        const deplacement        = DEPLACEMENTS_GRILLE[evenement.key]
+        const vise = deplacement
+            ? (ligne + deplacement[1] + 3) % 3 * 3 + (colonne + deplacement[0] + 3) % 3
+            : { Home: 0, End: 8 }[evenement.key]
+        if (vise === undefined)
+            return
+        evenement.preventDefault()
+        if (vise === rang)
+            return
+        cases[vise].focus()
+        cases[vise].dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, shiftKey: evenement.shiftKey }))
+    }
+
+    // Un choix reconstruit les cases de la grille, et la case choisie (au clic, ou par les
+    // flèches) perd le focus sans événement (retirée de la page, le focus retombe sur le corps) :
+    // dans les images qui suivent, il passe à la case de même rang de la grille de même
+    // étiquette
+    $garder_focus_grille = (evenement) =>
+    {
+        const conteneur = evenement.currentTarget
+        const choisie   = evenement.target.closest?.('.case-choix')
+        const rang      = Number(choisie?.dataset.rang)
+        if (!choisie || !Number.isInteger(rang) || ![ choisie, document.body, null ].includes(document.activeElement))
+            return
+        const etiquette = conteneur.dataset.etiquette
+        const fin       = performance.now() + 500
+        const rendre = () =>
+        {
+            if (document.activeElement && document.activeElement !== document.body)
+                return
+            const grille = [ ...document.querySelectorAll('.choix-grille > div') ].find(element => element.dataset.etiquette === etiquette)
+            const cible  = grille?.querySelectorAll(':scope > .case-choix')[rang]
+            if (cible?.isConnected)
+                return cible.focus()
+            if (performance.now() < fin)
+                requestAnimationFrame(rendre)
+        }
+        requestAnimationFrame(rendre)
+    }
+
+    $case_choisie = (selection, rang) =>
+    {
+        if (!selection)
+            return false
+        const [ colonne, ligne ] = [ rang % 3, Math.floor(rang / 3) ]
+        return colonne >= selection.colonne && colonne < selection.colonne + selection.colonnes
+            && ligne >= selection.ligne && ligne < selection.ligne + selection.lignes
+    }
+]
+
+@style [
+    /* Choix en deux dimensions, au style des champs compacts de l atelier (voir choix-unique) :
+       neuf cases en 3 × 3, chacune son icône (son titre en infobulle), et derrière les cases
+       choisies (une seule, ou toute une ligne ou une colonne), un fond qui glisse de l une à
+       l autre ; ses angles sont arrondis, sauf contre un bord du champ */
+    .choix-grille {
+        --l-ecart: 0;
+    }
+
+    .choix-grille > legend {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
+
+    .choix-grille > div {
+        position: relative;
+        overflow: hidden;
+
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        grid-template-rows: repeat(3, 1.5rem);
+
+        border: 0.125rem solid color-mix(in oklch, var(--c-inverse) 50%, transparent);
+        border-radius: 0.5rem;
+
+        --r-choix-grille: 0.375rem;
+        --c-focus: var(--c-inverse);
+    }
+
+    .choix-grille > div::before {
+        position: absolute;
+        left: calc(var(--colonne, 0) * 100% / 3);
+        top: calc(var(--ligne, 0) * 100% / 3);
+        width: calc(var(--colonnes, 1) * 100% / 3);
+        height: calc(var(--lignes, 1) * 100% / 3);
+
+        content: "";
+
+        border-radius: var(--r-hg, 0rem) var(--r-hd, 0rem) var(--r-bd, 0rem) var(--r-bg, 0rem);
+        background: var(--f-fond);
+
+        transition:
+            left var(--d-animation), top var(--d-animation),
+            width var(--d-animation), height var(--d-animation),
+            border-radius var(--d-animation), opacity var(--d-animation);
+
+        pointer-events: none;
+
+        --f-fond: color-mix(in oklch, var(--c-inverse) 50%, transparent);
+    }
+
+    .choix-grille > div.sans-choix::before {
+        opacity: 0;
+    }
+
+    .choix-grille .case-choix {
+        position: relative;
+        z-index: 1;
+
+        display: flex;
+        justify-content: center;
+        align-items: center;
+
+        border-radius: 0;
+        outline: none;
+
+        cursor: var(--curseur-main, pointer);
+    }
+
+    /* Contour du focus sur tout le champ, seulement au clavier (comme choix-unique compact) */
+    .choix-grille > div:has(> .case-choix:focus-visible) {
+        outline-color: var(--c-focus);
+    }
+
+    .choix-grille .case-choix.choisie {
+        --c-fond: var(--c-inverse);
+        --c-flux: var(--c-analogue);
+    }
+
+    /* Icônes des cases non choisies d un trait deux fois plus fin, à 50 % d opacité */
+    .choix-grille .case-choix > .icone {
+        opacity: 0.5;
+        transition: opacity var(--d-animation);
+    }
+
+    .choix-grille .case-choix path {
+        stroke-width: 0.0625rem;
+        transition: stroke var(--d-animation), stroke-width var(--d-animation);
+    }
+
+    .choix-grille .case-choix.choisie > .icone {
+        opacity: 1;
+    }
+
+    .choix-grille .case-choix.choisie path {
+        stroke-width: 0.125rem;
+    }
+]
+
+# Choix en deux dimensions : $cases, les neuf cases de la grille 3 × 3, ligne par ligne
+# ({ titre, icone, icone_choisie } : noms des modèles d icône, à précharger par @preload chez
+# l appelant, celle d une case non choisie et celle d une case choisie) ; $selection, le
+# rectangle des cases choisies ({ colonne, ligne, colonnes, lignes }, une case, ou toute une
+# ligne ou une colonne), ou :o sans choix ; $action(rang, evenement) au clic sur une case
+# (rang de 0 à 8), $action_double(rang, evenement) à son double clic (après les deux clics).
+# Les flèches parcourent les cases au clavier en les choisissant, en faisant le tour de leur
+# ligne ou colonne (Début et Fin : la première et la dernière). L étiquette n est lue que par les lecteurs d écran
+@args [$etiquette, $cases, $selection : :o, $action : :(, $action_double : :(]
+
+<fieldset .champ .choix-grille>
+    <legend>
+        "$etiquette"
+    <div
+        [$selection = :o] ? .sans-choix
+        data-etiquette="$etiquette"
+        style="$style_choix_grille($selection)"
+        @click="$garder_focus_grille($event)"
+        @keydown="$naviguer_choix_grille($event)"
+    >
+        @for-each [$rang, $case] of [$cases]
+            <button
+                .case-choix
+                [$case_choisie($selection, $rang)] ? .choisie
+                data-rang="$rang"
+                type="button"
+                [$case_tabulable($selection, $rang)] ? tabindex="0"
+                [! $case_tabulable($selection, $rang)] ? tabindex="-1"
+                title="$case.titre"
+                aria-label="$case.titre"
+                [$case_choisie($selection, $rang)] ? aria-pressed="true"
+                [! $case_choisie($selection, $rang)] ? aria-pressed="false"
+                [$action] ? @click="$action($rang, $event)"
+                [$action_double] ? @dblclick="$action_double($rang, $event)"
+            >
+                @if [$case_choisie($selection, $rang)]
+                    @model ["-$case.icone_choisie"]
+                @else
+                    @model ["-$case.icone"]

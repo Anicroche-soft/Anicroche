@@ -1,12 +1,19 @@
+@preload [icone-croix, icone-fleche-depliable]
+
 # Champ de nombre des réglages de l atelier, au style des coordonnées (voir reglages-noeud, qui
 # le place et lui donne son style) : l icône estompée $icone (nom de son modèle, à précharger par
-# @preload), puis la valeur, nommée reglage-<$nom> pour l action ; « Mixte » si $mixte. Son titre
-# est son infobulle et son nom pour les lecteurs d écran. Avec $retirer, une croix à sa droite
-# appelle $retirer($nom), avec l infobulle $titre_retirer
-@args [$titre, $nom, $icone, $valeur : :o, $mixte : :(, $action : :(, $min : :o, $retirer : :(, $titre_retirer : "Retirer"]
+# @preload), puis la valeur, nommée reglage-<$nom> pour l action ; « Mixte » si $mixte, grisée et
+# en italique si $automatique (hors de la saisie). Son titre est son infobulle et son nom pour les
+# lecteurs d écran. Avec $bouton, un bouton à sa droite appelle $bouton($event, $nom) : l icône
+# $icone_bouton (la croix par défaut, pour retirer le réglage, ou icone-fleche-depliable pour
+# ouvrir un menu, avec $menu), l infobulle $titre_bouton
+@args [
+    $titre, $nom, $icone, $valeur : :o, $mixte : :(, $action : :(, $min : :o, $automatique : :(
+    $bouton : :(, $icone_bouton : icone-croix, $titre_bouton : "Retirer", $menu : :(
+]
 
-@if [$retirer]
-    <div .champ-reglage>
+@if [$bouton]
+    <div .champ-reglage [$automatique] ? .automatique>
         <label .valeur-reglage title="$titre" @pointerdown="$entrer_valeur($event)">
             <span .repere-reglage aria-hidden="true">
                 @model ["-$icone"]
@@ -21,10 +28,10 @@
                 [$mixte] ? placeholder="Mixte"
                 [$action] ? @change="$action()"
             >
-        <button .bouton-champ type="button" title="$titre_retirer" aria-label="$titre_retirer" @click="$retirer($nom)">
-            icone-croix
+        <button .bouton-champ type="button" title="$titre_bouton" aria-label="$titre_bouton" [$menu] ? aria-haspopup="menu" @click="$bouton($event, $nom)">
+            @model ["-$icone_bouton"]
 @else
-    <label .champ-reglage title="$titre" @pointerdown="$entrer_valeur($event)">
+    <label .champ-reglage [$automatique] ? .automatique title="$titre" @pointerdown="$entrer_valeur($event)">
         <span .repere-reglage aria-hidden="true">
             @model ["-$icone"]
         <input
