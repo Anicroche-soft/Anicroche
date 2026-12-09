@@ -1,5 +1,5 @@
 # L'arborescence de la toile affichée ($arbre_atelier), qui défile verticalement sur la hauteur
-# libre : un nœud s'y sélectionne comme d'un clic dans la toile, s'y déplace en le glissant, et la
+# libre, avec son titre : un nœud s'y sélectionne comme d'un clic dans la toile, s'y déplace en le glissant, et la
 # vue se centre sur lui par un clic du milieu, au même zoom (voir page-atelier).
 # Tout en bas, les toiles de l'anicroche ouverte dans l'atelier ($toiles_atelier, voir
 # page-atelier), en une rangée d'icônes qui défile horizontalement : la toile affichée se choisit
@@ -11,8 +11,8 @@
 
 @if [_ $arbre_atelier > 0]
     <div .arbre-atelier data-garder-selection>
-        rubrique ["Arborescence"]
-            defilement [vertical]
+        defilement [vertical]
+            rubrique ["Arborescence"]
                 # Chaque entrée : sa flèche de pli s il a des enfants, sinon sa place (la racine n a
                 # ni l une ni l autre), puis l icône de son type et son nom
                 @for-each [$entree] of [$arbre_visible($arbre_atelier, $arbre_plies)]

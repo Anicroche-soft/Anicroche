@@ -146,10 +146,14 @@
 
     /* Au survol, un bouton non choisi prend le fond analogue (crème sur le thème clair, boue
        sur le sombre), son icône gardant sa couleur ; l outil choisi l est déjà : ni changement,
-       ni curseur de clic */
-    .bouton-outil:not([aria-pressed="true"], :disabled):hover {
-        --f-fond: var(--c-analogue);
-        --c-fond: var(--c-analogue);
+       ni curseur de clic. Seulement avec un pointeur qui survole : au toucher, le navigateur
+       garde le bouton touché pour survolé (un bouton qui ouvre un tiroir garderait ce fond
+       une fois le tiroir refermé) */
+    @media (hover: hover) {
+        .bouton-outil:not([aria-pressed="true"], :disabled):hover {
+            --f-fond: var(--c-analogue);
+            --c-fond: var(--c-analogue);
+        }
     }
 
     .bouton-outil[aria-pressed="true"] {

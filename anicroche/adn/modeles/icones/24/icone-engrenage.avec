@@ -74,6 +74,16 @@
         transform-origin: 50% 50%;
     }
 
+    /* Variante des boutons à bascule : un quart de tour en douceur quand le bouton est enfoncé
+       (aria-pressed), retour à la position de départ quand il ne l est plus */
+    .icone-engrenage.bascule .roue {
+        transition: rotate var(--d-animation);
+    }
+
+    [aria-pressed="true"] > .icone-engrenage.bascule .roue {
+        rotate: 90deg;
+    }
+
     /* Un demi-tour par itération, à la vitesse d un quart de tour par --d-animation */
     .icone-engrenage.tourne .roue {
         animation: tour-icone-engrenage calc(var(--d-animation) * 2) linear infinite;
@@ -90,13 +100,15 @@
     }
 ]
 
-# $animation : :( pour une roue immobile
-@args [$animation : :)]
+# $animation : :( pour une roue immobile ; $bascule : :) pour un bouton à bascule (aria-pressed) :
+# la roue ne tourne plus au survol, mais d un quart de tour quand le bouton est enfoncé
+@args [$animation : :), $bascule : :(]
 
 <svg
     .icone
     .icone-engrenage
-    @mount="$monter_icone_engrenage($animation)"
+    [$bascule] ? .bascule
+    @mount="$monter_icone_engrenage($animation && !$bascule)"
     @unmount="$demonter_icone_engrenage()"
     viewBox="0 0 24 24"
 >

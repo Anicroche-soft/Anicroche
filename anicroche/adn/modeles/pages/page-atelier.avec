@@ -63,6 +63,15 @@
         translate: none;
     }
 
+    /* Au doigt (pointeur principal grossier), les côtés, invisibles, laissent l appui au nœud
+       (appui long pour le saisir, glisser pour déplacer la vue) : seuls les coins changent la
+       taille */
+    @media (pointer: coarse) {
+        .page-atelier .toile-atelier:not(.outil-trace) .poignees-atelier.visible > .poignee-cote {
+            pointer-events: none;
+        }
+    }
+
     .page-atelier .poignee-cote:is([data-cote="n"], [data-cote="s"]) {
         top: -0.25rem;
         width: 100%;
@@ -389,8 +398,64 @@
         flex: 1 1 auto;
     }
 
-    .page-atelier .carte-atelier > .zoom-atelier {
+    .page-atelier .carte-atelier > .pied-atelier {
+        flex-shrink: 0;
         margin-top: auto;
+    }
+
+    /* Dans le tiroir des réglages (petit écran), à la suite des réglages, à l écart de leurs
+       rubriques */
+    .page-atelier .tiroir .pied-atelier {
+        flex-shrink: 0;
+        margin-top: 1rem;
+    }
+
+    /* Avatars à gauche (qui se serrent s ils sont nombreux), zoom à droite */
+    .page-atelier .ligne-pied-atelier {
+        flex-direction: row;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+    }
+
+    .page-atelier .presents-atelier {
+        flex-direction: row;
+        align-items: center;
+        gap: 0.25rem;
+        min-width: 0;
+        overflow: hidden;
+        /* Avatars de 1.5rem dans la hauteur de la ligne (1rem, celle du zoom) : ils débordent
+           de 0.25rem de chaque côté sans agrandir la rubrique */
+        margin: -0.25rem;
+
+        --h-avatar: 1.5rem;
+    }
+
+    .page-atelier .present-atelier {
+        display: flex;
+        flex-shrink: 0;
+    }
+
+    /* Zoom du bas de la carte : boutons de 16 pixels de haut (icônes de 16 × 16, pourcentage),
+       à 0.5rem l un de l autre, sans fond, même au survol */
+    .page-atelier .ligne-pied-atelier > .zoom-atelier {
+        flex-shrink: 0;
+        gap: 0.5rem;
+
+        /* Au doigt, il se glisse sur les côtés (voir $glisser_zoom_atelier) */
+        touch-action: pan-y;
+    }
+
+    .page-atelier .ligne-pied-atelier > .zoom-atelier > .bouton-outil {
+        --l-fonte: 1rem;
+
+        height: 1rem;
+        min-width: 0;
+        width: auto;
+        border: none;
+        border-radius: 0.1875rem;
+        padding: 0;
+        background: transparent;
     }
 
     .page-atelier .carte-gauche {
@@ -479,9 +544,9 @@
         gap: 0.5rem;
     }
 
-    /* La marge intérieure des défilements (1rem) déborde sur le zoom, à 0.75rem : placé, il
-       passe au-dessus et reste cliquable */
-    .page-atelier .carte-atelier > .zoom-atelier {
+    /* La marge intérieure des défilements (1rem) déborde sur la rubrique du bas, à 0.75rem :
+       placée, elle passe au-dessus et son zoom reste cliquable */
+    .page-atelier .carte-atelier > .pied-atelier {
         position: relative;
     }
 
@@ -496,6 +561,26 @@
         user-select: none;
         -webkit-user-select: none;
         -webkit-touch-callout: none;
+    }
+
+    /* Un appui long sur un nœud de la toile le saisit (voir sur_appui_deplacement) : pas de menu
+       du système ; saisi, il grossit un peu en douceur (avec les autres nœuds sélectionnés),
+       autour de son centre, le temps du déplacement */
+    .page-atelier .toile-atelier .noeud.en-edition {
+        -webkit-touch-callout: none;
+        transition: scale calc(var(--d-animation) / 2);
+    }
+
+    .page-atelier .toile-atelier .noeud.en-edition.saisi {
+        scale: 1.05;
+    }
+
+    /* Un clic sur un texte qui n est pas le seul nœud sélectionné ne fait que le sélectionner
+       (voir sur_appui_deplacement) : la flèche, et le curseur de texte seulement quand un clic
+       y entre (plus précis que celui des champs de corps-atelier) */
+    #atelier .toile-atelier .noeud.en-edition:not(.selectionne) > .editeur-texte [contenteditable="true"],
+    #atelier .toile-atelier.selection-multiple .noeud.en-edition > .editeur-texte [contenteditable="true"] {
+        cursor: var(--curseur-fleche, default);
     }
 
     /* Nom de la toile affichée, à côté de son icône */
@@ -560,15 +645,9 @@
     }
 
     .page-atelier .arbre-atelier,
-    .page-atelier .arbre-atelier > .rubrique {
+    .page-atelier .arbre-atelier > .defilement {
         flex: 1 1 auto;
         min-height: 0;
-    }
-
-    .page-atelier .arbre-atelier .rubrique > .defilement {
-        flex: 1 1 auto;
-        min-height: 0;
-        gap: 0.5rem;
     }
 
     /* Entrée de l arborescence : la flèche de pli (ou sa place), puis le nœud, à 0.5rem ; la
@@ -738,6 +817,14 @@
     // Anicroche chargée, sous le nom qu attend editeur-source (comme page-gestion-anicroche)
     $anicroche_gestion = null
 
+    // Libellé du type de l anicroche ouverte (titre de la rubrique du bas de la carte de droite)
+    $type_atelier = ''
+
+    // Autres présents dans la toile affichée (présence de son document), pour leurs avatars :
+    // { cle, pseudonyme, teinte }, un par nom et teinte (plusieurs onglets d un même profil n en
+    // font qu un), sans celui du profil lui-même, affiché d office avant eux
+    $autres_presents_atelier = []
+
     // Toiles du brouillon (sources de format toile), dont une s affiche : $toile_atelier, son
     // rang dans $toiles_atelier, et $toile_affichee, elle-même (une variable, et non une
     // fonction : un appel en argument de modèle serait passé comme une action)
@@ -807,6 +894,60 @@
     // À 100 %, cadre sur le contenu ; sinon, revient à 100 %
     $cadrer_atelier = () => commander_plan($zoom_atelier === 100 ? { cadrer: true } : { zoom: 1 })
 
+    // Au doigt, glisser sur les côtés dans le zoom (de n importe où : −, pourcentage, +) change
+    // le zoom, d un coup, autour du centre : doublé tous les PIXELS_DOUBLE_ZOOM pixels vers la
+    // droite, divisé vers la gauche. Il ne commence qu une fois le doigt parti sur les côtés
+    // plus que vers le haut ou le bas (que le tiroir garde pour défiler, touch-action : pan-y ;
+    // le défilement commencé, pointercancel abandonne l appui) ; un toucher sans glisser reste
+    // un clic sur le bouton touché, et le clic qui suit un glissement est retenu
+    const PIXELS_DOUBLE_ZOOM  = 100
+    const SEUIL_GLISSER_ZOOM  = 8
+    const DELAI_CLIC_ZOOM     = 300
+
+    $glisser_zoom_atelier = (evenement) =>
+    {
+        if (evenement.pointerType !== 'touch' || !evenement.isPrimary)
+            return
+        const pointeur = evenement.pointerId
+        const depart   = { x: evenement.clientX, y: evenement.clientY }
+        const zoom     = $zoom_atelier / 100
+        let glisse     = false
+
+        const sur_mouvement = (mouvement) =>
+        {
+            if (mouvement.pointerId !== pointeur)
+                return
+            const dx = mouvement.clientX - depart.x
+            const dy = mouvement.clientY - depart.y
+            if (!glisse && (Math.abs(dx) < SEUIL_GLISSER_ZOOM || Math.abs(dy) >= Math.abs(dx)))
+                return
+            glisse = true
+            commander_plan({ zoom: zoom * 2 ** (dx / PIXELS_DOUBLE_ZOOM), fluide: false })
+        }
+
+        const finir = (fin) =>
+        {
+            if (fin.pointerId !== pointeur)
+                return
+            window.removeEventListener('pointermove', sur_mouvement)
+            window.removeEventListener('pointerup', finir)
+            window.removeEventListener('pointercancel', finir)
+            if (!glisse)
+                return
+            const retenir = (clic) =>
+            {
+                clic.preventDefault()
+                clic.stopPropagation()
+            }
+            window.addEventListener('click', retenir, { capture: true, once: true })
+            setTimeout(() => window.removeEventListener('click', retenir, { capture: true }), DELAI_CLIC_ZOOM)
+        }
+
+        window.addEventListener('pointermove', sur_mouvement)
+        window.addEventListener('pointerup', finir)
+        window.addEventListener('pointercancel', finir)
+    }
+
     $titre_cadrage_atelier = () => $zoom_atelier === 100 ? 'Cadrer sur le contenu' : 'Revenir à 100 %'
 
     // Le point du document sous le pointeur change aussi avec la vue
@@ -830,14 +971,21 @@
 
     // Sur petit écran, tiroir ouvert (toiles ou réglages), les nœuds sélectionnés (pas la toile)
     // se montrent entre la barre du haut et le tiroir : centrés, le haut de leur cadre à 0.5rem
-    // sous la barre, à 0.5rem au moins des bords, et pas plus hauts qu un tiers de l écran (sans
-    // dépasser 100 %) ; le tiroir commence 0.5rem sous eux. Le plan y va en douceur : leur bas
-    // se calcule d après le zoom visé
+    // sous la barre, à 0.5rem au moins des bords, et aussi grands que possible sans être plus
+    // hauts qu un tiers de l écran (zoom borné comme celui du plan, de 10 % à 5000 %) ; le tiroir commence 0.5rem sous eux. Le plan y va en douceur : leur bas
+    // se calcule d après le zoom visé. Le nom d une boîte de toile, affiché au-dessus d elle,
+    // compte dans leur cadre : il garde sa taille à l écran quel que soit le zoom, et dépasse
+    // de leur haut de ce qui le sépare du haut de sa boîte, moins l écart (zoomé) entre le haut
+    // de sa boîte et celui de leur cadre
+    const ZOOM_MIN_ATELIER = 0.1
+    const ZOOM_MAX_ATELIER = 50
+
     const montrer_selection = () =>
     {
         if ($format === 'grand' || !$document_atelier || $selection_edition?.document !== $document_atelier)
             return
-        const elements = $selection_edition.ids.filter(id => id !== 'root').map(element_toile).filter(Boolean)
+        const ids      = $selection_edition.ids.filter(id => id !== 'root' && element_toile(id))
+        const elements = ids.map(element_toile)
         const plan     = elements[0]?.closest('.plan-infini')
         const barre    = window.document.querySelector('.page-atelier .carte-gauche')
         if (!plan || !barre)
@@ -846,12 +994,26 @@
         const marge   = (parseFloat(getComputedStyle(window.document.documentElement).fontSize) || 16) / 2
         const boite   = plan.getBoundingClientRect()
         const actuel  = zoom_plan(plan)
+        const dessus  = Math.min(...rects.map(rect => rect.top))
         const largeur = Math.max(1, (Math.max(...rects.map(rect => rect.right)) - Math.min(...rects.map(rect => rect.left))) / actuel)
-        const hauteur = Math.max(1, (Math.max(...rects.map(rect => rect.bottom)) - Math.min(...rects.map(rect => rect.top))) / actuel)
-        const zoom    = Math.max(0.1, Math.min(1, (boite.width - 2 * marge) / largeur, (window.innerHeight / 3) / hauteur))
-        const haut    = barre.getBoundingClientRect().bottom + marge
-        commander_plan({ placer: elements, zoom, x: boite.left + boite.width / 2, y: haut })
-        $placer_tiroir(haut + hauteur * zoom + marge)
+        const hauteur = Math.max(1, (Math.max(...rects.map(rect => rect.bottom)) - dessus) / actuel)
+
+        // Noms : dépassement au-dessus de leur boîte (à l écran) et haut de leur boîte sous celui
+        // du cadre (dans le contenu)
+        const noms = ids.flatMap((id, i) =>
+        {
+            const texte = nom_boite(id)?.querySelector('.texte-nom')?.getBoundingClientRect()
+            return texte?.width && texte.height
+                ? [ { depasse: rects[i].top - texte.top, ecart: (rects[i].top - dessus) / actuel } ]
+                : []
+        })
+        const depasse_max = Math.max(0, ...noms.map(nom => nom.depasse))
+        const hauteur_max = Math.max(1, window.innerHeight / 3 - depasse_max)
+        const zoom        = Math.max(ZOOM_MIN_ATELIER, Math.min(ZOOM_MAX_ATELIER, (boite.width - 2 * marge) / largeur, hauteur_max / hauteur))
+        const depasse     = Math.max(0, ...noms.map(nom => nom.depasse - nom.ecart * zoom))
+        const haut        = barre.getBoundingClientRect().bottom + marge
+        commander_plan({ placer: elements, zoom, x: boite.left + boite.width / 2, y: haut + depasse })
+        $placer_tiroir(haut + depasse + hauteur * zoom + marge)
     }
 
     // Tiroirs des toiles et des réglages (petit écran) : ouverts, ils montrent la sélection
@@ -859,6 +1021,79 @@
     {
         if ($ouvrir_tiroir(nom))
             montrer_selection()
+    }
+
+    // Leurs boutons sont à bascule : enfoncés tant que leur tiroir est ouvert, ils le ferment
+    $tiroir_presse = (nom) => $tiroir_ouvert === nom ? 'true' : 'false'
+
+    $basculer_tiroir_atelier = (nom) => $tiroir_ouvert === nom ? $fermer_tiroir() : $ouvrir_tiroir_atelier(nom)
+
+    // Tiroir ouvert, un clic dans la toile qui change la sélection la montre aussi : la
+    // sélection est notée à l appui (en capture), et comparée une fois le clic reçu par les nœuds
+    let selection_appui = null
+    // Le texte en cours d édition contenait-il l appui (voir double_clic_toile)
+    let edition_appui   = false
+
+    const cle_selection = () => $selection_edition?.document === $document_atelier ? $selection_edition.ids.join(' ') : ''
+
+    const noter_selection_appui = (evenement) =>
+    {
+        const actif     = window.document.activeElement
+        selection_appui = evenement.target.closest?.('.toile-atelier') ? cle_selection() : null
+        edition_appui   = !!actif?.isContentEditable && actif.contains(evenement.target)
+    }
+
+    const sur_clic_toile = (evenement) =>
+    {
+        const avant     = selection_appui
+        selection_appui = null
+        if (avant === null || !evenement.target.closest?.('.toile-atelier'))
+            return
+        double_clic_toile(evenement)
+        if (!window.document.querySelector('dialog.tiroir[open]'))
+            return
+        if (cle_selection() !== avant)
+            montrer_selection()
+    }
+
+    // Sur petit écran, un double clic (ou double toucher) sur un nœud ouvre le tiroir de ses
+    // réglages : deux clics rapprochés, dans le temps et l espace, qui laissent ce même nœud
+    // seul sélectionné (pas la toile). Le second clic sur un texte y entre (voir
+    // sur_appui_deplacement) : il en ressort ; mais un double clic dans un texte déjà en cours
+    // d édition (au premier clic) y reste, pour sélectionner un mot
+    const DELAI_DOUBLE_CLIC = 400
+    const ECART_DOUBLE_CLIC = 24
+    let dernier_clic = null
+
+    const double_clic_toile = (evenement) =>
+    {
+        const precedent = dernier_clic
+        const ids       = $selection_edition?.document === $document_atelier ? $selection_edition.ids : []
+        const id        = ids.length === 1 && ids[0] !== 'root' ? ids[0] : null
+        dernier_clic    = id && $outil_atelier === 'selection'
+            ? { id, temps: performance.now(), x: evenement.clientX, y: evenement.clientY, edition: edition_appui }
+            : null
+        if (!dernier_clic || !precedent || precedent.id !== id || precedent.edition || $format !== 'petit'
+            || dernier_clic.temps - precedent.temps > DELAI_DOUBLE_CLIC
+            || Math.hypot(dernier_clic.x - precedent.x, dernier_clic.y - precedent.y) > ECART_DOUBLE_CLIC)
+            return
+        dernier_clic = null
+        $quitter_texte(window.document.querySelector('.toile-atelier') ?? undefined)
+        if ($tiroir_ouvert !== 'reglages')
+            ceder_tiroir('reglages')
+    }
+
+    // Ouvre ce tiroir de l atelier ; un autre tiroir ouvert (ou qui se ferme) lui cède la place :
+    // il s ouvre une fois l autre fermé
+    const ceder_tiroir = (nom) =>
+    {
+        const autre = window.document.querySelector('dialog.tiroir[open]')
+        if (!autre)
+            return $ouvrir_tiroir_atelier(nom)
+        if (autre.dataset.tiroir === nom)
+            return
+        autre.addEventListener('close', () => $ouvrir_tiroir_atelier(nom), { once: true })
+        $fermer_tiroir()
     }
 
     // Nœuds pliés dans l arborescence (leurs descendants sont cachés), oubliés avec la toile
@@ -939,6 +1174,7 @@
 
         const brouillon = reponse.data.brouillon
         $anicroche_gestion = reponse.data
+        $type_atelier      = reponse.type?.libelle ?? ''
         $titre_atelier     = brouillon ? $titre_anicroche(reponse.data, brouillon.sources) : reponse.data.titre
 
         if (!brouillon)
@@ -1026,7 +1262,7 @@
         navigator.vibrate?.(10)
     }, DELAI_APPUI_LONG)
 
-    const glisser_tactile = () => !!(glisser_toile?.tactile || glisser_arbre?.tactile)
+    const glisser_tactile = () => !!(glisser_toile?.tactile || glisser_arbre?.tactile || deplacement?.tactile)
 
     const bloquer_defilement_glisser = (evenement) =>
     {
@@ -1619,7 +1855,11 @@
     // lâché ; dans le flux d une boîte, il s insère près du pointeur. Dans son propre parent, un
     // nœud du flux prend au fil du glisser la place du frère sous le pointeur (une boîte sœur
     // par ses bords : son milieu fait entrer dedans). Les coordonnées ne s écrivent qu au
-    // relâchement ; Échap abandonne le déplacement (sauf les changements de place déjà faits)
+    // relâchement ; Échap abandonne le déplacement (sauf les changements de place déjà faits).
+    // Au doigt, glisser ne fait que déplacer la vue (voir plan-infini) : un nœud se saisit par un
+    // appui long, sans bouger (voir armer_appui_long), puis suit le doigt ; relâché sans avoir
+    // bougé, il reste où il est. L appui long dans le nœud sélectionné (sur un de ses
+    // descendants) saisit le nœud sélectionné. Un second doigt (pincement) abandonne la saisie qui attend
     let deplacement = null
 
     // Nom d une boîte de toile, qui la suit (voir noeud-document)
@@ -1647,45 +1887,99 @@
         marquer_cible(null)
         for (const { id, element } of [ deplacement ?? {}, ...(deplacement?.suiveurs ?? []) ])
         {
+            element?.classList.remove('saisi')
+            if (id)
+                element_toile(id)?.classList.remove('saisi')
             element?.style.removeProperty('translate')
             nom_boite(id)?.style.removeProperty('translate')
         }
         deplacement?.plan.closest('.toile-atelier')?.classList.remove('deplacement-noeud')
+        clearTimeout(deplacement?.appui)
         if (deplacement?.demarre)
         {
             annoncer_fin_deplacement()
-            bloquer_clic()
+            bloquer_clic(deplacement.tactile ? DELAI_CLIC_TACTILE : 0)
+            if (deplacement.tactile)
+                fin_saisie_tactile = performance.now()
         }
         deplacement = null
     }
 
     // Le clic qui suit un glisser ne sélectionne rien (il ramènerait la sélection au seul nœud
-    // glissé)
-    const bloquer_clic = () =>
+    // glissé) ; au doigt, le navigateur peut l envoyer un peu après le relâchement
+    const DELAI_CLIC_TACTILE = 300
+
+    const bloquer_clic = (delai = 0) =>
     {
         const bloquer = (clic) => clic.stopPropagation()
         window.addEventListener('click', bloquer, { capture: true, once: true })
-        setTimeout(() => window.removeEventListener('click', bloquer, { capture: true }))
+        setTimeout(() => window.removeEventListener('click', bloquer, { capture: true }), delai)
+    }
+
+    // Pendant la saisie d un nœud au doigt, et juste après, le focus qu un appui long donnerait
+    // à un texte (celui d un descendant) ne le sélectionne pas : il est retiré
+    let fin_saisie_tactile = -Infinity
+
+    const bloquer_focus_saisie = (evenement) =>
+    {
+        const saisie = deplacement?.tactile && deplacement.demarre
+        if (!saisie && performance.now() - fin_saisie_tactile > DELAI_CLIC_TACTILE)
+            return
+        if (!evenement.target.closest?.('.toile-atelier'))
+            return
+        evenement.stopPropagation()
+        evenement.target.blur?.()
+    }
+
+    // Seul nœud sélectionné, s il contient cet élément de la toile (sans l être)
+    const selection_autour = (element) =>
+    {
+        const selection = selection_toile()
+        return element && selection && !selection.multiple && selection.element !== element && selection.element.contains(element)
+            ? selection.element
+            : null
     }
 
     const sur_appui_deplacement = (evenement) =>
     {
-        // Le nom d une boîte de toile la déplace comme elle
+        if (evenement.pointerType === 'touch' && !evenement.isPrimary && deplacement?.tactile && !deplacement.demarre)
+            return finir_deplacement()
+        // Le nom d une boîte de toile la déplace comme elle ; au doigt, l appui long sur un
+        // descendant du nœud sélectionné saisit ce dernier, sans changer la sélection
+        // Un texte qui n est pas le seul nœud sélectionné se comporte comme les autres nœuds :
+        // un clic le sélectionne seulement (ni focus ni curseur), un glisser le déplace. Seul
+        // sélectionné, un clic sur son texte y entre (curseur), et glisser y sélectionne à la
+        // souris (il se déplace alors par son bord) ; au doigt, l appui long le saisit encore,
+        // sauf en cours d édition, où le doigt place le curseur ou sélectionne
+        const tactile  = evenement.pointerType === 'touch'
         const plan     = evenement.target.closest?.('.plan-infini')
         const nom      = evenement.target.closest?.('.nom-boite')
-        const element  = nom ? element_toile(nom.dataset.boite) : evenement.target.closest?.('.noeud.en-edition:not([data-id="root"])')
+        const touche   = nom ? element_toile(nom.dataset.boite) : evenement.target.closest?.('.noeud.en-edition:not([data-id="root"])')
+        const ancetre  = tactile && !nom ? selection_autour(touche) : null
+        const element  = ancetre ?? touche
         const document = $document_atelier
+        const actif    = window.document.activeElement
+        const texte    = nom ? null : evenement.target.closest?.('.editeur-texte')?.closest('.noeud')
+        const choisi   = selection_toile()
+        const editable = !!texte && !!choisi && !choisi.multiple && choisi.element === texte
         if ($outil_atelier !== 'selection' || !document || !plan || !element || plan.classList.contains('espace')
             || evenement.button !== 0 || !evenement.isPrimary || deplacement || trace)
             return
-        if (!nom && element.matches(':has(> .editeur-texte)') && !evenement.target.classList.contains('bord-noeud'))
+        if (actif?.isContentEditable && actif.contains(evenement.target))
+            return
+        if (!tactile && editable)
             return
         if (!document.resolve().nodes.get(element.dataset.id))
             return
 
-        // Ni sélection de texte, ni focus : le texte en cours d édition est quitté
-        evenement.preventDefault()
-        $quitter_texte(plan)
+        // Ni sélection de texte, ni focus : le texte en cours d édition est quitté ; au doigt sur
+        // le texte sélectionné, rien n est empêché (un toucher y entre), et le texte n est quitté
+        // qu à la saisie
+        if (!editable)
+        {
+            evenement.preventDefault()
+            $quitter_texte(plan)
+        }
 
         const rect = element.getBoundingClientRect()
         deplacement = {
@@ -1702,6 +1996,7 @@
             suiveurs : [],
             demarre  : false
         }
+        armer_saisie_tactile(evenement)
         window.addEventListener('pointermove', sur_mouvement_deplacement)
         window.addEventListener('pointerup', sur_relache_deplacement)
         window.addEventListener('pointercancel', sur_relache_deplacement)
@@ -1726,9 +2021,11 @@
         if (Math.abs(x - boite.x) > boite.largeur / 2 || Math.abs(y - boite.y) > boite.hauteur / 2)
             return
 
-        // Ni le nœud sous le pointeur, ni la zone, ni la désélection hors des nœuds (base.avec)
+        // Ni le nœud sous le pointeur, ni la zone, ni la désélection hors des nœuds (base.avec) ;
+        // au doigt, le plan reçoit l appui : glisser déplace la vue
         evenement.preventDefault()
-        evenement.stopPropagation()
+        if (evenement.pointerType !== 'touch')
+            evenement.stopPropagation()
         $quitter_texte(plan)
 
         const { element, id } = selection
@@ -1747,6 +2044,7 @@
             suiveurs : [],
             demarre  : false
         }
+        armer_saisie_tactile(evenement)
         window.addEventListener('pointermove', sur_mouvement_deplacement)
         window.addEventListener('pointerup', sur_relache_deplacement)
         window.addEventListener('pointercancel', sur_relache_deplacement)
@@ -1811,11 +2109,35 @@
     }
 
     // Le nœud suit le pointeur : décalé de ce qui sépare sa place affichée de celle visée
+    // Échelle d un nœud de la toile (saisi au doigt, il grossit un peu, voir .saisi)
+    const echelle_noeud = (element) => parseFloat(getComputedStyle(element).scale) || 1
+
+    // Rectangle d un nœud à l écran sans son échelle (qui le grossit autour de son centre)
+    const rect_sans_echelle = (element) =>
+    {
+        const rect    = element.getBoundingClientRect()
+        const echelle = echelle_noeud(element)
+        if (echelle === 1)
+            return rect
+        const [ largeur, hauteur ] = [ rect.width / echelle, rect.height / echelle ]
+        const [ cx, cy ]           = [ rect.left + rect.width / 2, rect.top + rect.height / 2 ]
+        return { left: cx - largeur / 2, top: cy - hauteur / 2, width: largeur, height: hauteur, right: cx + largeur / 2, bottom: cy + hauteur / 2 }
+    }
+
+    // Nœuds saisis au doigt : ils grossissent un peu (voir .saisi)
+    const marquer_saisis = () =>
+    {
+        if (!deplacement?.tactile || !deplacement.demarre)
+            return
+        for (const { element } of [ deplacement, ...deplacement.suiveurs ])
+            element?.classList.add('saisi')
+    }
+
     const suivre_pointeur = (x, y) =>
     {
         const { element, plan, prise } = deplacement
         element.style.removeProperty('translate')
-        const rect  = element.getBoundingClientRect()
+        const rect  = rect_sans_echelle(element)
         const zoom  = zoom_plan(plan)
         deplacement.decal = { x: (x - prise.x - rect.left) / zoom, y: (y - prise.y - rect.top) / zoom }
         const decal = `calc(${deplacement.decal.x} * var(--px-plan)) calc(${deplacement.decal.y} * var(--px-plan))`
@@ -1828,7 +2150,7 @@
         for (const membre of deplacement.suiveurs)
         {
             membre.element.style.removeProperty('translate')
-            const actuel = membre.element.getBoundingClientRect()
+            const actuel = rect_sans_echelle(membre.element)
             const ecart  = {
                 x : (membre.rect.left + x - deplacement.depart.x - actuel.left) / zoom,
                 y : (membre.rect.top + y - deplacement.depart.y - actuel.top) / zoom
@@ -1841,31 +2163,62 @@
         }
     }
 
+    const demarrer_deplacement = () =>
+    {
+        const { plan, document } = deplacement
+        deplacement.demarre = true
+        deplacement.suivi   = suivre_changements(document)
+        plan.closest('.toile-atelier')?.classList.add('deplacement-noeud')
+        // Glisser un nœud sélectionné emporte les autres ; un autre nœud est sélectionné
+        // seul, ou ajouté à la sélection avec Maj
+        const ids = $selection_edition?.document === document ? $selection_edition.ids : []
+        if (!ids.includes(deplacement.id))
+            deplacement.maj ? $basculer_noeud(document, deplacement.id) : $selectionner_noeud(document, deplacement.id)
+        deplacement.suiveurs = ($selection_edition?.ids ?? [])
+            .filter(id => id !== deplacement.id && id !== 'root')
+            .map(id => ({ id, element: element_toile(id) }))
+            .filter(membre => membre.element)
+            .map(membre => ({ ...membre, rect: membre.element.getBoundingClientRect() }))
+        marquer_saisis()
+    }
+
+    // Au doigt, le déplacement attend l appui long ; saisi, le doigt n est plus à la vue
+    const armer_saisie_tactile = (evenement) =>
+    {
+        deplacement.tactile = evenement.pointerType === 'touch'
+        if (!deplacement.tactile)
+            return
+        deplacement.appui = armer_appui_long(() =>
+        {
+            if (!deplacement || deplacement.demarre)
+                return
+            commander_plan({ lacher: deplacement.pointeur })
+            $quitter_texte(deplacement.plan)
+            demarrer_deplacement()
+        })
+    }
+
     const sur_mouvement_deplacement = (evenement) =>
     {
         if (evenement.pointerId !== deplacement?.pointeur)
             return
-        const { plan, document, depart } = deplacement
+        const { document, depart } = deplacement
         const x = evenement.clientX
         const y = evenement.clientY
+        const loin = Math.hypot(x - depart.x, y - depart.y) > SEUIL_GLISSER
         if (!deplacement.demarre)
         {
-            if (Math.hypot(x - depart.x, y - depart.y) <= SEUIL_GLISSER)
+            if (!loin)
                 return
-            deplacement.demarre = true
-            deplacement.suivi   = suivre_changements(document)
-            plan.closest('.toile-atelier')?.classList.add('deplacement-noeud')
-            // Glisser un nœud sélectionné emporte les autres ; un autre nœud est sélectionné
-            // seul, ou ajouté à la sélection avec Maj
-            const ids = $selection_edition?.document === document ? $selection_edition.ids : []
-            if (!ids.includes(deplacement.id))
-                deplacement.maj ? $basculer_noeud(document, deplacement.id) : $selectionner_noeud(document, deplacement.id)
-            deplacement.suiveurs = ($selection_edition?.ids ?? [])
-                .filter(id => id !== deplacement.id && id !== 'root')
-                .map(id => ({ id, element: element_toile(id) }))
-                .filter(membre => membre.element)
-                .map(membre => ({ ...membre, rect: membre.element.getBoundingClientRect() }))
+            // Au doigt, bouger avant l appui long déplace la vue (plan-infini)
+            if (deplacement.tactile)
+                return finir_deplacement()
+            demarrer_deplacement()
         }
+        if (loin)
+            deplacement.bouge = true
+        else if (!deplacement.bouge)
+            return
 
         const noeud = document.resolve().nodes.get(deplacement.id)
         if (!noeud)
@@ -1890,6 +2243,7 @@
                 if (!deplacement)
                     return
                 deplacement.element = element_toile(deplacement.id) ?? deplacement.element
+                marquer_saisis()
                 suivre_pointeur(x, y)
             }))
         }
@@ -1901,7 +2255,7 @@
         if (evenement && evenement.pointerId !== deplacement?.pointeur)
             return
         const suivi = deplacement.suivi
-        relacher_deplacement(evenement, abandon)
+        relacher_deplacement(evenement, abandon || (deplacement.tactile && deplacement.demarre && !deplacement.bouge))
         conclure_changements(suivi)
     }
 
@@ -2185,7 +2539,7 @@
         if (!plan)
             return false
         const rect   = element.getBoundingClientRect()
-        const zoom   = zoom_plan(plan)
+        const zoom   = zoom_plan(plan) * echelle_noeud(element)
         const taille = $taille_noeud(element)
         poser_calque(calque, rect.left + rect.width / 2, rect.top + rect.height / 2,
             taille.largeur * zoom, taille.hauteur * zoom, angle_ecran($document_atelier, element), marge)
@@ -2506,6 +2860,7 @@
         selectionner_toile_par_defaut()
         placer_noms()
         const selection = selection_toile()
+        poignees?.closest('.toile-atelier')?.classList.toggle('selection-multiple', !!selection?.multiple)
         placer_cadres(selection)
         if (poignees)
             placer_selection(poignees, selection)
@@ -3757,9 +4112,33 @@
         }
     }
 
+    // Avatars des autres présents : réécrits seulement quand la liste change (la présence change
+    // à chaque mouvement de leur pointeur)
+    let cle_autres_presents = ''
+
+    const lire_autres_presents = () =>
+    {
+        const moi    = `${$profil?.pseudonyme ?? ''} ${$teinte_profil($profil)}`
+        const autres_presents = new Map()
+        for (const etat of document_suivi?.presence() ?? [])
+        {
+            const pseudonyme = typeof etat.user?.name === 'string' ? etat.user.name : ''
+            const teinte     = Number(etat.user?.teinte)
+            const cle        = `${pseudonyme} ${Number.isFinite(teinte) ? teinte : null}`
+            if (pseudonyme && cle !== moi && !autres_presents.has(cle))
+                autres_presents.set(cle, { cle, pseudonyme, teinte: Number.isFinite(teinte) ? teinte : null })
+        }
+        const cle = [ ...autres_presents.keys() ].join('\n')
+        if (cle === cle_autres_presents)
+            return
+        cle_autres_presents      = cle
+        $autres_presents_atelier = [ ...autres_presents.values() ]
+    }
+
     // Relit les présences du document affiché : autres ajoutés, changés ou retirés
     const lire_presences = () =>
     {
+        lire_autres_presents()
         const presents = new Set()
         for (const etat of document_suivi?.presence() ?? [])
         {
@@ -3979,6 +4358,7 @@
         pointeur_toile   = null
         oublier_autres()
         calque_autres = null
+        lire_autres_presents()
     }
 
     $ecouter_atelier = () =>
@@ -4004,6 +4384,9 @@
         window.addEventListener('pointerdown', oublier_frere, true)
         window.addEventListener('pointerdown', sur_appui_nom, true)
         window.addEventListener('click', sur_clic_nom, true)
+        window.addEventListener('pointerdown', noter_selection_appui, true)
+        window.addEventListener('click', sur_clic_toile)
+        window.addEventListener('focusin', bloquer_focus_saisie, true)
         window.addEventListener('touchmove', bloquer_defilement_glisser, { passive: false })
         window.addEventListener('contextmenu', bloquer_menu_glisser)
     }
@@ -4014,6 +4397,9 @@
         window.removeEventListener('pointerdown', oublier_frere, true)
         window.removeEventListener('pointerdown', sur_appui_nom, true)
         window.removeEventListener('click', sur_clic_nom, true)
+        window.removeEventListener('pointerdown', noter_selection_appui, true)
+        window.removeEventListener('click', sur_clic_toile)
+        window.removeEventListener('focusin', bloquer_focus_saisie, true)
         window.removeEventListener('touchmove', bloquer_defilement_glisser)
         window.removeEventListener('contextmenu', bloquer_menu_glisser)
         finir_renommage(true)
@@ -4108,7 +4494,7 @@ $puce  = creer
                 <aside .carte-atelier .carte-droite .panneau-reglages data-garder-selection>
                     defilement [vertical]
                         reglages-noeud
-                    zoom-atelier
+                    pied-atelier
 
             <nav .carte-atelier .carte-bas data-garder-selection>
                 barre-outils ["Outils de l'atelier"]
@@ -4120,18 +4506,17 @@ $puce  = creer
                         icone-texte
                     @if [$format != grand]
                         <span .separateur-outils>
-                        zoom-atelier
-                        <span .separateur-outils>
-                        <button .bouton-outil type="button" title="Toiles" aria-label="Toiles" @click="$ouvrir_tiroir_atelier('toiles')">
+                        <button .bouton-outil type="button" title="Toiles" aria-label="Toiles" aria-pressed="$tiroir_presse('toiles')" @click="$basculer_tiroir_atelier('toiles')">
                             icone-feuille
-                        <button .bouton-outil type="button" title="Réglages" aria-label="Réglages" @click="$ouvrir_tiroir_atelier('reglages')">
-                            icone-engrenage
+                        <button .bouton-outil type="button" title="Réglages" aria-label="Réglages" aria-pressed="$tiroir_presse('reglages')" @click="$basculer_tiroir_atelier('reglages')">
+                            icone-engrenage [$bascule : :)]
 
             @if [$format != grand]
                 tiroir [toiles, $extensible : :)]
                     toiles-atelier
                 tiroir [reglages, $extensible : :)]
                     reglages-noeud
+                    pied-atelier
 
     @else
         <section .message-atelier>

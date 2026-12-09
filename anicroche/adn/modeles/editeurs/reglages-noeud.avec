@@ -70,6 +70,12 @@
         cursor: var(--curseur-interdit, not-allowed);
     }
 
+    /* Le retour à la ligne, sans effet sur un nœud libre, s efface (en gardant sa place) */
+    .reglages-noeud .bascule-reglage.retour-ligne:disabled {
+        opacity: 0;
+        pointer-events: none;
+    }
+
     /* Un seul champ : couleur, code hexadécimal et opacité ; de même, un champ de réglage
        (repère estompé, X, Y ou icône, puis sa valeur). Ce qu il contient (16 pixels de haut),
        arrondi à 0.125rem, suit son arrondi (0.5rem, moins la bordure et le padding) */
@@ -195,6 +201,11 @@
        curseur de redimensionnement, sur toute la page pendant le glissement */
     .reglages-noeud :is(.champ-reglage, .valeur-reglage):has(> input:not(:disabled)) > .repere-reglage {
         cursor: var(--curseur-redimensionnement, ew-resize);
+    }
+
+    /* Au doigt, tout le champ se glisse sur les côtés ; le tiroir garde le défilement vertical */
+    .reglages-noeud :is(.champ-reglage, .valeur-reglage, .champ-peinture) {
+        touch-action: pan-y;
     }
 
     .glissement-valeur,
@@ -713,8 +724,7 @@
     // Direction Libre : tous les enfants passent hors du flux, là où ils sont affichés (ceux qui
     // étaient positionnés par exception le sont désormais d office), et une taille selon le
     // contenu devient fixe (des enfants positionnés ne donnent pas de taille à leur parent). En
-    // revenir les remet dans le flux, la taille de l axe de la direction repassant selon le
-    // contenu
+    // revenir les remet dans le flux, sans toucher aux tailles
     const regler_direction = (direction) =>
     {
         const { document, ids } = selectionnes()
@@ -734,8 +744,6 @@
                     if (document.trame.read(document.doc, id, `${axe}_mode`) === 'contenu')
                         Object.assign(changements[id], { [`${axe}_mode`]: 'fixe', [axe]: Math.round(boite?.[mesure] ?? 0) })
             }
-            else if (est_libre(document, noeud))
-                changements[id][direction === 'horizontale' ? 'largeur_mode' : 'hauteur_mode'] = 'contenu'
         }
         if (ids.length)
             ecrire(document, changements)
@@ -932,15 +940,42 @@
     // Une valeur entrée au pointeur ne montre pas le contour du focus de son champ, réservé au
     // clavier (le navigateur le montre toujours dans un texte à saisir) : le champ est marqué
     // .focus-pointeur jusqu à ce que la valeur perde le focus
+    // Au doigt, tout le champ se glisse (voir glisser_valeur) ; un toucher sans glisser entre
+    // dans la valeur. Une valeur où l on est déjà garde le doigt (curseur, sélection)
     $entrer_valeur = (evenement) =>
     {
         const cible = evenement.currentTarget
         const champ = cible.matches('input') ? cible : cible.querySelector('input')
         if (evenement.button !== 0 || champ.disabled)
             return
+        if (evenement.pointerType === 'touch')
+        {
+            // Le champ de peinture se glisse tout entier (voir $appui_peinture)
+            if (cible.closest('.champ-peinture') || window.document.activeElement === champ)
+                return
+            return glisser_valeur(evenement, champ, () => entrer(champ))
+        }
         if (evenement.target.closest?.('.repere-reglage'))
             return glisser_valeur(evenement, champ)
         entrer(champ, evenement)
+    }
+
+    // Au doigt, tout le champ d une peinture (carré de couleur, code hexadécimal, pourcentage)
+    // se glisse pour changer son opacité ; un toucher sans glisser fait ce qu il ferait sinon :
+    // ouvrir le choix de la couleur (le clic du carré, laissé passer), ou entrer dans la valeur
+    $appui_peinture = (evenement) =>
+    {
+        if (evenement.pointerType !== 'touch' || evenement.button !== 0)
+            return
+        const cible   = evenement.target.closest('input')
+        const opacite = evenement.currentTarget.querySelector('.opacite-peinture input')
+        // Valeur où entre un toucher : celle touchée, ou l opacité (sur le « % »), pas le carré
+        const texte   = cible?.type === 'color' ? null : cible ?? opacite
+        if (cible && window.document.activeElement === cible)
+            return
+        if (!opacite || opacite.disabled)
+            return texte && entrer(texte, evenement)
+        glisser_valeur(evenement, opacite, () => texte && entrer(texte))
     }
 
     const entrer = (champ, evenement = null) =>
@@ -974,14 +1009,25 @@
     // ignoré, comme tout saut de plus d un quart de la page d un coup, qu une main ne fait pas ;
     // de même, entre la demande de verrouillage et sa réponse, le pointeur peut déjà être
     // recentré : les déplacements sont ignorés jusqu à ce qu il soit verrouillé ou refusé
-    const SEUIL_GLISSER = 3
+    // Au doigt (toucher : ce que fait un toucher sans glisser), le glissement part de n importe
+    // où dans le champ, sans verrouillage ; il ne commence qu une fois le doigt parti sur les
+    // côtés plus que vers le haut ou le bas, que le tiroir garde pour défiler (touch-action :
+    // pan-y ; le défilement commencé, pointercancel abandonne l appui). Après un glissement au
+    // doigt, la valeur n est pas sélectionnée (le clavier s ouvrirait), et le clic qui suit est
+    // retenu plus longtemps (le navigateur l envoie un peu après le relâchement)
+    const SEUIL_GLISSER         = 3
+    const SEUIL_GLISSER_TACTILE = 8
+    const DELAI_CLIC_TACTILE    = 300
 
-    const glisser_valeur = (evenement, champ) =>
+    const glisser_valeur = (evenement, champ, toucher = null) =>
     {
         evenement.preventDefault()
+        const tactile   = evenement.pointerType === 'touch'
         const document  = $selection_edition?.document
         const depart    = Number(champ.value) || 0
         const minimum   = champ.min === '' ? -Infinity : Number(champ.min)
+        const maximum   = champ.max === '' ? Infinity : Number(champ.max)
+        const origine   = { x: evenement.clientX, y: evenement.clientY }
         const capture   = document?.undo_manager.captureTimeout
         const racine    = window.document.documentElement
         const pointeur  = evenement.pointerId
@@ -1085,7 +1131,9 @@
                 dernier_x = mouvement.clientX
                 position  = { x: mouvement.clientX, y: mouvement.clientY }
             }
-            if (!glisse && Math.abs(dx) < SEUIL_GLISSER)
+            if (!glisse && Math.abs(dx) < (tactile ? SEUIL_GLISSER_TACTILE : SEUIL_GLISSER))
+                return
+            if (!glisse && tactile && Math.abs(mouvement.clientY - origine.y) >= Math.abs(mouvement.clientX - origine.x))
                 return
             if (!glisse)
             {
@@ -1093,9 +1141,10 @@
                 if (document)
                     document.undo_manager.captureTimeout = Infinity
                 racine.classList.add('glissement-valeur')
-                verrouiller()
+                if (!tactile)
+                    verrouiller()
             }
-            const valeur = Math.max(minimum, Math.round((depart + Math.round(dx) * (mouvement.shiftKey ? 10 : 1)) * 100) / 100)
+            const valeur = Math.min(maximum, Math.max(minimum, Math.round((depart + Math.round(dx) * (mouvement.shiftKey ? 10 : 1)) * 100) / 100))
             if (valeur === derniere)
                 return
             derniere    = valeur
@@ -1117,7 +1166,11 @@
             window.removeEventListener('pointerup', finir)
             window.removeEventListener('pointercancel', finir)
             if (!glisse)
-                return entrer(champ)
+            {
+                if (fin.type !== 'pointerup')
+                    return
+                return toucher ? toucher() : entrer(champ)
+            }
             window.document.removeEventListener('pointerlockchange', sur_verrou)
             window.document.removeEventListener('pointerlockerror', refuser_verrou)
             if (verrouille())
@@ -1130,7 +1183,9 @@
                 document.undo_manager.stopCapturing()
             }
             window.addEventListener('click', retenir_clic, { capture: true, once: true })
-            setTimeout(() => window.removeEventListener('click', retenir_clic, { capture: true }))
+            setTimeout(() => window.removeEventListener('click', retenir_clic, { capture: true }), tactile ? DELAI_CLIC_TACTILE : 0)
+            if (tactile)
+                return
             const panneau = champ.closest('.reglages-noeud')
             requestAnimationFrame(() =>
             {
@@ -1544,6 +1599,7 @@ $rangs_peintures  = $rangs_peintures_de($reglages_panneau)
                         @if [$reglages_panneau.disponibles.retour_ligne]
                             <button
                                 .bascule-reglage
+                                .retour-ligne
                                 [$reglages_panneau.valeurs.retour_ligne = :) & ! $reglages_panneau.libre] ? .active
                                 type="button"
                                 title="Retour à la ligne"
@@ -1616,7 +1672,7 @@ $rangs_peintures  = $rangs_peintures_de($reglages_panneau)
                         "Cliquez sur + pour appliquer une valeur commune"
                 @for-each [$rang] of [$rangs_peintures]
                     <div .ligne-peinture [! $reglages_panneau.peintures[$rang].visible] ? .masque>
-                        <div .champ-peinture>
+                        <div .champ-peinture @pointerdown="$appui_peinture($event)">
                             <input .couleur-peinture type="color" title="Couleur" value="$reglages_panneau.peintures[$rang].couleur" @click="$ouvrir_couleur_peinture($event)" @input="$regler_couleur_peinture($event, $rang)">
                             <input .hexa-peinture type="text" title="Code hexadécimal" aria-label="Code hexadécimal" maxlength="7" spellcheck="false" autocomplete="off" value="$reglages_panneau.peintures[$rang].hexa" @pointerdown="$entrer_valeur($event)" @change="$regler_hexa_peinture($event, $rang, $reglages_panneau.peintures[$rang].hexa)">
                             @if [$reglages_panneau.regles_peintures.opacite]

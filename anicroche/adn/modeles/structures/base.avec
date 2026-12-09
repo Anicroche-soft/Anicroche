@@ -986,6 +986,10 @@
     const tiroir_ouvert   = () => document.querySelector('dialog.tiroir[open]')
     const fenetre_ouverte = () => document.querySelector('dialog:is(.tiroir, .boite-dialogue)[open]')
 
+    // Nom du tiroir ouvert (null dès qu il commence à se fermer, voir tiroir) : un bouton qui
+    // l ouvre peut en tirer son état (aria-pressed)
+    $tiroir_ouvert = null
+
     // Ouvre le tiroir de ce nom ; renvoie false si une fenêtre est déjà ouverte ou si aucun
     // tiroir ne porte ce nom dans la page. Avec haut (en pixels), le tiroir, quand il s ouvre au
     // bas de l écran, a son haut à cette distance du haut de l écran (la moitié de l écran au
@@ -1011,6 +1015,7 @@
             tiroir.show()
         else
             tiroir.showModal()
+        $tiroir_ouvert = nom
         tiroir.dispatchEvent(new Event('ouverture-tiroir'))
         return true
     }
@@ -1830,7 +1835,9 @@
         $selectionner_noeuds(document, [ ...selection.filter(autre => !parente(autre, id) && !parente(id, autre)), id ], id)
     }
 
-    const garder_selection = (cible) => !!cible?.closest?.('.noeud.en-edition, .panneau-reglages, [data-tiroir="reglages"], [data-garder-selection], .menu-contextuel')
+    // Les tiroirs de l atelier (réglages, toiles et arborescence) la gardent, comme ses cartes
+    // sur grand écran : le focus que leur ouverture donne à leur premier bouton aussi
+    const garder_selection = (cible) => !!cible?.closest?.('.noeud.en-edition, .panneau-reglages, [data-tiroir="reglages"], [data-tiroir="toiles"], [data-garder-selection], .menu-contextuel')
 
     const deselectionner = () =>
     {
@@ -1841,11 +1848,28 @@
         $selection_edition    = null
     }
 
+    // Au doigt, un appui sur un plan infini (hors des nœuds) peut le faire glisser : il ne
+    // désélectionne qu une fois devenu un toucher sans glisser, à son clic (le plan bloque celui
+    // qui suit un glisser)
+    let appui_tactile_plan = false
+
     const sur_evenement_hors = (evenement) =>
     {
+        if (evenement.type === 'pointerdown')
+            appui_tactile_plan = false
         if (!$selection_edition || garder_selection(evenement.target))
             return
+        if (evenement.pointerType === 'touch' && evenement.target.closest?.('.plan-infini'))
+            return appui_tactile_plan = true
         deselectionner()
+    }
+
+    const sur_clic_hors = (evenement) =>
+    {
+        const tactile      = appui_tactile_plan
+        appui_tactile_plan = false
+        if (tactile && $selection_edition && !garder_selection(evenement.target))
+            deselectionner()
     }
 
     // Quitte le texte en cours d édition dans ce conteneur (ou n importe où) : le focus, et la
@@ -1973,6 +1997,7 @@
     $ecouter_selection = () =>
     {
         window.document.addEventListener('pointerdown', sur_evenement_hors)
+        window.document.addEventListener('click', sur_clic_hors)
         window.document.addEventListener('focusin', sur_evenement_hors)
         window.document.addEventListener('keydown', sur_echap)
         window.document.addEventListener('keydown', sur_fleche)
@@ -1982,6 +2007,7 @@
     $oublier_selection = () =>
     {
         window.document.removeEventListener('pointerdown', sur_evenement_hors)
+        window.document.removeEventListener('click', sur_clic_hors)
         window.document.removeEventListener('focusin', sur_evenement_hors)
         window.document.removeEventListener('keydown', sur_echap)
         window.document.removeEventListener('keydown', sur_fleche)

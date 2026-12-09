@@ -1,0 +1,14 @@
+# Rubrique du bas des réglages de l'atelier (carte de droite, ou son tiroir sur petit écran) : le
+# type de l'anicroche ($type_atelier) en titre, puis, sur une ligne, les avatars de ceux qui sont
+# dans la toile (le profil d'abord, puis $autres_presents_atelier) à gauche et le zoom à droite
+# (styles dans page-atelier)
+rubrique.pied-atelier [$type_atelier]
+    <div .ligne-pied-atelier>
+        <div .presents-atelier>
+            @if [$profil]
+                <span .present-atelier title="$profil.pseudonyme">
+                    avatar-profil [$profil]
+            @for-each [$present] of [$autres_presents_atelier]
+                <span .present-atelier title="$present.pseudonyme">
+                    avatar-profil [$present]
+        zoom-atelier

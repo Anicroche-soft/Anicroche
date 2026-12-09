@@ -85,7 +85,8 @@
 # sur le pavé tactile, glissement sur le fond, du clic du milieu ou avec Espace enfoncé, d'un
 # doigt sur un écran tactile) et se zoome (Ctrl et molette, pincement), sans limite de place ;
 # il s'affiche d'abord cadré sur son contenu. Un clic du milieu sans le moindre glissement sur un
-# nœud (.noeud, hors de la racine) centre la vue sur lui, sans changer le zoom. Son contenu se mesure en pixels du plan
+# nœud (.noeud, hors de la racine) centre la vue sur lui, sans changer le zoom ; ailleurs (le
+# vide, la racine), il la cadre sur tout le contenu (comme { cadrer }). Son contenu se mesure en pixels du plan
 # (--px-plan, posée sur le calque) : un pixel du plan vaut k pixels de l'appareil
 # (k / devicePixelRatio pixels CSS), le zoom compensant la densité de l'écran et k. Le
 # navigateur arrondit ce qu'il peint (fonds, place des éléments tournés) au pixel de l'appareil
@@ -100,11 +101,16 @@
 # ne l'est pas
 # Sans $commandes, ses commandes de zoom ne s'affichent pas : la page les place elle-même, et le
 # plan reçoit ses ordres par l'événement commande-plan ({ facteur } ou { zoom } autour du centre,
+# d'un coup avec { fluide : false },
 # { cadrer } sur le contenu, { centrer : élément } sur un élément du contenu, au même zoom,
 # { placer : élément ou liste d'éléments, zoom, x, y } : à ce zoom, le milieu du haut de leur
 # cadre au point (x, y) de l'écran), et annonce son zoom par l'événement vue-plan
 # ({ pourcentage }), qui remonte jusqu'à elle. Molette, commandes et ordres déplacent la vue en
 # douceur ; glisser (souris, stylet, doigts) la fait suivre le pointeur exactement
+# Au doigt, glisser déplace la vue même depuis un élément du contenu (sauf dans le texte en cours
+# d'édition, ou sur les commandes) : l'élément garde son toucher (ni capture, ni preventDefault),
+# mais le clic qui suit un glisser est bloqué. La page qui veut le doigt pour elle (saisie d'un
+# élément par un appui long) le retire à la vue par l'ordre { lacher : pointerId }
 # $zone : fonction qui donne la partie de l'écran où le plan se voit ({ left, top, right, bottom },
 # en pixels de l'écran, sans marge à ajouter), quand d'autres éléments le recouvrent : le cadrage
 # et le zoom des commandes s'y rapportent
@@ -135,6 +141,8 @@
     let enregistreur  = null
     let espace        = false
     const pointeurs   = new Map()
+    // Doigts : point de départ, et s ils ont glissé (leur clic est alors bloqué)
+    const touchers    = new Map()
     let vue_seule     = false
     let clic_milieu   = null
     let geste         = null
@@ -358,13 +366,16 @@
 
     // Zoom autour du milieu de la partie visible, depuis la vue visée (deux clics rapides
     // s ajoutent)
-    $zoomer_plan = (facteur) =>
+    $zoomer_plan = (facteur, fluide = true) =>
     {
         if (!element)
             return
         const cadre = cadre_visible(element.getBoundingClientRect())
-        aller_vers(vue_zoomee(vue_visee(), facteur, cadre.x + cadre.largeur / 2, cadre.y + cadre.hauteur / 2))
+        aller_vers(vue_zoomee(vue_visee(), facteur, cadre.x + cadre.largeur / 2, cadre.y + cadre.hauteur / 2), fluide)
     }
+
+    // Nœuds du contenu (hors de la racine), sur lesquels la vue se cadre ou se centre
+    const noeuds_contenu = () => calque ? [ ...calque.querySelectorAll('.noeud:not([data-id="root"])') ] : []
 
     // Cadre la vue sur le contenu (sans l agrandir au-delà de 100 %), ou place l origine au
     // centre d un plan vide ; d un coup au montage (fluide faux)
@@ -374,7 +385,7 @@
             return
         const boite    = element.getBoundingClientRect()
         const cadre    = cadre_visible(boite)
-        const elements = [ ...calque.querySelectorAll('.noeud:not([data-id="root"])') ]
+        const elements = noeuds_contenu()
             .map(noeud => noeud.getBoundingClientRect())
             .filter(rect => rect.width > 0 || rect.height > 0)
         if (!elements.length)
@@ -491,7 +502,8 @@
         const tactile = evenement.pointerType === 'touch'
         if (!tactile && !(evenement.button === 1 || espace || ($fond && evenement.button === 0 && sur_le_fond(evenement.target))))
             return
-        if (tactile && pointeurs.size === 0 && !sur_le_fond(evenement.target))
+        const contenu = tactile && !sur_le_fond(evenement.target)
+        if (contenu && (evenement.target.closest?.('.commandes-plan') || dans_edition(evenement.target)))
             return
 
         // Le geste prend la vue là où elle en est
@@ -507,8 +519,13 @@
             : null
 
         pointeurs.set(evenement.pointerId, { x: evenement.clientX, y: evenement.clientY })
-        element.setPointerCapture?.(evenement.pointerId)
+        if (tactile)
+            touchers.set(evenement.pointerId, { x: evenement.clientX, y: evenement.clientY, glisse: false })
         element.classList.add('deplacement')
+        geste = null
+        if (contenu)
+            return
+        element.setPointerCapture?.(evenement.pointerId)
         // Ni sélection de texte, ni défilement automatique du clic du milieu ; le navigateur ne
         // retire alors plus le focus ni la sélection de texte : un appui sur le fond quitte le
         // texte en cours d édition, sauf pour ne faire que déplacer la vue
@@ -521,7 +538,37 @@
             if (selection?.rangeCount && element.contains(selection.anchorNode))
                 selection.removeAllRanges()
         }
+    }
+
+    // Texte en cours d édition (le focus) : le doigt y place le curseur ou sélectionne
+    const dans_edition = (cible) =>
+    {
+        const actif = window.document.activeElement
+        return !!actif?.isContentEditable && actif.contains(cible)
+    }
+
+    // Au-delà de ce déplacement (en pixels de l écran), un doigt a glissé
+    const SEUIL_TOUCHER = 4
+
+    // Le clic qui suit (un seul, s il vient aussitôt) ne va pas plus loin ; au doigt, le
+    // navigateur peut l envoyer un peu après le relâchement
+    const DELAI_CLIC_TACTILE = 300
+
+    const bloquer_clic = (delai = 0) =>
+    {
+        const bloquer = (clic) => clic.stopPropagation()
+        window.addEventListener('click', bloquer, { capture: true, once: true })
+        setTimeout(() => window.removeEventListener('click', bloquer, { capture: true }), delai)
+    }
+
+    // Retire un doigt à la vue (ordre lacher) : la page s en sert
+    const lacher_pointeur = (id) =>
+    {
+        pointeurs.delete(id)
+        touchers.delete(id)
         geste = null
+        if (!pointeurs.size)
+            element?.classList.remove('deplacement')
     }
 
     const sur_mouvement = (evenement) =>
@@ -530,6 +577,9 @@
         if (!precedent)
             return
         const actuel = { x: evenement.clientX, y: evenement.clientY }
+        const toucher = touchers.get(evenement.pointerId)
+        if (toucher && !toucher.glisse && Math.hypot(actuel.x - toucher.x, actuel.y - toucher.y) > SEUIL_TOUCHER)
+            toucher.glisse = true
         if (clic_milieu?.pointeur === evenement.pointerId && (actuel.x !== clic_milieu.x || actuel.y !== clic_milieu.y))
             clic_milieu = null
 
@@ -546,6 +596,8 @@
         const [ a, b ] = [ ...pointeurs.values() ]
         const ecart    = Math.hypot(a.x - b.x, a.y - b.y)
         const milieu   = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
+        for (const toucher of touchers.values())
+            toucher.pince = true
         if (geste)
         {
             vue.x += milieu.x - geste.milieu.x
@@ -559,8 +611,13 @@
     {
         if (!pointeurs.delete(evenement.pointerId))
             return
+        // Un doigt qui a glissé, ou qui a pincé avec un autre, ne clique pas
+        const toucher = touchers.get(evenement.pointerId)
+        touchers.delete(evenement.pointerId)
+        if (toucher?.glisse || toucher?.pince)
+            bloquer_clic(DELAI_CLIC_TACTILE)
         if (clic_milieu?.pointeur === evenement.pointerId && evenement.type === 'pointerup')
-            centrer_sur(clic_milieu.cible)
+            clic_milieu.cible ? centrer_sur(clic_milieu.cible) : $cadrer_plan()
         clic_milieu = null
         geste = null
         if (!pointeurs.size)
@@ -568,9 +625,7 @@
         if (vue_seule && !pointeurs.size)
         {
             vue_seule = false
-            const bloquer = (clic) => clic.stopPropagation()
-            window.addEventListener('click', bloquer, { capture: true, once: true })
-            setTimeout(() => window.removeEventListener('click', bloquer, { capture: true }))
+            bloquer_clic()
         }
     }
 
@@ -597,7 +652,9 @@
 
     const sur_commande = (evenement) =>
     {
-        const { cadrer, centrer, placer, facteur, zoom, x, y } = evenement.detail ?? {}
+        const { cadrer, centrer, placer, facteur, zoom, x, y, lacher, fluide = true } = evenement.detail ?? {}
+        if (lacher !== undefined)
+            return lacher_pointeur(lacher)
         if (cadrer)
             return $cadrer_plan()
         if (centrer)
@@ -607,7 +664,7 @@
         if (Number.isFinite(facteur))
             return $zoomer_plan(facteur)
         if (Number.isFinite(zoom))
-            $zoomer_plan(zoom / vue.zoom)
+            $zoomer_plan(zoom / vue_visee().zoom, fluide)
     }
 
     // Une requête média ne suit qu une densité : elle est remplacée à chaque changement

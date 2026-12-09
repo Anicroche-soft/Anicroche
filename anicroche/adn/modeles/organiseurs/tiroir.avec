@@ -65,6 +65,13 @@
 
         let fermeture    = false
         let hauteur_base = null
+
+        // Dès qu il commence à se fermer, il n est plus le tiroir ouvert ($tiroir_ouvert)
+        const oublier_ouverture = () =>
+        {
+            if ($tiroir_ouvert === tiroir.dataset.tiroir)
+                $tiroir_ouvert = null
+        }
         let geste        = null
         let retour       = null
 
@@ -78,6 +85,7 @@
         // que le navigateur n a pas laissé retarder)
         const reinitialiser = () =>
         {
+            oublier_ouverture()
             clearTimeout(retour)
             tiroir.classList.remove('fermeture', 'glissement', 'positionne', 'agrandi')
             vider_styles()
@@ -96,6 +104,7 @@
             if (!tiroir.open || fermeture)
                 return
 
+            oublier_ouverture()
             fermeture = true
             clearTimeout(retour)
             tiroir.classList.remove('glissement')
@@ -846,7 +855,8 @@
 # pour placer son haut, au bas de l'écran, à $haut pixels du haut de l'écran) et fermé par
 # $fermer_tiroir() (base.avec) : un seul à la fois. Il se ferme aussi par la croix, par la barre
 # ou en le glissant vers le bas, par un clic sur le fond grisé, par Échap ou le retour
-# d'Android, et à la navigation vers une autre page. Son contenu peut défiler.
+# d'Android, et à la navigation vers une autre page. Son contenu peut défiler. Son nom est
+# dans $tiroir_ouvert (base.avec) de son ouverture au début de sa fermeture.
 # Extensible ($extensible) : non modal, la page restant utilisable (sans fond grisé) ; au bas de
 # l'écran, il garde la hauteur où il est positionné (même petite) quel que soit son contenu, et
 # sa barre seule l'agrandit jusqu'à montrer tout son contenu (ou tout l'écran), puis le ramène

@@ -1,9 +1,29 @@
+@style [
+    .zoom-atelier .pourcentage-zoom {
+        display: grid;
+        justify-items: center;
+    }
+
+    .zoom-atelier .pourcentage-zoom > span {
+        grid-area: 1 / 1;
+    }
+
+    .zoom-atelier .pourcentage-zoom > .reserve-zoom {
+        visibility: hidden;
+    }
+]
+
 # Zoom du plan de la toile dans l'atelier ($zoom_atelier, voir page-atelier) : dézoomer, revenir à
-# 100 % puis, à 100 %, cadrer sur le contenu (le pourcentage) et zoomer
-<div .zoom-atelier>
-    <button .bouton-outil type="button" title="Dézoomer" @click="$dezoomer_atelier()">
-        "−"
-    <button .bouton-outil type="button" title="$titre_cadrage_atelier()" @click="$cadrer_atelier()">
-        "$zoom_atelier %"
-    <button .bouton-outil type="button" title="Zoomer" @click="$zoomer_atelier()">
-        "+"
+# 100 % puis, à 100 %, cadrer sur le contenu (le pourcentage) et zoomer. Le pourcentage garde la
+# place du plus long (5000 %, le zoom maximal du plan) : les boutons ne bougent pas quand il change.
+# Au doigt, il se glisse sur les côtés pour changer le zoom (voir $glisser_zoom_atelier)
+<div .zoom-atelier @pointerdown="$glisser_zoom_atelier($event)">
+    <button .bouton-outil type="button" title="Dézoomer" aria-label="Dézoomer" @click="$dezoomer_atelier()">
+        icone-moins
+    <button .bouton-outil .pourcentage-zoom type="button" title="$titre_cadrage_atelier()" @click="$cadrer_atelier()">
+        <span .reserve-zoom aria-hidden="true">
+            "5000 %"
+        <span>
+            "$zoom_atelier %"
+    <button .bouton-outil type="button" title="Zoomer" aria-label="Zoomer" @click="$zoomer_atelier()">
+        icone-plus

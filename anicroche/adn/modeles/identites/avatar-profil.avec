@@ -1,3 +1,9 @@
+@script [
+    // Teinte d un avatar : celle qui lui est donnée (teinte, comme dans la présence d un document
+    // partagé), sinon celle des paramètres du profil
+    $teinte_avatar_profil = (profil) => Number.isFinite(profil?.teinte) ? profil.teinte : $teinte_profil(profil)
+]
+
 @style [
     .avatar-profil {
         height: var(--h-avatar);
@@ -22,10 +28,12 @@
     }
 ]
 
-# Avatar d'un profil, de sa teinte ($teinte_profil : celle de ses paramètres)
+# Avatar d'un profil, de sa teinte ($teinte_profil : celle de ses paramètres, sauf si le profil
+# donne la sienne en teinte, comme un autre présent dans un document partagé : { pseudonyme,
+# teinte })
 @args [$profil_avatar]
 
-$teinte_avatar = $teinte_profil($profil_avatar)
+$teinte_avatar = $teinte_avatar_profil($profil_avatar)
 
 # Sans pseudonyme (profil anonymisé), sans initiale
 $initiale_avatar = $initiale_profil($profil_avatar)
