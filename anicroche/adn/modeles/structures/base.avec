@@ -450,6 +450,13 @@
 
         if (noeud.direction)
             styles['flex-direction'] = noeud.direction === 'horizontale' ? 'row' : 'column'
+        // Retour à la ligne : les lignes se serrent comme les enfants sur l axe secondaire (au
+        // début s ils s étirent)
+        if (noeud.retour_ligne === true && noeud.direction && noeud.direction !== 'libre')
+        {
+            styles['flex-wrap']     = 'wrap'
+            styles['align-content'] = noeud.alignement_secondaire === 'etire' ? 'flex-start' : ALIGNEMENTS[noeud.alignement_secondaire] ?? 'flex-start'
+        }
         if (noeud.alignement_principal)
             styles['justify-content'] = JUSTIFICATIONS[noeud.alignement_principal] ?? 'flex-start'
         if (noeud.alignement_secondaire)

@@ -1,0 +1,10 @@
+@style [
+    .icone-ecart-vertical {
+        width: 1rem;
+        height: 1rem;
+    }
+]
+
+# Écart vertical : une cote entre deux lignes
+<svg .icone .icone-ecart-vertical viewBox="0 0 16 16">
+    <path d="M1 15C1 13.3431 2.34315 12 4 12L12 12C13.6569 12 15 13.3431 15 15M1 1C1 2.65685 2.34315 4 4 4L12 4C13.6569 4 15 2.65686 15 1M11 8L5 8">

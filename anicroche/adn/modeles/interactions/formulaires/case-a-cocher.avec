@@ -96,20 +96,59 @@
     .case-a-cocher > .texte {
         display: inline;
     }
+
+    /* Version compacte, au style des champs de réglage de l atelier (voir reglages-noeud et la
+       version compacte de choix-unique) : une case de taille normale arrondie comme eux, bordure
+       et fond une fois cochée à 50 % de la couleur inverse du thème, coche dans la
+       couleur opposée, texte à la police des champs. Le champ a exactement la hauteur de la case
+       (son texte, sur une ligne, aussi). Sa bordure est seulement la sienne, pleine : celle de son
+       ::before s y superposerait, ce qui se verrait avec une couleur transparente */
+    .case-a-cocher.compact {
+        --p-fonte: var(--p-champ);
+    }
+
+    .case-a-cocher.compact > .texte {
+        line-height: 1.25rem;
+    }
+
+    .case-a-cocher.compact > .case {
+        border-style: solid;
+        border-color: color-mix(in oklch, var(--c-inverse) 50%, transparent);
+        border-radius: 0.5rem;
+
+        --c-focus: var(--c-inverse);
+    }
+
+    .case-a-cocher.compact > .case::before {
+        display: none;
+    }
+
+    .case-a-cocher.compact > .case::after {
+        border-color: var(--c-analogue);
+    }
+
+    /* Cochée : un fond uni à 50 %, sous une bordure transparente (elle s y superposerait) */
+    .case-a-cocher.compact > input:checked + .case {
+        border-color: transparent;
+        background: color-mix(in oklch, var(--c-inverse) 50%, transparent);
+    }
 ]
 
-# $valeur distingue les cases d'un même nom (voir choix-multiple)
+# $valeur distingue les cases d'un même nom (voir choix-multiple) ; $compact : version compacte,
+# au style des champs de réglage de l'atelier
 @args [
     $etiquette : :(, $nom
     $valeur : oui
     $requis : :(
     $coche : :(
     $action : :(
+    $compact : :(
 ]
 
 <label
     .champ
     .case-a-cocher
+    [$compact] ? .compact
     for="champ-$nom-$valeur"
 >
     <input

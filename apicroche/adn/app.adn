@@ -72,9 +72,11 @@ groupes_proprietes : {
         nom : { type : texte, defaut : "" }
     }
     # Disposition des enfants : en colonne ou en ligne (le flux), ou libre (chacun à ses
-    # coordonnées, tous positionnés)
+    # coordonnées, tous positionnés) ; dans le flux, ils peuvent aller à la ligne (retour_ligne)
+    # quand la place manque
     disposition : {
         direction             : { type : texte, valeurs : [ verticale, horizontale, libre ], defaut : verticale }
+        retour_ligne          : { type : booleen, defaut : :( }
         alignement_principal  : { type : texte, valeurs : [ debut, centre, fin, reparti ], defaut : debut }
         alignement_secondaire : { type : texte, valeurs : [ debut, centre, fin, etire ], defaut : etire }
     }
@@ -106,8 +108,9 @@ groupes_proprietes : {
         ecart_vertical   : { type : nombre, min : 0, defaut : 0 }
         ecart_horizontal : { type : nombre, min : 0, defaut : 0 }
     }
+    # Par défaut, le contenu qui dépasse d un nœud est rogné
     debordement : {
-        rogner : { type : booleen, defaut : :( }
+        rogner : { type : booleen, defaut : :) }
     }
     # Peintures d un nœud, superposées : la première de la liste s affiche au-dessus des autres.
     # Celles d une boîte peignent son fond, celles d un texte ses lettres (sans peinture, il est
@@ -178,6 +181,7 @@ types_formats : {
         contraintes : {
             racine : {
                 direction             : { valeur : verticale }
+                retour_ligne          : { valeur : :( }
                 alignement_principal  : { valeur : debut }
                 alignement_secondaire : { valeur : etire }
                 largeur_mode          : { valeur : contenant }
@@ -223,6 +227,7 @@ types_formats : {
         contraintes : {
             racine : {
                 direction             : { valeur : verticale }
+                retour_ligne          : { valeur : :( }
                 alignement_principal  : { valeur : debut }
                 alignement_secondaire : { valeur : etire }
                 largeur_mode          : { valeur : contenant }
@@ -271,6 +276,7 @@ types_formats : {
         contraintes : {
             racine : {
                 direction        : { valeur : libre }
+                retour_ligne     : { valeur : :( }
                 largeur_mode     : { valeur : fixe }
                 largeur          : { valeur : 0 }
                 hauteur_mode     : { valeur : fixe }

@@ -28,9 +28,14 @@
         border-radius: 0.1875rem;
     }
 
-    /* Action qui bascule un état ($action_active), activée */
+    /* Action qui bascule un état ($action_active), activée ; son icône change de couleur en
+       transition */
     .entete-rubrique > .action-rubrique.active {
         --c-flux: var(--c-moins);
+    }
+
+    .entete-rubrique > .action-rubrique path {
+        transition: stroke var(--d-animation);
     }
 
     /* Rubrique sans valeur, où l on peut en ajouter : titre et action estompés, jusqu au survol

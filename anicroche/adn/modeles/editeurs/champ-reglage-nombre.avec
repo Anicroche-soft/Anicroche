@@ -1,0 +1,20 @@
+# Champ de nombre des réglages de l atelier, au style des coordonnées (voir reglages-noeud, qui
+# le place et lui donne son style) : l icône estompée $icone (nom de son modèle, à précharger par
+# @preload), puis la valeur, nommée reglage-<$nom> pour l action ; « Mixte » si $mixte. Son titre
+# est son infobulle et son nom pour les lecteurs d écran
+@args [$titre, $nom, $icone, $valeur : :o, $mixte : :(, $action : :(, $min : :o]
+
+<label .champ-reglage title="$titre" @pointerdown="$entrer_valeur($event)">
+    <span .repere-reglage aria-hidden="true">
+        @model ["-$icone"]
+    <input
+        name="reglage-$nom"
+        type="number"
+        step="any"
+        inputmode="decimal"
+        aria-label="$titre"
+        [$min != :o] ? min="$min"
+        [$nombre_reglage($valeur) != :o] ? value="$nombre_reglage($valeur)"
+        [$mixte] ? placeholder="Mixte"
+        [$action] ? @change="$action()"
+    >

@@ -184,10 +184,10 @@
     }
 
     /* Version compacte, au style des champs de réglage de l atelier (voir reglages-noeud) :
-       24 pixels de haut, bordure et fond de l option choisie à 50 % de la couleur inverse du
-       thème (boue sur un thème clair, crème sur un thème sombre), une icône par option (son
-       étiquette en infobulle), dans la couleur opposée une fois choisie ; l étiquette du champ
-       n est lue que par les lecteurs d écran */
+       28 pixels de haut, options au padding de 0.25rem, bordure et fond de l option choisie à
+       50 % de la couleur inverse du thème (boue sur un thème clair, crème sur un thème sombre),
+       une icône par option (son étiquette en infobulle), dans la couleur opposée une fois
+       choisie ; l étiquette du champ n est lue que par les lecteurs d écran */
     .choix-unique.compact > legend {
         display: block;
         position: absolute;
@@ -199,7 +199,7 @@
     }
 
     .choix-unique.compact > div {
-        height: 1.5rem;
+        height: 1.75rem;
         border-color: color-mix(in oklch, var(--c-inverse) 50%, transparent);
         --c-focus: var(--c-inverse);
     }
@@ -219,8 +219,7 @@
     }
 
     .choix-unique.compact > div > label {
-        margin: 0;
-        padding: 0;
+        padding: 0.25rem;
         justify-content: center;
         align-items: center;
     }

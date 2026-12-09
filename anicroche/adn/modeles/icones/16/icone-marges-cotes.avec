@@ -1,0 +1,10 @@
+@style [
+    .icone-marges-cotes {
+        width: 1rem;
+        height: 1rem;
+    }
+]
+
+# Une marge par côté : quatre bords séparés
+<svg .icone .icone-marges-cotes viewBox="0 0 16 16">
+    <path d="M10.995 1L4.995 1M1 11.005L1 5.005M15 11.005V5.005M10.995 15H4.995">

@@ -3462,11 +3462,48 @@
         $selection_edition = null
     }
 
+    // Annuler ou rétablir sélectionne les nœuds que la modification touche, une fois affichés :
+    // chaque changement de la carte des nœuds (propriété, texte, liste, place) désigne le sien.
+    // Un nœud qui disparaît (création annulée) laisse la sélection à son parent ; un nœud et ses
+    // descendants touchés ensemble ne sélectionnent que lui (voir $selectionner_noeuds). Renvoie
+    // les nœuds à sélectionner
     const faire_historique = (possible, faire) =>
     {
         const document = $document_atelier
-        if (document?.[possible]())
+        if (!document?.[possible]())
+            return []
+        const parents = new Map([ ...document.resolve().nodes.values() ].map(noeud => [ noeud.id, noeud.parent?.id ?? null ]))
+        const touches = new Set()
+        const noter   = (evenements) =>
+        {
+            for (const evenement of evenements)
+                if (evenement.path.length)
+                    touches.add(String(evenement.path[0]))
+                else
+                    evenement.changes.keys.forEach((_, id) => touches.add(id))
+        }
+        const carte = document.doc.getMap('nodes')
+        carte.observeDeep(noter)
+        try
+        {
             document[faire]()
+        }
+        finally
+        {
+            carte.unobserveDeep(noter)
+        }
+
+        const noeuds = document.resolve().nodes
+        const ids    = [ ...touches ].map(id =>
+        {
+            while (id && !noeuds.has(id))
+                id = parents.get(id) ?? null
+            return id
+        }).filter(Boolean)
+        const selection = [ ...new Set(ids) ]
+        if (selection.length)
+            selectionner_apres_affichage(document, selection, false)
+        return selection
     }
 
     $annuler_atelier  = () => faire_historique('can_undo', 'undo')
@@ -3479,12 +3516,47 @@
     // laissent faire le navigateur (copie d un texte sélectionné ailleurs)
     const edite = (cible) => cible?.isContentEditable || [ 'INPUT', 'TEXTAREA', 'SELECT' ].includes(cible?.tagName)
 
+    // Annuler et rétablir depuis un champ des réglages (valeur sélectionnée après un clic ou un
+    // glissement) : l historique de l atelier, sauf pendant une saisie pas encore validée, que le
+    // navigateur annule comme dans tout champ (sa valeur diffère alors de son attribut value).
+    // Si la modification annulée est la sienne (sur les nœuds sélectionnés, et sa valeur a
+    // changé), le champ garde ensuite le focus, sa valeur entièrement sélectionnée : celle que
+    // l historique a rétablie, reprise de son attribut (avec.js ne change pas la valeur d un
+    // champ qui a le focus) ; il est retrouvé par son nom si le panneau l a remplacé. Sinon (un
+    // autre champ, un autre nœud), il perd le focus
+    const historique_depuis_reglage = (evenement, commande, touche) =>
+    {
+        const champ   = evenement.target
+        const annuler = commande && touche === 'z' && !evenement.shiftKey
+        const refaire = commande && (touche === 'y' || (touche === 'z' && evenement.shiftKey))
+        if ((!annuler && !refaire) || !champ?.matches?.('.reglages-noeud input') || champ.value !== champ.defaultValue)
+            return false
+        evenement.preventDefault()
+        const panneau     = champ.closest('.reglages-noeud')
+        const avant       = champ.defaultValue
+        const selectionne = new Set($selection_edition?.ids ?? [])
+        const touches     = annuler ? $annuler_atelier() : $retablir_atelier()
+        const ailleurs    = touches.some(id => !selectionne.has(id))
+        requestAnimationFrame(() =>
+        {
+            const actuel = champ.isConnected ? champ : panneau?.querySelector(`input[name="${CSS.escape(champ.name)}"]`)
+            if (!actuel || actuel.disabled || ailleurs || actuel.defaultValue === avant)
+                return (actuel ?? champ).blur()
+            actuel.value = actuel.defaultValue
+            actuel.focus()
+            actuel.select()
+        })
+        return true
+    }
+
     const sur_touche_atelier = (evenement) =>
     {
         const commande = evenement.ctrlKey || evenement.metaKey
         const touche   = evenement.key.toLowerCase()
         if (!(commande && touche === 'v') && !TOUCHES_MODIFICATRICES.includes(touche))
             oublier_frere()
+        if (historique_depuis_reglage(evenement, commande, touche))
+            return
         if (edite(evenement.target) || window.document.querySelector('dialog[open]:not(.extensible)'))
             return
         if (touche === 'escape' && (deplacement || glisser_arbre || zone))

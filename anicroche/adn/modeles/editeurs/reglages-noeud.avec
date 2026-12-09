@@ -20,16 +20,67 @@
         gap: 0.5rem;
     }
 
+    /* Toute ligne d une rubrique (champ, ligne de champs, choix, case…) laisse à sa droite la
+       place d une icône et de son écart : celle des boutons qui basculent un réglage, alignés
+       dans la grille de Disposition, ou de ceux d une peinture (une peinture sans bouton, comme
+       celle d une toile, laisse la même place). Une case à cocher, dont le texte n est pas un
+       champ, va jusqu au bout */
+    .reglages-noeud .rubrique > :not(.entete-rubrique, .grille-reglages, .ligne-peinture, .case-a-cocher),
+    .reglages-noeud .rubrique > .ligne-peinture:not(:has(.bouton-peinture)) {
+        margin-right: 1.5rem;
+    }
+
+    /* Grille de la rubrique Disposition : deux champs par ligne, puis la colonne d un bouton qui
+       bascule un réglage (retour à la ligne, marges par côté) ; la direction prend les deux
+       premières colonnes, et un champ seul la première */
+    .reglages-noeud .grille-reglages {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 1rem;
+        align-items: center;
+        gap: 0.5rem;
+    }
+
+    .reglages-noeud .grille-reglages > .choix-unique {
+        grid-column: span 2;
+    }
+
+    .reglages-noeud .grille-reglages > .champ-reglage {
+        flex: none;
+    }
+
+    /* Bouton qui bascule un réglage, à la taille de son icône : --c-moins une fois activé,
+       estompé s il est sans effet */
+    .reglages-noeud .bascule-reglage {
+        display: flex;
+        border-radius: 0.1875rem;
+        transition: opacity var(--d-animation);
+        cursor: var(--curseur-main, pointer);
+    }
+
+    .reglages-noeud .bascule-reglage.active {
+        --c-flux: var(--c-moins);
+    }
+
+    .reglages-noeud .bascule-reglage path {
+        transition: stroke var(--d-animation);
+    }
+
+    .reglages-noeud .bascule-reglage:disabled {
+        opacity: 0.5;
+        cursor: var(--curseur-interdit, not-allowed);
+    }
+
     /* Un seul champ : couleur, code hexadécimal et opacité ; de même, un champ de réglage
-       (repère estompé, X, Y ou icône, puis sa valeur) */
+       (repère estompé, X, Y ou icône, puis sa valeur). Ce qu il contient (16 pixels de haut),
+       arrondi à 0.125rem, suit son arrondi (0.5rem, moins la bordure et le padding) */
     .reglages-noeud :is(.champ-peinture, .champ-reglage) {
         flex: 1;
         min-width: 0;
-        height: 1.5rem;
+        height: 1.75rem;
 
         border: 0.125rem solid color-mix(in oklch, var(--c-inverse) 50%, transparent);
         border-radius: 0.5rem;
-        padding: 0.125rem;
+        padding: 0.25rem;
 
         flex-direction: row;
         align-items: center;
@@ -72,7 +123,7 @@
         height: 1rem;
         padding: 0;
         border: none;
-        border-radius: 0.25rem;
+        border-radius: 0.125rem;
         background: none;
         cursor: var(--curseur-main, pointer);
     }
@@ -83,12 +134,12 @@
 
     .reglages-noeud .couleur-peinture::-webkit-color-swatch {
         border: none;
-        border-radius: 0.25rem;
+        border-radius: 0.125rem;
     }
 
     .reglages-noeud .couleur-peinture::-moz-color-swatch {
         border: none;
-        border-radius: 0.25rem;
+        border-radius: 0.125rem;
     }
 
     .reglages-noeud :is(.champ-peinture, .champ-reglage) input:not(.couleur-peinture) {
@@ -102,7 +153,8 @@
         cursor: var(--curseur-texte, text);
     }
 
-    /* Champ qui ne se règle pas (coordonnées d un nœud du flux) : grisé, au curseur interdit */
+    /* Champ qui ne se règle pas (coordonnées d un nœud qui ne peut sortir du flux) : grisé, au
+       curseur interdit */
     .reglages-noeud .champ-reglage.inactif {
         opacity: 0.5;
     }
@@ -112,14 +164,8 @@
     .reglages-noeud .champ-taille > .bouton-mode-taille {
         display: flex;
         flex: none;
-        border-radius: 0.25rem;
-        opacity: 0.5;
-        transition: opacity var(--d-animation);
+        border-radius: 0.125rem;
         cursor: var(--curseur-main, pointer);
-    }
-
-    .reglages-noeud .champ-taille > .bouton-mode-taille:is(:hover, :focus-visible) {
-        opacity: 1;
     }
 
     .reglages-noeud .champ-taille input:disabled {
@@ -132,15 +178,52 @@
         cursor: var(--curseur-texte, text);
     }
 
-    /* Dimension automatique (taille selon le contenu ou le contenant) : sa valeur,
-       mesurée, grisée hors de la saisie, qui la rend fixe */
+    /* Valeur automatique (taille selon le contenu ou le contenant, coordonnées d un nœud du
+       flux) : mesurée, grisée et en italique hors de la saisie, qui la rend fixe ou sort le
+       nœud du flux */
     .reglages-noeud .champ-reglage.automatique input:not(:focus) {
         opacity: 0.5;
+        font-style: italic;
     }
 
     .reglages-noeud .champ-reglage.inactif,
     .reglages-noeud .champ-reglage.inactif input {
         cursor: var(--curseur-interdit, not-allowed);
+    }
+
+    /* Le repère d un champ qui se règle se glisse sur les côtés (voir glisser_valeur) : le
+       curseur de redimensionnement, sur toute la page pendant le glissement */
+    .reglages-noeud :is(.champ-reglage, .valeur-reglage):has(> input:not(:disabled)) > .repere-reglage {
+        cursor: var(--curseur-redimensionnement, ew-resize);
+    }
+
+    .glissement-valeur,
+    .glissement-valeur * {
+        cursor: var(--curseur-redimensionnement, ew-resize) !important;
+    }
+
+    .glissement-valeur * {
+        user-select: none;
+    }
+
+    /* Curseur dessiné pendant un glissement au pointeur verrouillé (voir glisser_valeur), aux
+       couleurs et à l épaisseur de son dessin (voir $dessin_curseur), au-dessus de tout */
+    .curseur-glissement {
+        position: fixed;
+        top: 0;
+        left: 0;
+        z-index: 2147483647;
+        pointer-events: none;
+    }
+
+    .curseur-glissement > svg {
+        overflow: visible;
+    }
+
+    .curseur-glissement path {
+        fill: inherit;
+        stroke: inherit;
+        stroke-width: inherit;
     }
 
     /* Repère (X, Y ou icône) et unité (%) d un champ, estompés : un caractère en gras, centré
@@ -272,10 +355,8 @@
         alignement_secondaire : liste_choix([ [ 'debut', "Début" ], [ 'centre', "Centre" ], [ 'fin', "Fin" ], [ 'etire', "Étiré" ] ]),
         taille                : liste_choix([ [ 'fixe', "Fixe" ], [ 'contenu', "Ajuster" ], [ 'contenant', "Remplir" ] ]),
         taille_libre          : liste_choix([ [ 'fixe', "Fixe" ], [ 'contenant', "Remplir" ] ]),
-        marges                : liste_choix([ [ 'une', "Une" ], [ 'axes', "Par axe" ], [ 'cotes', "Par côté" ] ]),
         police                : liste_choix([ [ 'sans', "Sans" ], [ 'serif', "Serif" ], [ 'mono', "Mono" ] ]),
-        liste                 : liste_choix([ [ 'aucune', "Aucune" ], [ 'puces', "Puces" ], [ 'numerotee', "Numérotée" ] ]),
-        ecart                 : liste_choix([ [ 'une', "Une" ], [ 'axes', "Par axe" ] ])
+        liste                 : liste_choix([ [ 'aucune', "Aucune" ], [ 'puces', "Puces" ], [ 'numerotee', "Numérotée" ] ])
     }
 
     const MARGES = [ 'marge_haut', 'marge_droite', 'marge_bas', 'marge_gauche' ]
@@ -383,7 +464,7 @@
     }
 
     // Les réglages qui ouvrent une rubrique : sans aucun, le format impose la mise en page
-    const RUBRIQUES = [ 'direction', 'positionne', 'x', 'largeur_mode', 'hauteur_mode', 'marge_haut', 'ecart_vertical', 'rogner', 'peintures', 'rotation' ]
+    const RUBRIQUES = [ 'direction', 'retour_ligne', 'positionne', 'x', 'largeur_mode', 'hauteur_mode', 'marge_haut', 'ecart_vertical', 'rogner', 'peintures', 'rotation' ]
 
     // Réglages lus pour le panneau, ou null sans sélection (ou si les nœuds ont disparu) : ceux
     // du nœud sélectionné, ou ceux que plusieurs ont en commun (voir fusionner_reglages)
@@ -392,8 +473,43 @@
         const document = selection?.document
         if (!document || document.status === 'closed')
             return null
-        const lus = (selection.ids ?? [ selection.id ]).map(id => lire_reglages_noeud(document, id)).filter(Boolean)
-        return lus.length > 1 ? fusionner_reglages(lus, selection.id) : lus[0] ?? null
+        const lus      = (selection.ids ?? [ selection.id ]).map(id => lire_reglages_noeud(document, id)).filter(Boolean)
+        const reglages = lus.length > 1 ? fusionner_reglages(lus, selection.id) : lus[0] ?? null
+        return reglages && marges_par_axe(reglages)
+    }
+
+    // Marges de gauche et de droite (marge_horizontale), du haut et du bas (marge_verticale),
+    // réglées ensemble : leur valeur commune, mixte si elles diffèrent
+    const AXES_MARGES = [ [ 'marge_horizontale', 'marge_gauche', 'marge_droite' ], [ 'marge_verticale', 'marge_haut', 'marge_bas' ] ]
+
+    const marges_par_axe = (reglages) =>
+    {
+        const { valeurs, mixtes } = reglages
+        for (const [ axe, premiere, seconde ] of AXES_MARGES)
+        {
+            if (!(premiere in valeurs) || !(seconde in valeurs))
+                continue
+            const commune = !mixtes[premiere] && !mixtes[seconde] && valeurs[premiere] === valeurs[seconde]
+            valeurs[axe] = commune ? valeurs[premiere] : null
+            if (!commune)
+                mixtes[axe] = true
+        }
+        return reglages
+    }
+
+    // Écarts qui séparent réellement les enfants : dans l axe de la direction, et dans l autre
+    // aussi avec le retour à la ligne ; aucun dans un nœud libre. Un nœud sans direction (un
+    // texte) n a que l écart vertical, entre ses blocs
+    const ecarts_utiles = (document, noeud, disponibles) =>
+    {
+        const lire      = (nom) => document.trame.read(document.doc, noeud.id, nom)
+        const direction = 'direction' in document.trame.properties(document.doc, noeud.id) ? lire('direction') : null
+        const retour    = direction !== null && lire('retour_ligne') === true
+        return {
+            blocs      : direction === null,
+            vertical   : !!disponibles.ecart_vertical && (direction === null || direction === 'verticale' || (direction !== 'libre' && retour)),
+            horizontal : !!disponibles.ecart_horizontal && (direction === 'horizontale' || (direction === 'verticale' && retour))
+        }
     }
 
     const lire_reglages_noeud = (document, id) =>
@@ -482,6 +598,7 @@
             choix_hauteur : choix_taille(libre, permises.hauteur_mode),
             id           : noeud.id,
             impose       : !RUBRIQUES.some(nom => disponibles[nom]),
+            ecarts       : ecarts_utiles(document, noeud, disponibles),
             disponibles,
             valeurs,
             mixtes       : {},
@@ -532,6 +649,11 @@
             choix_hauteur : choix_taille(libre_un, permises.hauteur_mode),
             id,
             impose       : !RUBRIQUES.some(nom => disponibles[nom]),
+            ecarts       : {
+                blocs      : lus.every(lu => lu.ecarts.blocs),
+                vertical   : !!disponibles.ecart_vertical && lus.some(lu => lu.ecarts.vertical),
+                horizontal : !!disponibles.ecart_horizontal && lus.some(lu => lu.ecarts.horizontal)
+            },
             disponibles,
             valeurs,
             mixtes,
@@ -673,14 +795,32 @@
     }
 
     // Une coordonnée saisie est celle du coin du cadre qui englobe le nœud : chacun reçoit la
-    // sienne, sans sa rotation (voir decalage_cadre)
+    // sienne, sans sa rotation (voir decalage_cadre). Un nœud du flux en sort (s il le peut),
+    // positionné là où il est affiché, à la coordonnée saisie près ; un champ vidé reprend alors
+    // la valeur affichée
     $regler_nombre = () =>
     {
         const nom    = nom_reglage()
         const valeur = nombre()
-        if ((nom !== 'x' && nom !== 'y') || valeur === null)
+        if (nom !== 'x' && nom !== 'y')
             return regler({ [nom]: valeur })
-        regler_chacun((id, document) => ({ [nom]: au_dix_millieme(valeur - decalage_cadre(document, id)[nom]) }))
+        if (valeur === null && $reglages_panneau?.valeurs.positionne !== true)
+        {
+            $event.target.value = $nombre_reglage($reglages_panneau?.valeurs[nom]) ?? ''
+            return
+        }
+        if (valeur === null)
+            return regler({ [nom]: valeur })
+        regler_chacun((id, document) =>
+        {
+            const coordonnee = { [nom]: au_dix_millieme(valeur - decalage_cadre(document, id)[nom]) }
+            const parent     = document.resolve().nodes.get(id)?.parent
+            if (!parent || $noeud_positionne(document, id))
+                return coordonnee
+            if (document.trame.properties(document.doc, id).positionne?.fixed !== null)
+                return {}
+            return { positionne: true, ...place_affichee(document, id, parent.id), ...coordonnee }
+        })
     }
 
     // Largeur ou hauteur saisie dans la rubrique Position (W et H) : la taille de cet axe devient
@@ -798,6 +938,13 @@
         const champ = cible.matches('input') ? cible : cible.querySelector('input')
         if (evenement.button !== 0 || champ.disabled)
             return
+        if (evenement.target.closest?.('.repere-reglage'))
+            return glisser_valeur(evenement, champ)
+        entrer(champ, evenement)
+    }
+
+    const entrer = (champ, evenement = null) =>
+    {
         const englobant = champ.closest('.champ-reglage, .champ-peinture')
         if (englobant && !englobant.classList.contains('focus-pointeur'))
         {
@@ -806,9 +953,210 @@
         }
         if (window.document.activeElement === champ)
             return
-        evenement.preventDefault()
+        evenement?.preventDefault()
         champ.focus()
         champ.select()
+    }
+
+    // Glisser sur les côtés depuis l icône d un champ de nombre change sa valeur : un pas par
+    // pixel (dix avec Maj), depuis la valeur affichée (0 si elle est vide ou mixte), jamais sous
+    // le minimum du champ. Chaque pas s applique comme une saisie (événement change), et tout le
+    // glissement ne fait qu une modification annulable. Un appui sans glisser entre dans la
+    // valeur, comme ailleurs dans le champ ; après un glissement aussi, la valeur est de nouveau
+    // entièrement sélectionnée, une image plus tard (le panneau a pu la réafficher, voire la
+    // remplacer : elle est retrouvée par son nom), et le clic qui suit est retenu (le label
+    // donnerait sinon le focus à la valeur, sans la sélectionner)
+    // Le pointeur est verrouillé pendant le glissement (sans limite, sans curseur du système) :
+    // un curseur dessiné le suit, et revient d un côté de la page quand il sort par l autre.
+    // Sans verrouillage (refusé, ou quitté par Échap), le glissement suit le vrai pointeur.
+    // En se verrouillant, le système recentre le pointeur, et certains navigateurs (Chrome sous
+    // Linux) rapportent ce saut comme un déplacement : le premier déplacement verrouillé est
+    // ignoré, comme tout saut de plus d un quart de la page d un coup, qu une main ne fait pas ;
+    // de même, entre la demande de verrouillage et sa réponse, le pointeur peut déjà être
+    // recentré : les déplacements sont ignorés jusqu à ce qu il soit verrouillé ou refusé
+    const SEUIL_GLISSER = 3
+
+    const glisser_valeur = (evenement, champ) =>
+    {
+        evenement.preventDefault()
+        const document  = $selection_edition?.document
+        const depart    = Number(champ.value) || 0
+        const minimum   = champ.min === '' ? -Infinity : Number(champ.min)
+        const capture   = document?.undo_manager.captureTimeout
+        const racine    = window.document.documentElement
+        const pointeur  = evenement.pointerId
+        let glisse      = false
+        let derniere    = depart
+        let dx          = 0
+        let dernier_x   = evenement.clientX
+        let position    = { x: evenement.clientX, y: evenement.clientY }
+        let dessin      = null
+        let recentre    = false
+        let en_attente  = false
+
+        const verrouille = () => window.document.pointerLockElement === racine
+
+        // Curseur dessiné, à la place du pointeur verrouillé
+        const placer_dessin = () =>
+        {
+            if (dessin)
+                dessin.element.style.translate = `${position.x - dessin.x}px ${position.y - dessin.y}px`
+        }
+
+        const montrer_dessin = () =>
+        {
+            const trace = $dessin_curseur('redimensionnement')
+            if (!trace || dessin)
+                return
+            const element = window.document.createElement('div')
+            element.className = 'curseur-glissement'
+            element.append(trace.image)
+            window.document.body.append(element)
+            dessin = { element, x: trace.x, y: trace.y }
+            placer_dessin()
+        }
+
+        const retirer_dessin = () =>
+        {
+            dessin?.element.remove()
+            dessin = null
+        }
+
+        // Verrouillage quitté (Échap) : le vrai pointeur reprend, là où il était au départ
+        const sur_verrou = () =>
+        {
+            en_attente = false
+            if (verrouille())
+            {
+                recentre = true
+                return montrer_dessin()
+            }
+            retirer_dessin()
+            dernier_x = null
+        }
+
+        const refuser_verrou = () => { en_attente = false }
+
+        const verrouiller = () =>
+        {
+            if (!racine.requestPointerLock)
+                return
+            en_attente = true
+            window.document.addEventListener('pointerlockchange', sur_verrou)
+            window.document.addEventListener('pointerlockerror', refuser_verrou)
+            try
+            {
+                racine.requestPointerLock()?.catch?.(refuser_verrou)
+            }
+            catch
+            {
+                // Verrouillage refusé : le glissement suit le vrai pointeur
+                refuser_verrou()
+            }
+        }
+
+        const sur_mouvement = (mouvement) =>
+        {
+            if (mouvement.pointerId !== pointeur)
+                return
+            if (verrouille())
+            {
+                const saut = Math.abs(mouvement.movementX) > window.innerWidth / 4
+                    || Math.abs(mouvement.movementY) > window.innerHeight / 4
+                if (recentre || saut)
+                {
+                    recentre = false
+                    return
+                }
+                dx += mouvement.movementX
+                const largeur = window.innerWidth
+                position = {
+                    x : ((position.x + mouvement.movementX) % largeur + largeur) % largeur,
+                    y : Math.min(window.innerHeight - 1, Math.max(0, position.y + mouvement.movementY))
+                }
+                placer_dessin()
+            }
+            else if (en_attente)
+                return
+            else
+            {
+                if (dernier_x !== null)
+                    dx += mouvement.clientX - dernier_x
+                dernier_x = mouvement.clientX
+                position  = { x: mouvement.clientX, y: mouvement.clientY }
+            }
+            if (!glisse && Math.abs(dx) < SEUIL_GLISSER)
+                return
+            if (!glisse)
+            {
+                glisse = true
+                if (document)
+                    document.undo_manager.captureTimeout = Infinity
+                racine.classList.add('glissement-valeur')
+                verrouiller()
+            }
+            const valeur = Math.max(minimum, Math.round((depart + Math.round(dx) * (mouvement.shiftKey ? 10 : 1)) * 100) / 100)
+            if (valeur === derniere)
+                return
+            derniere    = valeur
+            champ.value = String(valeur)
+            champ.dispatchEvent(new Event('change', { bubbles: true }))
+        }
+
+        const retenir_clic = (clic) =>
+        {
+            clic.preventDefault()
+            clic.stopPropagation()
+        }
+
+        const finir = (fin) =>
+        {
+            if (fin.pointerId !== pointeur)
+                return
+            window.removeEventListener('pointermove', sur_mouvement)
+            window.removeEventListener('pointerup', finir)
+            window.removeEventListener('pointercancel', finir)
+            if (!glisse)
+                return entrer(champ)
+            window.document.removeEventListener('pointerlockchange', sur_verrou)
+            window.document.removeEventListener('pointerlockerror', refuser_verrou)
+            if (verrouille())
+                window.document.exitPointerLock()
+            retirer_dessin()
+            racine.classList.remove('glissement-valeur')
+            if (document)
+            {
+                document.undo_manager.captureTimeout = capture
+                document.undo_manager.stopCapturing()
+            }
+            window.addEventListener('click', retenir_clic, { capture: true, once: true })
+            setTimeout(() => window.removeEventListener('click', retenir_clic, { capture: true }))
+            const panneau = champ.closest('.reglages-noeud')
+            requestAnimationFrame(() =>
+            {
+                const actuel = champ.isConnected ? champ : panneau?.querySelector(`input[name="${CSS.escape(champ.name)}"]`)
+                if (actuel && !actuel.disabled)
+                {
+                    entrer(actuel)
+                    actuel.select()
+                }
+            })
+        }
+
+        window.addEventListener('pointermove', sur_mouvement)
+        window.addEventListener('pointerup', finir)
+        window.addEventListener('pointercancel', finir)
+    }
+
+    // Entrée valide la valeur saisie et quitte son champ : les raccourcis de l atelier
+    // (suppression, copie, outils…) s appliquent de nouveau aux nœuds sélectionnés
+    $quitter_valeur = (evenement) =>
+    {
+        const champ = evenement.target
+        if (evenement.key !== 'Enter' || evenement.isComposing || !champ.matches('input:not([type="checkbox"], [type="color"])'))
+            return
+        evenement.preventDefault()
+        champ.blur()
     }
 
     $regler_opacite_peinture = (evenement, index) =>
@@ -818,43 +1166,35 @@
             sur_peintures((document, id) => document.list_update(id, 'peintures', index, { opacite: Math.min(100, Math.max(0, valeur)) / 100 }))
     }
 
-    // Marge : une valeur, une par axe ou une par côté, comme dans Figma
-    $mode_marges = null
+    // Retour à la ligne des enfants d une disposition automatique (bouton à droite de la
+    // direction) : tous l ont si certains seulement l avaient
+    $basculer_retour_ligne = () =>
+        regler({ retour_ligne: $reglages_panneau?.valeurs.retour_ligne === true ? null : true })
 
-    $mode_marges_de = (valeurs) =>
-    {
-        if ($mode_marges)
-            return $mode_marges
-        const [ haut, droite, bas, gauche ] = MARGES.map(nom => valeurs[nom])
-        if (haut === droite && droite === bas && bas === gauche)
-            return 'une'
-        return haut === bas && droite === gauche ? 'axes' : 'cotes'
-    }
+    // Marges : deux champs (gauche et droite, haut et bas) ou quatre, un par côté (bouton à
+    // droite des champs). Par côté d office si elles ne vont pas deux à deux, jusqu à ce qu on
+    // choisisse
+    $marges_par_cote = null
 
-    $choisir_mode_marges = () => { $mode_marges = $event.target.value }
+    const differentes = (a, b) => a !== null && a !== undefined && b !== null && b !== undefined && a !== b
 
+    $marges_detaillees = (valeurs) => $marges_par_cote
+        ?? (differentes(valeurs.marge_gauche, valeurs.marge_droite) || differentes(valeurs.marge_haut, valeurs.marge_bas))
+
+    $basculer_marges = () => { $marges_par_cote = !$marges_detaillees($reglages_panneau?.valeurs ?? {}) }
+
+    // Une valeur vide ramène les marges visées à leur valeur par défaut ; jamais négative
     $regler_marge = () =>
     {
         const valeur = nombre()
-        const champ  = nom_reglage()
-        const cibles = { marge: MARGES, marge_verticale: [ 'marge_haut', 'marge_bas' ], marge_horizontale: [ 'marge_gauche', 'marge_droite' ] }[champ] ?? [ champ ]
-        regler(Object.fromEntries(cibles.map(nom => [ nom, valeur ])))
+        const cibles = Object.fromEntries(AXES_MARGES.map(([ axe, ...cotes ]) => [ axe, cotes ]))[nom_reglage()] ?? [ nom_reglage() ]
+        regler(Object.fromEntries(cibles.map(nom => [ nom, valeur === null ? null : Math.max(0, valeur) ])))
     }
-
-    // Écart : une valeur ou une par axe (un texte n en a qu un, entre ses blocs)
-    $mode_ecart = null
-
-    $mode_ecart_de = (valeurs) => $mode_ecart ?? (valeurs.ecart_vertical === valeurs.ecart_horizontal ? 'une' : 'axes')
-
-    $choisir_mode_ecart = () => { $mode_ecart = $event.target.value }
 
     $regler_ecart = () =>
     {
         const valeur = nombre()
-        if (nom_reglage() === 'ecart')
-            regler({ ecart_vertical: valeur, ecart_horizontal: valeur })
-        else
-            regler({ [nom_reglage()]: valeur })
+        regler({ [nom_reglage()]: valeur === null ? null : Math.max(0, valeur) })
     }
 
     // ─── Mise en forme du texte ─────────────────────────────────────────────
@@ -1042,9 +1382,9 @@ $texte_panneau    = $lire_texte($texte_actif, $version_texte, $selection_edition
 $rangs_peintures  = $rangs_peintures_de($reglages_panneau)
 
 # Icônes que des noms calculés affichent (action des rubriques, choix de la disposition)
-@preload [icone-noeud-autonome, icone-plus, icone-noeuds-desordonnes, icone-noeuds-verticaux, icone-noeuds-horizontaux, icone-largeur-fixe, icone-largeur-ajuster, icone-largeur-remplir, icone-hauteur-fixe, icone-hauteur-ajuster, icone-hauteur-remplir]
+@preload [icone-noeud-autonome, icone-plus, icone-noeuds-desordonnes, icone-noeuds-verticaux, icone-noeuds-horizontaux, icone-largeur-fixe, icone-largeur-ajuster, icone-largeur-remplir, icone-hauteur-fixe, icone-hauteur-ajuster, icone-hauteur-remplir, icone-ecart-vertical, icone-ecart-horizontal, icone-marges-horizontales, icone-marges-verticales, icone-marge-haute, icone-marge-droite, icone-marge-basse, icone-marge-gauche]
 
-<div .reglages-noeud>
+<div .reglages-noeud @keydown="$quitter_valeur($event)">
     @if [! $reglages_panneau]
         information-formulaire
             "Cliquez dans un élément du document pour voir ses réglages."
@@ -1060,10 +1400,11 @@ $rangs_peintures  = $rangs_peintures_de($reglages_panneau)
                 $action_active : [$reglages_panneau.valeurs.positionne] ? :) : :(
                 $vide          : [! $reglages_panneau.disponibles.x & ! $reglages_panneau.disponibles.rotation & ! $reglages_panneau.disponibles.largeur & ! $reglages_panneau.disponibles.largeur_mode & ! $reglages_panneau.disponibles.hauteur & ! $reglages_panneau.disponibles.hauteur_mode] ? :) : :(
             ]
-                # Les coordonnées d un nœud du flux se voient, grisées, sans se régler
+                # Les coordonnées d un nœud du flux se voient grisées ; une saisie le sort du flux, s il
+                # peut l être (sinon, elles ne se règlent pas)
                 @if [$reglages_panneau.disponibles.x]
                     <div .ligne-reglage>
-                        <label .champ-reglage [! $reglages_panneau.valeurs.positionne] ? .inactif title="Abscisse" @pointerdown="$entrer_valeur($event)">
+                        <label .champ-reglage [! $reglages_panneau.valeurs.positionne & $reglages_panneau.disponibles.positionne] ? .automatique [! $reglages_panneau.valeurs.positionne & ! $reglages_panneau.disponibles.positionne] ? .inactif title="Abscisse" @pointerdown="$entrer_valeur($event)">
                             <span .repere-reglage aria-hidden="true">
                                 "X"
                             <input
@@ -1074,10 +1415,10 @@ $rangs_peintures  = $rangs_peintures_de($reglages_panneau)
                                 aria-label="Abscisse"
                                 [$nombre_reglage($reglages_panneau.valeurs.x) != :o] ? value="$nombre_reglage($reglages_panneau.valeurs.x)"
                                 [$reglages_panneau.mixtes.x] ? placeholder="Mixte"
-                                [! $reglages_panneau.valeurs.positionne] ? disabled
+                                [! $reglages_panneau.valeurs.positionne & ! $reglages_panneau.disponibles.positionne] ? disabled
                                 @change="$regler_nombre()"
                             >
-                        <label .champ-reglage [! $reglages_panneau.valeurs.positionne] ? .inactif title="Ordonnée" @pointerdown="$entrer_valeur($event)">
+                        <label .champ-reglage [! $reglages_panneau.valeurs.positionne & $reglages_panneau.disponibles.positionne] ? .automatique [! $reglages_panneau.valeurs.positionne & ! $reglages_panneau.disponibles.positionne] ? .inactif title="Ordonnée" @pointerdown="$entrer_valeur($event)">
                             <span .repere-reglage aria-hidden="true">
                                 "Y"
                             <input
@@ -1088,7 +1429,7 @@ $rangs_peintures  = $rangs_peintures_de($reglages_panneau)
                                 aria-label="Ordonnée"
                                 [$nombre_reglage($reglages_panneau.valeurs.y) != :o] ? value="$nombre_reglage($reglages_panneau.valeurs.y)"
                                 [$reglages_panneau.mixtes.y] ? placeholder="Mixte"
-                                [! $reglages_panneau.valeurs.positionne] ? disabled
+                                [! $reglages_panneau.valeurs.positionne & ! $reglages_panneau.disponibles.positionne] ? disabled
                                 @change="$regler_nombre()"
                             >
                 # Largeur et hauteur, dans un champ chacune : l icône de leur mode, leur valeur, grisée si
@@ -1191,12 +1532,63 @@ $rangs_peintures  = $rangs_peintures_de($reglages_panneau)
             information-formulaire
                 "La mise en page de cet élément est fixée par son format."
 
-        @if [$reglages_panneau.disponibles.direction]
+        # Direction, avec le retour à la ligne à sa droite (sans effet sur un nœud libre), puis les
+        # alignements ; les écarts qui séparent réellement les enfants ; les marges, par axe ou par
+        # côté (bouton à leur droite), et pour finir le rognage du contenu extérieur. Un texte n y
+        # a que son écart entre blocs, ses marges et son rognage
+        @if [$reglages_panneau.disponibles.direction | $reglages_panneau.disponibles.ecart_vertical | $reglages_panneau.disponibles.marge_haut | $reglages_panneau.disponibles.rogner]
             rubrique ["Disposition"]
-                choix-unique ["Direction", reglage-direction, $choix_reglages.direction, $action : $regler_choix, $valeur : $reglages_panneau.valeurs.direction, $compact : :)]
-                @if [! $reglages_panneau.libre]
-                    choix-unique ["Alignement principal", reglage-alignement_principal, $choix_reglages.alignement_principal, $action : $regler_choix, $valeur : $reglages_panneau.valeurs.alignement_principal]
-                    choix-unique ["Alignement secondaire", reglage-alignement_secondaire, $choix_reglages.alignement_secondaire, $action : $regler_choix, $valeur : $reglages_panneau.valeurs.alignement_secondaire]
+                @if [$reglages_panneau.disponibles.direction]
+                    <div .grille-reglages>
+                        choix-unique ["Direction", reglage-direction, $choix_reglages.direction, $action : $regler_choix, $valeur : $reglages_panneau.valeurs.direction, $compact : :)]
+                        @if [$reglages_panneau.disponibles.retour_ligne]
+                            <button
+                                .bascule-reglage
+                                [$reglages_panneau.valeurs.retour_ligne = :) & ! $reglages_panneau.libre] ? .active
+                                type="button"
+                                title="Retour à la ligne"
+                                aria-label="Retour à la ligne"
+                                [$reglages_panneau.valeurs.retour_ligne = :)] ? aria-pressed="true"
+                                [$reglages_panneau.valeurs.retour_ligne != :)] ? aria-pressed="false"
+                                [$reglages_panneau.libre] ? disabled
+                                @click="$basculer_retour_ligne()"
+                            >
+                                icone-retour-ligne
+                    @if [! $reglages_panneau.libre]
+                        choix-unique ["Alignement principal", reglage-alignement_principal, $choix_reglages.alignement_principal, $action : $regler_choix, $valeur : $reglages_panneau.valeurs.alignement_principal]
+                        choix-unique ["Alignement secondaire", reglage-alignement_secondaire, $choix_reglages.alignement_secondaire, $action : $regler_choix, $valeur : $reglages_panneau.valeurs.alignement_secondaire]
+                @if [$reglages_panneau.ecarts.vertical | $reglages_panneau.ecarts.horizontal]
+                    <div .grille-reglages>
+                        @if [$reglages_panneau.ecarts.vertical & ! $reglages_panneau.ecarts.blocs]
+                            champ-reglage-nombre ["Écart vertical", ecart_vertical, icone-ecart-vertical, $valeur : $reglages_panneau.valeurs.ecart_vertical, $mixte : $reglages_panneau.mixtes.ecart_vertical, $action : $regler_ecart, $min : 0]
+                        @else-if [$reglages_panneau.ecarts.vertical]
+                            champ-reglage-nombre ["Écart entre les blocs", ecart_vertical, icone-ecart-vertical, $valeur : $reglages_panneau.valeurs.ecart_vertical, $mixte : $reglages_panneau.mixtes.ecart_vertical, $action : $regler_ecart, $min : 0]
+                        @if [$reglages_panneau.ecarts.horizontal]
+                            champ-reglage-nombre ["Écart horizontal", ecart_horizontal, icone-ecart-horizontal, $valeur : $reglages_panneau.valeurs.ecart_horizontal, $mixte : $reglages_panneau.mixtes.ecart_horizontal, $action : $regler_ecart, $min : 0]
+                @if [$reglages_panneau.disponibles.marge_haut]
+                    <div .grille-reglages>
+                        @if [$marges_detaillees($reglages_panneau.valeurs)]
+                            champ-reglage-nombre ["Marge de gauche", marge_gauche, icone-marge-gauche, $valeur : $reglages_panneau.valeurs.marge_gauche, $mixte : $reglages_panneau.mixtes.marge_gauche, $action : $regler_marge, $min : 0]
+                            champ-reglage-nombre ["Marge du haut", marge_haut, icone-marge-haute, $valeur : $reglages_panneau.valeurs.marge_haut, $mixte : $reglages_panneau.mixtes.marge_haut, $action : $regler_marge, $min : 0]
+                        @else
+                            champ-reglage-nombre ["Marges de gauche et de droite", marge_horizontale, icone-marges-horizontales, $valeur : $reglages_panneau.valeurs.marge_horizontale, $mixte : $reglages_panneau.mixtes.marge_horizontale, $action : $regler_marge, $min : 0]
+                            champ-reglage-nombre ["Marges du haut et du bas", marge_verticale, icone-marges-verticales, $valeur : $reglages_panneau.valeurs.marge_verticale, $mixte : $reglages_panneau.mixtes.marge_verticale, $action : $regler_marge, $min : 0]
+                        <button
+                            .bascule-reglage
+                            [$marges_detaillees($reglages_panneau.valeurs)] ? .active
+                            type="button"
+                            title="Une marge par côté"
+                            aria-label="Une marge par côté"
+                            [$marges_detaillees($reglages_panneau.valeurs)] ? aria-pressed="true"
+                            [! $marges_detaillees($reglages_panneau.valeurs)] ? aria-pressed="false"
+                            @click="$basculer_marges()"
+                        >
+                            icone-marges-cotes
+                        @if [$marges_detaillees($reglages_panneau.valeurs)]
+                            champ-reglage-nombre ["Marge de droite", marge_droite, icone-marge-droite, $valeur : $reglages_panneau.valeurs.marge_droite, $mixte : $reglages_panneau.mixtes.marge_droite, $action : $regler_marge, $min : 0]
+                            champ-reglage-nombre ["Marge du bas", marge_bas, icone-marge-basse, $valeur : $reglages_panneau.valeurs.marge_bas, $mixte : $reglages_panneau.mixtes.marge_bas, $action : $regler_marge, $min : 0]
+                @if [$reglages_panneau.disponibles.rogner]
+                    case-a-cocher ["Rogner le contenu extérieur", reglage-rogner, $coche : $reglages_panneau.valeurs.rogner, $action : $regler_case, $compact : :)]
 
         # Limites de la largeur et de la hauteur
         @if [$reglages_panneau.disponibles.largeur_mode | $reglages_panneau.disponibles.hauteur_mode]
@@ -1209,37 +1601,6 @@ $rangs_peintures  = $rangs_peintures_de($reglages_panneau)
                     <div .rangee-reglages>
                         champ-nombre ["Hauteur minimum", reglage-hauteur_min, $valeur : $reglages_panneau.valeurs.hauteur_min, $min : 0, $vide : [$reglages_panneau.mixtes.hauteur_min] ? "Mixte" : "Aucun", $action : $regler_nombre]
                         champ-nombre ["Hauteur maximum", reglage-hauteur_max, $valeur : $reglages_panneau.valeurs.hauteur_max, $min : 0, $vide : [$reglages_panneau.mixtes.hauteur_max] ? "Mixte" : "Aucun", $action : $regler_nombre]
-
-        @if [$reglages_panneau.disponibles.marge_haut | $reglages_panneau.disponibles.ecart_vertical]
-            rubrique ["Espacements"]
-                @if [$reglages_panneau.disponibles.marge_haut]
-                    choix-unique ["Marge intérieure", reglage-mode-marges, $choix_reglages.marges, $action : $choisir_mode_marges, $valeur : $mode_marges_de($reglages_panneau.valeurs)]
-                    <div .rangee-reglages>
-                        @if [$mode_marges_de($reglages_panneau.valeurs) = une]
-                            champ-nombre ["Marge", reglage-marge, $valeur : $reglages_panneau.valeurs.marge_haut, $min : 0, $vide : [$reglages_panneau.mixtes.marge_haut] ? "Mixte" : '', $action : $regler_marge]
-                        @else-if [$mode_marges_de($reglages_panneau.valeurs) = axes]
-                            champ-nombre ["Verticale", reglage-marge_verticale, $valeur : $reglages_panneau.valeurs.marge_haut, $min : 0, $vide : [$reglages_panneau.mixtes.marge_haut] ? "Mixte" : '', $action : $regler_marge]
-                            champ-nombre ["Horizontale", reglage-marge_horizontale, $valeur : $reglages_panneau.valeurs.marge_gauche, $min : 0, $vide : [$reglages_panneau.mixtes.marge_gauche] ? "Mixte" : '', $action : $regler_marge]
-                        @else
-                            champ-nombre ["Haut", reglage-marge_haut, $valeur : $reglages_panneau.valeurs.marge_haut, $min : 0, $vide : [$reglages_panneau.mixtes.marge_haut] ? "Mixte" : '', $action : $regler_marge]
-                            champ-nombre ["Droite", reglage-marge_droite, $valeur : $reglages_panneau.valeurs.marge_droite, $min : 0, $vide : [$reglages_panneau.mixtes.marge_droite] ? "Mixte" : '', $action : $regler_marge]
-                            champ-nombre ["Bas", reglage-marge_bas, $valeur : $reglages_panneau.valeurs.marge_bas, $min : 0, $vide : [$reglages_panneau.mixtes.marge_bas] ? "Mixte" : '', $action : $regler_marge]
-                            champ-nombre ["Gauche", reglage-marge_gauche, $valeur : $reglages_panneau.valeurs.marge_gauche, $min : 0, $vide : [$reglages_panneau.mixtes.marge_gauche] ? "Mixte" : '', $action : $regler_marge]
-                @if [$reglages_panneau.disponibles.ecart_vertical]
-                    @if [$reglages_panneau.disponibles.direction]
-                        choix-unique ["Écart entre les enfants", reglage-mode-ecart, $choix_reglages.ecart, $action : $choisir_mode_ecart, $valeur : $mode_ecart_de($reglages_panneau.valeurs)]
-                        <div .rangee-reglages>
-                            @if [$mode_ecart_de($reglages_panneau.valeurs) = une]
-                                champ-nombre ["Écart", reglage-ecart, $valeur : $reglages_panneau.valeurs.ecart_vertical, $min : 0, $vide : [$reglages_panneau.mixtes.ecart_vertical] ? "Mixte" : '', $action : $regler_ecart]
-                            @else
-                                champ-nombre ["Vertical", reglage-ecart_vertical, $valeur : $reglages_panneau.valeurs.ecart_vertical, $min : 0, $vide : [$reglages_panneau.mixtes.ecart_vertical] ? "Mixte" : '', $action : $regler_ecart]
-                                champ-nombre ["Horizontal", reglage-ecart_horizontal, $valeur : $reglages_panneau.valeurs.ecart_horizontal, $min : 0, $vide : [$reglages_panneau.mixtes.ecart_horizontal] ? "Mixte" : '', $action : $regler_ecart]
-                    @else
-                        champ-nombre ["Écart entre les paragraphes", reglage-ecart_vertical, $valeur : $reglages_panneau.valeurs.ecart_vertical, $min : 0, $vide : [$reglages_panneau.mixtes.ecart_vertical] ? "Mixte" : '', $action : $regler_ecart]
-
-        @if [$reglages_panneau.disponibles.rogner]
-            rubrique ["Débordement"]
-                case-a-cocher ["Rogner le contenu qui dépasse", reglage-rogner, $coche : $reglages_panneau.valeurs.rogner, $action : $regler_case]
 
         @if [$reglages_panneau.disponibles.peintures]
             rubrique [
