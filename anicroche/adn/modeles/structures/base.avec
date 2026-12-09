@@ -1008,6 +1008,8 @@
     // tiroir ne porte ce nom dans la page. Avec haut (en pixels), le tiroir, quand il s ouvre au
     // bas de l écran, a son haut à cette distance du haut de l écran (la moitié de l écran au
     // plus), même s il est plus grand que son contenu
+    const CHAMPS_SAISIE = 'textarea, [contenteditable="true"], input:not([type="button"], [type="checkbox"], [type="radio"], [type="range"], [type="submit"], [type="reset"], [type="color"], [type="file"], [type="image"])'
+
     $ouvrir_tiroir = (nom, haut = null) =>
     {
         if (fenetre_ouverte())
@@ -1029,6 +1031,10 @@
             tiroir.show()
         else
             tiroir.showModal()
+        // L ouverture donne le focus au premier élément du tiroir : un champ de saisie ouvrirait
+        // le clavier du téléphone, le tiroir le garde alors lui-même
+        if (document.activeElement?.matches(CHAMPS_SAISIE) && tiroir.contains(document.activeElement))
+            tiroir.focus({ preventScroll: true })
         $tiroir_ouvert = nom
         tiroir.dispatchEvent(new Event('ouverture-tiroir'))
         return true

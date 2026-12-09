@@ -667,6 +667,11 @@
         --c-flux:  var(--c-inverse);
     }
 
+    /* Focus gardé par le tiroir lui-même à son ouverture (voir $ouvrir_tiroir) */
+    .tiroir:focus {
+        outline: none;
+    }
+
     .tiroir[open] {
         display: flex;
         flex-flow: column nowrap;
@@ -868,6 +873,7 @@ $navigation_tiroir = $suivre_navigation_tiroir($path)
     .tiroir
     [$extensible] ? .extensible
     data-tiroir="$nom"
+    tabindex="-1"
     @mount="$monter_tiroir()"
     @unmount="$demonter_tiroir()"
 >
