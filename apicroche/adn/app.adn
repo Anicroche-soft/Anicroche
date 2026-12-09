@@ -108,6 +108,13 @@ groupes_proprietes : {
         ecart_vertical   : { type : nombre, min : 0, defaut : 0 }
         ecart_horizontal : { type : nombre, min : 0, defaut : 0 }
     }
+    # Rayon de chaque angle (arrondi du fond, des bords et du contenu rogné)
+    angles : {
+        rayon_haut_gauche : { type : nombre, min : 0, defaut : 0 }
+        rayon_haut_droite : { type : nombre, min : 0, defaut : 0 }
+        rayon_bas_droite  : { type : nombre, min : 0, defaut : 0 }
+        rayon_bas_gauche  : { type : nombre, min : 0, defaut : 0 }
+    }
     # Par défaut, le contenu qui dépasse d un nœud est rogné
     debordement : {
         rogner : { type : booleen, defaut : :) }
@@ -142,7 +149,7 @@ types_noeuds : {
     boite : {
         libelle : Boîte
         # Son nom s affiche aussi au-dessus d elle, dans une toile, à l édition
-        groupes : [ identite, disposition, position, taille, espacements, debordement, peinture ]
+        groupes : [ identite, disposition, position, taille, angles, espacements, debordement, peinture ]
         enfants : [ boite, texte ]
         defauts : {
             largeur_mode : fixe

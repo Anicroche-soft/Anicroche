@@ -1,0 +1,10 @@
+@style [
+    .icone-rayon {
+        width: 1rem;
+        height: 1rem;
+    }
+]
+
+# Rayon des angles : un angle arrondi
+<svg .icone .icone-rayon viewBox="0 0 16 16">
+    <path d="M5 15C2.79086 15 1 13.2091 1 11M15 11C15 13.2091 13.2091 15 11 15M11 1C13.2091 1 15 2.79086 15 5M1 5C1 2.79086 2.79086 1 5 1">

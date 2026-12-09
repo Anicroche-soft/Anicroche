@@ -53,6 +53,11 @@
         grid-column: span 2;
     }
 
+    /* Un champ qui tient lieu de deux (le rayon commun des angles) prend leurs deux colonnes */
+    .reglages-noeud .grille-reglages > .champ-large {
+        grid-column: span 2;
+    }
+
     .reglages-noeud .grille-reglages > .champ-reglage {
         flex: none;
     }
@@ -492,7 +497,7 @@
     }
 
     // Les réglages qui ouvrent une rubrique : sans aucun, le format impose la mise en page
-    const RUBRIQUES = [ 'direction', 'retour_ligne', 'positionne', 'x', 'largeur_mode', 'hauteur_mode', 'marge_haut', 'ecart_vertical', 'rogner', 'peintures', 'rotation' ]
+    const RUBRIQUES = [ 'direction', 'retour_ligne', 'positionne', 'x', 'largeur_mode', 'hauteur_mode', 'marge_haut', 'ecart_vertical', 'rogner', 'peintures', 'rotation', 'rayon_haut_gauche' ]
 
     // Réglages lus pour le panneau, ou null sans sélection (ou si les nœuds ont disparu) : ceux
     // du nœud sélectionné, ou ceux que plusieurs ont en commun (voir fusionner_reglages)
@@ -503,7 +508,7 @@
             return null
         const lus      = (selection.ids ?? [ selection.id ]).map(id => lire_reglages_noeud(document, id)).filter(Boolean)
         const reglages = lus.length > 1 ? fusionner_reglages(lus, selection.id) : lus[0] ?? null
-        return reglages && limites_taille(marges_par_axe(reglages))
+        return reglages && limites_taille(rayon_commun(marges_par_axe(reglages)))
     }
 
     // Limites de la taille montrées dans la rubrique Nœud : celles qui ont une valeur (chez un
@@ -556,6 +561,22 @@
             if (!commune)
                 mixtes[axe] = true
         }
+        return reglages
+    }
+
+    // Rayon des quatre angles, réglés ensemble (rayon) : leur valeur commune, mixte s ils
+    // diffèrent
+    const ANGLES = [ 'rayon_haut_gauche', 'rayon_haut_droite', 'rayon_bas_droite', 'rayon_bas_gauche' ]
+
+    const rayon_commun = (reglages) =>
+    {
+        const { valeurs, mixtes } = reglages
+        if (!ANGLES.every(nom => nom in valeurs))
+            return reglages
+        const commun = ANGLES.every(nom => !mixtes[nom] && valeurs[nom] === valeurs[ANGLES[0]])
+        valeurs.rayon = commun ? valeurs[ANGLES[0]] : null
+        if (!commun)
+            mixtes.rayon = true
         return reglages
     }
 
@@ -1316,22 +1337,49 @@
         regler({ retour_ligne: $reglages_panneau?.valeurs.retour_ligne === true ? null : true })
 
     // Marges : deux champs (gauche et droite, haut et bas) ou quatre, un par côté (bouton à
-    // droite des champs). Par côté d office si elles ne vont pas deux à deux, jusqu à ce qu on
-    // choisisse
-    $marges_par_cote = null
+    // droite des champs). Choisi à chaque sélection (objet $selection_edition, remplacé à chaque
+    // changement) : par côté si les valeurs réglées ensemble sont mixtes ; gardé ensuite (une
+    // saisie qui les égalise ne le change pas), jusqu au bouton : { selection, valeur } ;
+    // $bascules_details, passé aux gabarits, les fait réévaluer à chaque bouton
+    const choix_details = { marges: null, rayons: null }
+    $bascules_details   = 0
 
-    const differentes = (a, b) => a !== null && a !== undefined && b !== null && b !== undefined && a !== b
+    const detaille = (nom, mixte) =>
+    {
+        if (choix_details[nom]?.selection !== $selection_edition)
+            choix_details[nom] = { selection: $selection_edition, valeur: mixte }
+        return choix_details[nom].valeur
+    }
 
-    $marges_detaillees = (valeurs) => $marges_par_cote
-        ?? (differentes(valeurs.marge_gauche, valeurs.marge_droite) || differentes(valeurs.marge_haut, valeurs.marge_bas))
+    const basculer_details = (nom, mixte) =>
+    {
+        choix_details[nom] = { selection: $selection_edition, valeur: !detaille(nom, mixte) }
+        $bascules_details = $bascules_details + 1
+    }
 
-    $basculer_marges = () => { $marges_par_cote = !$marges_detaillees($reglages_panneau?.valeurs ?? {}) }
+    $marges_detaillees = (reglages) => detaille('marges', !!(reglages?.mixtes.marge_horizontale || reglages?.mixtes.marge_verticale))
+
+    $basculer_marges = () => basculer_details('marges', !!($reglages_panneau?.mixtes.marge_horizontale || $reglages_panneau?.mixtes.marge_verticale))
 
     // Une valeur vide ramène les marges visées à leur valeur par défaut ; jamais négative
     $regler_marge = () =>
     {
         const valeur = nombre()
         const cibles = Object.fromEntries(AXES_MARGES.map(([ axe, ...cotes ]) => [ axe, cotes ]))[nom_reglage()] ?? [ nom_reglage() ]
+        regler(Object.fromEntries(cibles.map(nom => [ nom, valeur === null ? null : Math.max(0, valeur) ])))
+    }
+
+    // Rayon des angles : un champ pour les quatre, ou un par angle (bouton à droite du champ),
+    // choisi comme pour les marges
+    $rayons_detailles = (reglages) => detaille('rayons', !!reglages?.mixtes.rayon)
+
+    $basculer_rayons = () => basculer_details('rayons', !!$reglages_panneau?.mixtes.rayon)
+
+    // Une valeur vide ramène les angles visés à leur valeur par défaut ; jamais négative
+    $regler_rayon = () =>
+    {
+        const valeur = nombre()
+        const cibles = nom_reglage() === 'rayon' ? ANGLES : [ nom_reglage() ]
         regler(Object.fromEntries(cibles.map(nom => [ nom, valeur === null ? null : Math.max(0, valeur) ])))
     }
 
@@ -1526,7 +1574,7 @@ $texte_panneau    = $lire_texte($texte_actif, $version_texte, $selection_edition
 $rangs_peintures  = $rangs_peintures_de($reglages_panneau)
 
 # Icônes que des noms calculés affichent (action des rubriques, choix de la disposition)
-@preload [icone-noeud-autonome, icone-plus, icone-noeuds-desordonnes, icone-noeuds-verticaux, icone-noeuds-horizontaux, icone-largeur-fixe, icone-largeur-ajuster, icone-largeur-remplir, icone-hauteur-fixe, icone-hauteur-ajuster, icone-hauteur-remplir, icone-largeur-minimale, icone-largeur-maximale, icone-hauteur-minimale, icone-hauteur-maximale, icone-ecart-vertical, icone-ecart-horizontal, icone-marges-horizontales, icone-marges-verticales, icone-marge-haute, icone-marge-droite, icone-marge-basse, icone-marge-gauche]
+@preload [icone-noeud-autonome, icone-plus, icone-noeuds-desordonnes, icone-noeuds-verticaux, icone-noeuds-horizontaux, icone-largeur-fixe, icone-largeur-ajuster, icone-largeur-remplir, icone-hauteur-fixe, icone-hauteur-ajuster, icone-hauteur-remplir, icone-largeur-minimale, icone-largeur-maximale, icone-hauteur-minimale, icone-hauteur-maximale, icone-rayon, icone-rayon-haut-gauche, icone-rayon-haut-droite, icone-rayon-bas-droite, icone-rayon-bas-gauche, icone-ecart-vertical, icone-ecart-horizontal, icone-marges-horizontales, icone-marges-verticales, icone-marge-haute, icone-marge-droite, icone-marge-basse, icone-marge-gauche]
 
 <div .reglages-noeud @keydown="$quitter_valeur($event)">
     @if [! $reglages_panneau]
@@ -1596,7 +1644,7 @@ $rangs_peintures  = $rangs_peintures_de($reglages_panneau)
         # aussi les limites d une taille automatique), s il se règle ; le champ entier est grisé si
         # rien ne s y règle. Puis leurs limites minimale et maximale, s il y en a, chacune retirée par
         # sa croix : la largeur toujours à gauche, la hauteur à droite
-        @if [$reglages_panneau.disponibles.largeur | $reglages_panneau.disponibles.largeur_mode | $reglages_panneau.disponibles.hauteur | $reglages_panneau.disponibles.hauteur_mode]
+        @if [$reglages_panneau.disponibles.largeur | $reglages_panneau.disponibles.largeur_mode | $reglages_panneau.disponibles.hauteur | $reglages_panneau.disponibles.hauteur_mode | $reglages_panneau.disponibles.rayon_haut_gauche]
             rubrique ["Nœud"]
                 <div .grille-taille>
                     @if [$reglages_panneau.disponibles.largeur | $reglages_panneau.disponibles.largeur_mode]
@@ -1652,6 +1700,29 @@ $rangs_peintures  = $rangs_peintures_de($reglages_panneau)
                             champ-reglage-nombre [$ligne.droite.titre, $ligne.droite.nom, $ligne.droite.icone, $valeur : $ligne.droite.valeur, $mixte : $ligne.droite.mixte, $action : $regler_limite, $min : 0, $retirer : $retirer_limite, $titre_retirer : $ligne.droite.retirer]
                         @else
                             <div>
+                # Rayon des angles : un champ pour les quatre (sur deux colonnes), ou un par angle,
+                # chacun à sa place ; le bouton de bascule dans la colonne de droite, comme pour les marges
+                @if [$reglages_panneau.disponibles.rayon_haut_gauche]
+                    <div .grille-reglages>
+                        @if [$rayons_detailles($reglages_panneau, $bascules_details)]
+                            champ-reglage-nombre ["Rayon de l'angle en haut à gauche", rayon_haut_gauche, icone-rayon-haut-gauche, $valeur : $reglages_panneau.valeurs.rayon_haut_gauche, $mixte : $reglages_panneau.mixtes.rayon_haut_gauche, $action : $regler_rayon, $min : 0]
+                            champ-reglage-nombre ["Rayon de l'angle en haut à droite", rayon_haut_droite, icone-rayon-haut-droite, $valeur : $reglages_panneau.valeurs.rayon_haut_droite, $mixte : $reglages_panneau.mixtes.rayon_haut_droite, $action : $regler_rayon, $min : 0]
+                        @else
+                            champ-reglage-nombre.champ-large ["Rayon des angles", rayon, icone-rayon, $valeur : $reglages_panneau.valeurs.rayon, $mixte : $reglages_panneau.mixtes.rayon, $action : $regler_rayon, $min : 0]
+                        <button
+                            .bascule-reglage
+                            [$rayons_detailles($reglages_panneau, $bascules_details)] ? .active
+                            type="button"
+                            title="Un rayon par angle"
+                            aria-label="Un rayon par angle"
+                            [$rayons_detailles($reglages_panneau, $bascules_details)] ? aria-pressed="true"
+                            [! $rayons_detailles($reglages_panneau, $bascules_details)] ? aria-pressed="false"
+                            @click="$basculer_rayons()"
+                        >
+                            icone-rayon
+                        @if [$rayons_detailles($reglages_panneau, $bascules_details)]
+                            champ-reglage-nombre ["Rayon de l'angle en bas à gauche", rayon_bas_gauche, icone-rayon-bas-gauche, $valeur : $reglages_panneau.valeurs.rayon_bas_gauche, $mixte : $reglages_panneau.mixtes.rayon_bas_gauche, $action : $regler_rayon, $min : 0]
+                            champ-reglage-nombre ["Rayon de l'angle en bas à droite", rayon_bas_droite, icone-rayon-bas-droite, $valeur : $reglages_panneau.valeurs.rayon_bas_droite, $mixte : $reglages_panneau.mixtes.rayon_bas_droite, $action : $regler_rayon, $min : 0]
 
         @if [$texte_panneau]
             rubrique ["Texte"]
@@ -1729,7 +1800,7 @@ $rangs_peintures  = $rangs_peintures_de($reglages_panneau)
                             champ-reglage-nombre ["Écart horizontal", ecart_horizontal, icone-ecart-horizontal, $valeur : $reglages_panneau.valeurs.ecart_horizontal, $mixte : $reglages_panneau.mixtes.ecart_horizontal, $action : $regler_ecart, $min : 0]
                 @if [$reglages_panneau.disponibles.marge_haut]
                     <div .grille-reglages>
-                        @if [$marges_detaillees($reglages_panneau.valeurs)]
+                        @if [$marges_detaillees($reglages_panneau, $bascules_details)]
                             champ-reglage-nombre ["Marge de gauche", marge_gauche, icone-marge-gauche, $valeur : $reglages_panneau.valeurs.marge_gauche, $mixte : $reglages_panneau.mixtes.marge_gauche, $action : $regler_marge, $min : 0]
                             champ-reglage-nombre ["Marge du haut", marge_haut, icone-marge-haute, $valeur : $reglages_panneau.valeurs.marge_haut, $mixte : $reglages_panneau.mixtes.marge_haut, $action : $regler_marge, $min : 0]
                         @else
@@ -1737,16 +1808,16 @@ $rangs_peintures  = $rangs_peintures_de($reglages_panneau)
                             champ-reglage-nombre ["Marges du haut et du bas", marge_verticale, icone-marges-verticales, $valeur : $reglages_panneau.valeurs.marge_verticale, $mixte : $reglages_panneau.mixtes.marge_verticale, $action : $regler_marge, $min : 0]
                         <button
                             .bascule-reglage
-                            [$marges_detaillees($reglages_panneau.valeurs)] ? .active
+                            [$marges_detaillees($reglages_panneau, $bascules_details)] ? .active
                             type="button"
                             title="Une marge par côté"
                             aria-label="Une marge par côté"
-                            [$marges_detaillees($reglages_panneau.valeurs)] ? aria-pressed="true"
-                            [! $marges_detaillees($reglages_panneau.valeurs)] ? aria-pressed="false"
+                            [$marges_detaillees($reglages_panneau, $bascules_details)] ? aria-pressed="true"
+                            [! $marges_detaillees($reglages_panneau, $bascules_details)] ? aria-pressed="false"
                             @click="$basculer_marges()"
                         >
                             icone-marges-cotes
-                        @if [$marges_detaillees($reglages_panneau.valeurs)]
+                        @if [$marges_detaillees($reglages_panneau, $bascules_details)]
                             champ-reglage-nombre ["Marge de droite", marge_droite, icone-marge-droite, $valeur : $reglages_panneau.valeurs.marge_droite, $mixte : $reglages_panneau.mixtes.marge_droite, $action : $regler_marge, $min : 0]
                             champ-reglage-nombre ["Marge du bas", marge_bas, icone-marge-basse, $valeur : $reglages_panneau.valeurs.marge_bas, $mixte : $reglages_panneau.mixtes.marge_bas, $action : $regler_marge, $min : 0]
                 @if [$reglages_panneau.disponibles.rogner]

@@ -478,6 +478,8 @@
             styles['--ecart-horizontal'] = px(noeud.ecart_horizontal)
         if ([ 'haut', 'droite', 'bas', 'gauche' ].some(cote => noeud[`marge_${cote}`] !== undefined))
             styles.padding = [ 'haut', 'droite', 'bas', 'gauche' ].map(cote => px(noeud[`marge_${cote}`])).join(' ')
+        if ([ 'haut_gauche', 'haut_droite', 'bas_droite', 'bas_gauche' ].some(angle => noeud[`rayon_${angle}`] !== undefined))
+            styles['border-radius'] = [ 'haut_gauche', 'haut_droite', 'bas_droite', 'bas_gauche' ].map(angle => px(noeud[`rayon_${angle}`])).join(' ')
         if (noeud.rogner)
             styles.overflow = 'hidden'
 

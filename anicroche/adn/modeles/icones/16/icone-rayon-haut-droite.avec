@@ -1,0 +1,10 @@
+@style [
+    .icone-rayon-haut-droite {
+        width: 1rem;
+        height: 1rem;
+    }
+]
+
+# Rayon de l angle en haut à droite
+<svg .icone .icone-rayon-haut-droite viewBox="0 0 16 16">
+    <path d="M15 15L15 5C15 2.79086 13.2091 1 11 1L1 1">

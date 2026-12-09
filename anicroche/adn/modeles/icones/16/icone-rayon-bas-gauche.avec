@@ -1,0 +1,10 @@
+@style [
+    .icone-rayon-bas-gauche {
+        width: 1rem;
+        height: 1rem;
+    }
+]
+
+# Rayon de l angle en bas à gauche
+<svg .icone .icone-rayon-bas-gauche viewBox="0 0 16 16">
+    <path d="M1 1L1 11C1 13.2091 2.79086 15 5 15H15">

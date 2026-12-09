@@ -177,6 +177,33 @@
         mask-repeat:   no-repeat;
     }
 
+    /* Cadre de survol d un nœud aux angles arrondis : ses tirets suivent les arrondis, tracés
+       par un SVG (voir arrondir_cadre) à la place des masques */
+    .page-atelier .cadre-survol.arrondi {
+        box-shadow: none;
+        mask-image: none;
+    }
+
+    /* Le tracé prend la couleur du cadre, avec sa transition, et non celle que chaque élément
+       reçoit (règle * d index) ; ses tirets, l épaisseur du contour sans bouts arrondis (règle
+       path d index) */
+    .page-atelier .cadre-survol > .trace-cadre {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        overflow: visible;
+        color: inherit;
+    }
+
+    .page-atelier .cadre-survol > .trace-cadre > path {
+        color: inherit;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: var(--l-contour);
+        stroke-linecap: butt;
+    }
+
     /* La racine d une toile n a pas de taille : la bande de son bord, à cheval sur lui, n en
        ferait qu un point à l origine */
     .page-atelier .toile-atelier .noeud.en-edition[data-id="root"] > .bord-noeud {
@@ -2577,13 +2604,61 @@
     // place dans le calque)
     const cadres_survol  = new Map()
 
+    // Tracé en tirets du cadre de survol d un nœud aux angles arrondis (rayons de son style,
+    // ramenés à l écran), posé sur le cadre déjà placé ; sans arrondi, les masques du style
+    // font les tirets
+    const ANGLES_CADRE = [ 'TopLeft', 'TopRight', 'BottomRight', 'BottomLeft' ]
+
+    const arrondir_cadre = (cadre, element) =>
+    {
+        const style  = element?.isConnected ? getComputedStyle(element) : null
+        const plan   = element?.closest('.plan-infini')
+        const rayons = style && plan ? ANGLES_CADRE.map(angle => parseFloat(style[`border${angle}Radius`]) || 0) : []
+        let trace    = cadre.querySelector(':scope > .trace-cadre')
+        if (!rayons.some(rayon => rayon > 0))
+        {
+            cadre.classList.remove('arrondi')
+            trace?.remove()
+            return
+        }
+
+        const echelle  = zoom_plan(plan) * echelle_noeud(element) / $px_document(element)
+        const contour  = marge_px(cadre, 'var(--l-contour)')
+        const tiret    = marge_px(cadre, 'var(--l-tiret)')
+        const largeur  = parseFloat(cadre.style.width) || 0
+        const hauteur  = parseFloat(cadre.style.height) || 0
+        const [ g, h ] = [ contour / 2, contour / 2 ]
+        const [ d, b ] = [ largeur - contour / 2, hauteur - contour / 2 ]
+        // Comme le navigateur, des rayons trop grands pour le côté sont réduits ensemble
+        const reduction = Math.min(1, ...[ [ 0, 1, d - g ], [ 1, 2, b - h ], [ 2, 3, d - g ], [ 3, 0, b - h ] ]
+            .map(([ i, j, cote ]) => (rayons[i] + rayons[j]) * echelle > cote ? cote / ((rayons[i] + rayons[j]) * echelle) : 1))
+        const [ hg, hd, bd, bg ] = rayons.map(rayon => rayon * echelle * reduction)
+
+        if (!trace)
+        {
+            trace = window.document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+            trace.classList.add('trace-cadre')
+            trace.append(window.document.createElementNS('http://www.w3.org/2000/svg', 'path'))
+            cadre.append(trace)
+        }
+        cadre.classList.add('arrondi')
+        const chemin = trace.firstChild
+        chemin.setAttribute('d', [
+            `M${g + hg} ${h}H${d - hd}`, `A${hd} ${hd} 0 0 1 ${d} ${h + hd}`,
+            `V${b - bd}`, `A${bd} ${bd} 0 0 1 ${d - bd} ${b}`,
+            `H${g + bg}`, `A${bg} ${bg} 0 0 1 ${g} ${b - bg}`,
+            `V${h + hg}`, `A${hg} ${hg} 0 0 1 ${g + hg} ${h}Z`
+        ].join(''))
+        chemin.setAttribute('stroke-dasharray', `${tiret} ${tiret}`)
+    }
+
     // Au-delà de cette durée (en ms, plus que --d-animation), un cadre effacé est retiré
     const DUREE_EFFACEMENT = 1000
 
     // Cadres suivis chacun par son nœud (id → { cadre, element, efface }), selon les nœuds visés
     // (id → élément) : créés au besoin, sans jamais passer d un nœud à un autre ; celui d un nœud
     // qui n est plus visé s efface sur place, avec sa couleur, puis est retiré. Puis placés
-    const suivre_cadres = (suivis, visees, creer) =>
+    const suivre_cadres = (suivis, visees, creer, arrondi = false) =>
     {
         const maintenant = performance.now()
         for (const [ id, element ] of visees)
@@ -2604,6 +2679,8 @@
                 continue
             }
             placer_sur(suivi.cadre, suivi.element, 'var(--l-contour)', suivi.efface === null)
+            if (arrondi)
+                arrondir_cadre(suivi.cadre, suivi.element)
         }
     }
 
@@ -2637,11 +2714,11 @@
         suivre_cadres(cadres_membres, visees_par_id(membres), creer_cadre('cadre-atelier cadre-membre', cadres.selection))
         placer_selection(cadres.selection, selection, 'var(--l-contour)')
         const apercu = apercu_zone().map(element_toile).filter(Boolean)
-        suivre_cadres(cadres_apercu, visees_par_id(apercu), creer_cadre('cadre-atelier cadre-survol', cadres.survol))
+        suivre_cadres(cadres_apercu, visees_par_id(apercu), creer_cadre('cadre-atelier cadre-survol', cadres.survol), true)
         // Pendant le tracé d une zone, le survol cède la place à son aperçu
         const selectionne = selection?.membres.some(membre => membre.element === survole)
         const survol      = !!survole?.isConnected && !selectionne && !zone?.cadre
-        suivre_cadres(cadres_survol, visees_par_id(survol ? [ survole ] : []), creer_cadre('cadre-atelier cadre-survol', cadres.survol))
+        suivre_cadres(cadres_survol, visees_par_id(survol ? [ survole ] : []), creer_cadre('cadre-atelier cadre-survol', cadres.survol), true)
         placer_sur(cadres.depot, derniers.depot, 'var(--l-contour)', !!depot)
         contraster_cadres(selection)
     }
