@@ -20,7 +20,10 @@
         user-select: none;
     }
 
-    .plan-infini.espace:not(.deplacement) {
+    /* Espace enfoncé : la main ouverte sur tout le plan, y compris sur son contenu qui a son
+       propre curseur (texte, nom d une boîte) */
+    .plan-infini.espace:not(.deplacement),
+    .plan-infini.espace:not(.deplacement) * {
         cursor: var(--curseur-saisie, grab);
     }
 

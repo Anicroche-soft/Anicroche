@@ -31,7 +31,9 @@
         --curseur-attente           : var(--image-curseur-attente);
     }
 
-    #atelier [contenteditable="true"] {
+    /* Sauf dans un plan infini dont la vue se saisit (Espace enfoncé) ou se déplace, ou pendant
+       le déplacement d un nœud : la main l emporte (voir plan-infini et page-atelier) */
+    #atelier [contenteditable="true"]:not(:is(.espace, .deplacement, .deplacement-noeud) *) {
         cursor: var(--curseur-texte, text);
     }
 ]
