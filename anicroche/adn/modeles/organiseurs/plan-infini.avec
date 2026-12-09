@@ -86,7 +86,8 @@
 # doigt sur un écran tactile) et se zoome (Ctrl et molette, pincement), sans limite de place ;
 # il s'affiche d'abord cadré sur son contenu. Un clic du milieu sans le moindre glissement sur un
 # nœud (.noeud, hors de la racine) centre la vue sur lui, sans changer le zoom ; ailleurs (le
-# vide, la racine), il la cadre sur tout le contenu (comme { cadrer }). Son contenu se mesure en pixels du plan
+# vide, la racine), il la centre sur tout le contenu, sans changer le zoom s'il y tient en entier,
+# sinon en le réduisant juste assez pour qu'il y tienne. Son contenu se mesure en pixels du plan
 # (--px-plan, posée sur le calque) : un pixel du plan vaut k pixels de l'appareil
 # (k / devicePixelRatio pixels CSS), le zoom compensant la densité de l'écran et k. Le
 # navigateur arrondit ce qu'il peint (fonds, place des éléments tournés) au pixel de l'appareil
@@ -378,8 +379,9 @@
     const noeuds_contenu = () => calque ? [ ...calque.querySelectorAll('.noeud:not([data-id="root"])') ] : []
 
     // Cadre la vue sur le contenu (sans l agrandir au-delà de 100 %), ou place l origine au
-    // centre d un plan vide ; d un coup au montage (fluide faux)
-    $cadrer_plan = (fluide = true) =>
+    // centre d un plan vide ; d un coup au montage (fluide faux). Avec garder_zoom, le zoom visé
+    // ne change que si le contenu n y tient pas, juste assez pour qu il tienne
+    $cadrer_plan = (fluide = true, garder_zoom = false) =>
     {
         if (!element)
             return
@@ -389,7 +391,7 @@
             .map(noeud => noeud.getBoundingClientRect())
             .filter(rect => rect.width > 0 || rect.height > 0)
         if (!elements.length)
-            return aller_vers({ x: cadre.x + cadre.largeur / 2, y: cadre.y + cadre.hauteur / 2, zoom: 1 }, fluide)
+            return aller_vers({ x: cadre.x + cadre.largeur / 2, y: cadre.y + cadre.hauteur / 2, zoom: garder_zoom ? vue_visee().zoom : 1 }, fluide)
 
         // Rectangles de l écran ramenés au plan
         const vers_plan = (x, y) => [ (x - boite.left - vue.x) / vue.zoom, (y - boite.top - vue.y) / vue.zoom ]
@@ -397,7 +399,10 @@
         const [ droite, bas ]    = vers_plan(Math.max(...elements.map(rect => rect.right)), Math.max(...elements.map(rect => rect.bottom)))
         const largeur = Math.max(1, droite - gauche)
         const hauteur = Math.max(1, bas - haut)
-        const zoom    = Math.max(ZOOM_MIN, Math.min(1, cadre.largeur / largeur, cadre.hauteur / hauteur))
+        const tenant  = Math.min(cadre.largeur / largeur, cadre.hauteur / hauteur)
+        const zoom    = garder_zoom
+            ? borner_zoom(Math.min(vue_visee().zoom, tenant))
+            : Math.max(ZOOM_MIN, Math.min(1, tenant))
 
         aller_vers({
             x    : cadre.x + cadre.largeur / 2 - (gauche + largeur / 2) * zoom,
@@ -617,7 +622,7 @@
         if (toucher?.glisse || toucher?.pince)
             bloquer_clic(DELAI_CLIC_TACTILE)
         if (clic_milieu?.pointeur === evenement.pointerId && evenement.type === 'pointerup')
-            clic_milieu.cible ? centrer_sur(clic_milieu.cible) : $cadrer_plan()
+            clic_milieu.cible ? centrer_sur(clic_milieu.cible) : $cadrer_plan(true, true)
         clic_milieu = null
         geste = null
         if (!pointeurs.size)
