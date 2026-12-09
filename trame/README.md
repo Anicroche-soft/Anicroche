@@ -131,7 +131,7 @@ La lecture d'un texte riche respecte la propriété, quel que soit le contenu re
 | `remove(doc, id)` | Supprime un nœud et ses descendants |
 | `instance(doc)` | Identifiant d'instance du document (`null` s'il n'en a pas) |
 | `read(doc, id, nom)` | Valeur d'une propriété simple d'un nœud, lue comme dans `to_json` |
-| `list_insert(doc, id, nom, index, valeurs)` | Ajoute un élément à une liste (à la fin par défaut, `index` étant sa position), avec les champs donnés ; renvoie `false` si la liste est imposée ou pleine (`max_items`) |
+| `list_insert(doc, id, nom, index, valeurs)` | Ajoute un élément à une liste (à la fin par défaut, `index` étant sa position), avec les champs donnés, après avoir créé les éléments que la liste n'avait qu'à la lecture (`min_items`) ; renvoie `false` si la liste est imposée ou pleine (`max_items`) |
 | `list_update(doc, id, nom, index, valeurs)` | Modifie des champs d'un élément (`null` : valeur par défaut) |
 | `list_remove(doc, id, nom, index)` | Supprime un élément |
 | `list_move(doc, id, nom, depuis, vers)` | Déplace un élément (recréé à sa nouvelle place : une modification simultanée de l'élément déplacé est perdue) |

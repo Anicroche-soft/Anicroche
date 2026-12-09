@@ -346,14 +346,20 @@ export const create_trame = (Y, schema_brut) =>
         return { liste: carte.get(nom), propriete }
     }
 
-    // Ajoute un élément à une liste (à la fin par défaut) ; renvoie false au-delà de max_items
+    // Ajoute un élément à une liste (à la fin par défaut) ; renvoie false au-delà de max_items.
+    // Les éléments que la liste n'a qu'à la lecture (complétée jusqu'à min_items) sont d'abord
+    // créés, pour rester après l'ajout
     const list_insert = (doc, id, nom, index = null, valeurs = {}) =>
     {
         let ajoute = false
         doc.transact(() =>
         {
             const { liste, propriete } = liste_noeud(doc, id, nom) ?? {}
-            if (!liste || liste.length >= (propriete.max_items ?? Infinity))
+            if (!liste)
+                return
+            while (liste.length < propriete.min_items)
+                liste.push([ new Y.Map() ])
+            if (liste.length >= (propriete.max_items ?? Infinity))
                 return
             const place = index === null ? liste.length : Math.max(0, Math.min(index, liste.length))
             liste.insert(place, [ element_liste(propriete, valeurs) ])

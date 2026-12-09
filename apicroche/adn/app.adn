@@ -114,9 +114,10 @@ groupes_proprietes : {
     }
     # Peintures d un nœud, superposées : la première de la liste s affiche au-dessus des autres.
     # Celles d une boîte peignent son fond, celles d un texte ses lettres (sans peinture, il est
-    # transparent ; une liste imposée par le format lui laisse la couleur du site ; l atelier
-    # donne à un texte qu il crée une peinture noire ou blanche, selon son fond). Seulement des
-    # couleurs pour l instant (plus tard, des dégradés et des images)
+    # transparent, sauf sur une toile, où il en a toujours au moins une ; une liste imposée par
+    # le format lui laisse la couleur du site ; l atelier donne à un texte qu il crée une
+    # peinture noire ou blanche, selon son fond). Seulement des couleurs pour l instant (plus
+    # tard, des dégradés et des images)
     peinture : {
         peintures : {
             type   : liste
@@ -305,7 +306,9 @@ types_formats : {
                 }
             }
             texte : {
-                largeur : { defaut : 320 }
+                largeur   : { defaut : 320 }
+                # Un texte de la toile a toujours une peinture
+                peintures : { nombre : 1-N }
             }
         }
     }
