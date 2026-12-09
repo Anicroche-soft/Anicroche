@@ -25,20 +25,29 @@ const ASSETS_A_CACHER = [
 
 /**
  * Installation du Service Worker
- * Pré-cache les assets essentiels
+ * Pré-cache les assets essentiels, demandés au serveur sans passer par le cache HTTP
+ *
+ * Une nouvelle version ne prend pas la place de l'ancienne d'elle-même : une page ouverte
+ * garderait ses fichiers déjà chargés, en recevrait d'autres de la nouvelle version (modèles,
+ * app.adn…) et mêlerait les deux. Elle attend que la page la demande (message `activer`,
+ * envoyé par l'architecte à la navigation suivante, juste avant de charger la page à nouveau)
  */
 self.addEventListener('install', event => {
     console.log(`[SW] Installation (${VERSION})`)
-    
+
     event.waitUntil(
         caches.open(CACHE_ASSETS)
             .then(cache => {
                 console.log(`[SW] Caching ${ASSETS_A_CACHER.length} assets`)
-                return cache.addAll(ASSETS_A_CACHER)
+                return cache.addAll(ASSETS_A_CACHER.map(adresse => new Request(adresse, { cache: 'reload' })))
             })
-            .then(() => self.skipWaiting())
             .catch(err => console.error('[SW] Installation échouée:', err))
     )
+})
+
+self.addEventListener('message', event => {
+    if (event.data?.type === 'activer')
+        self.skipWaiting()
 })
 
 /**
@@ -104,7 +113,8 @@ self.addEventListener('fetch', event => {
                 if (response) {
                     return response
                 }
-                return fetch(request)
+                // Sans le cache HTTP, qui pourrait garder un fichier d'une version précédente
+                return fetch(request, { cache: 'no-cache' })
                     .then(response => {
                         // Cacher les réponses réussies
                         if (response.ok && request.method === 'GET') {

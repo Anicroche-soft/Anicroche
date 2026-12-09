@@ -210,3 +210,13 @@ Avant l'enregistrement, tout autre service worker du domaine (resté d'un ancien
 Un ancien service worker peut aussi empêcher la page de se charger, et donc ce nettoyage de s'exécuter. Le navigateur vérifie pourtant régulièrement le fichier d'un service worker installé (à chaque navigation dans sa portée) : aux adresses habituelles de ces fichiers, `/sw.js` (Workbox, Vite PWA…) et `/service-worker.js`, le serveur sert donc un service worker de retrait, qui le remplace, supprime ses caches (sauf ceux d'avec.js, nommés `<version>-assets`), se désinscrit et recharge les pages qu'il contrôlait. Un ancien service worker servi depuis une autre adresse demande d'ajouter celle-ci dans `avec.js/composants.js`.
 
 > **Note :** le cache est identifié par la version du site, que le serveur insère dans `avec.js/scripts/service-worker.js` à la place de la marque `__VERSION__`, à chaque demande du fichier : la variable d'environnement `app_version`, sinon la clef `version` de `config` dans `app.adn` (relue sans redémarrage), sinon l'heure de démarrage du serveur (le cache est alors renouvelé à chaque démarrage). En mode `dev`, un suffixe tiré des dates de modification des fichiers s'y ajoute. Le navigateur installe un nouveau service worker dès que ce fichier change : après une mise à jour des modèles ou du moteur, la version doit donc changer pour que les navigateurs abandonnent l'ancien cache.
+
+### Mises à jour
+
+Une nouvelle version n'est pas appliquée à une page déjà ouverte : celle-ci mêlerait ses fichiers déjà chargés et ceux de la nouvelle version (`app.adn`, modèles chargés à la demande…), avec des pages introuvables ou des modèles incompatibles. Le nouveau service worker s'installe (son cache est rempli depuis le serveur, sans le cache HTTP) puis attend :
+
+- à la navigation suivante vers une nouvelle entrée de l'historique (lien, `$navigate_to`, boutons précédent et suivant, une fois les gardes de navigation passées, voir `$add_navigation_guard` dans [Expressions](expressions.md)), il est activé et la page est chargée entièrement à la nouvelle adresse ; un simple remplacement de l'adresse (`$navigate_to(adresse, true)`) ne la recharge pas ;
+- s'il attendait déjà à l'ouverture du site (installé lors d'une visite précédente), il est activé avant la construction de la page, qui est rechargée aussitôt ;
+- un onglet dont le service worker a été remplacé par un autre onglet est rechargé de même à sa navigation suivante.
+
+L'application installée vérifie aussi le service worker quand elle revient à l'écran (elle reste souvent ouverte en arrière-plan, sans navigation qui le ferait vérifier).

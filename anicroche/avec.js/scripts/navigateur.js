@@ -9,6 +9,16 @@ let remplacer_etat = null
 // Vrai pendant le retour vers l entrée précédente qui suit un remplacement par la même adresse
 let retour_vers_doublon = false
 
+// Appelée avant chaque navigation vers une nouvelle entrée de l historique, avec l adresse
+// complète et sur_place (vrai pour les boutons précédent et suivant, l adresse ayant déjà
+// changé) : si elle renvoie true, elle charge elle-même la page (mise à jour du site)
+let charger_page = null
+
+export const definir_chargement_page = (fonction) =>
+{
+    charger_page = fonction
+}
+
 // ─── Gardes de navigation ($add_navigation_guard) ────────────────────────────
 
 // Chaque garde reçoit l adresse demandée (chemin + query + hash, ou null si elle est inconnue)
@@ -230,6 +240,9 @@ export const initialiser_navigateur = () =>
         deplacement_autorise = false
         rang_actuel          = rang
 
+        if (charger_page?.(location.href, true) === true)
+            return
+
         const remplacer = retour_vers_doublon
         retour_vers_doublon = false
         naviguer(location.href, remplacer)
@@ -239,6 +252,9 @@ export const initialiser_navigateur = () =>
     const push = history.pushState
     history.pushState = function (etat, ...reste)
     {
+        const [ , adresse ] = reste
+        if (charger_page?.(new URL(adresse ?? location.href, location.href).href, false) === true)
+            return
         rang_actuel += 1
         push.call(this, avec_rang(etat, rang_actuel), ...reste)
         naviguer(location.href)

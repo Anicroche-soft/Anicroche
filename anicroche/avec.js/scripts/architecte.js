@@ -1,4 +1,4 @@
-import {initialiser_navigateur} from './navigateur.js'
+import {initialiser_navigateur, definir_chargement_page} from './navigateur.js'
 import {initialiser_heraut, charger_adn_app} from './heraut.js'
 import {initialiser_batisseur} from './batisseur.js'
 import {lire_variable_racine} from './sculpteur.js'
@@ -39,22 +39,117 @@ const desinscrire_service_workers_etrangers = async () =>
     }
 }
 
+// ─── Mises à jour du site ─────────────────────────────────────────────────────
+// Une nouvelle version du service worker attend (voir service-worker.js) : la page garde sa
+// version jusqu'à la navigation suivante, qui active la nouvelle puis charge la page à nouveau,
+// toute entière de la nouvelle version, au lieu de mêler les fichiers des deux
+
+// Service worker installé qui attend d'être activé
+let en_attente = null
+
+// La page n'est plus de la version du service worker qui la contrôle (activé par un autre
+// onglet) : la navigation suivante la charge à nouveau
+let perimee = false
+
+let controleur = null
+
+const suivre_installation = (travailleur) =>
+{
+    const noter = () =>
+    {
+        // Sans contrôleur, c'est la première installation : rien à remplacer
+        if (travailleur.state === 'installed' && navigator.serviceWorker.controller)
+        {
+            en_attente = travailleur
+            console.log('✓ Mise à jour du site prête, appliquée à la prochaine navigation')
+        }
+        else if (travailleur.state !== 'installed' && en_attente === travailleur)
+            en_attente = null
+    }
+    noter()
+    travailleur.addEventListener('statechange', noter)
+}
+
+// Active la version en attente, puis appelle charger une fois qu'elle contrôle la page
+// (ou au bout de trois secondes, si elle ne répond pas)
+const activer_mise_a_jour = (charger) =>
+{
+    let fait = false
+    const une_fois = () =>
+    {
+        if (fait)
+            return
+        fait = true
+        charger()
+    }
+    navigator.serviceWorker.addEventListener('controllerchange', une_fois, { once: true })
+    setTimeout(une_fois, 3000)
+    en_attente.postMessage({ type: 'activer' })
+}
+
+// Appelée par le navigateur avant chaque navigation (voir definir_chargement_page)
+const charger_mise_a_jour = (adresse, sur_place) =>
+{
+    if (!en_attente && !perimee)
+        return false
+    const charger = () => sur_place ? location.reload() : location.assign(adresse)
+    if (en_attente)
+        activer_mise_a_jour(charger)
+    else
+        charger()
+    return true
+}
+
 const enregistrer_service_worker = async () => {
     if ('serviceWorker' in navigator) {
         try {
             await desinscrire_service_workers_etrangers()
             const registration = await navigator.serviceWorker.register(SCRIPT_SERVICE_WORKER, { scope: '/' })
             console.log('✓ Service Worker enregistré')
-            
-            // Écouter les mises à jour disponibles
-            registration.addEventListener('updatefound', () => {
-                const newWorker = registration.installing
-                newWorker.addEventListener('statechange', () => {
-                    if (newWorker.state === 'activated') {
-                        console.log('✓ Service Worker mis à jour')
-                    }
-                })
+
+            controleur = navigator.serviceWorker.controller
+            navigator.serviceWorker.addEventListener('controllerchange', () =>
+            {
+                if (controleur)
+                    perimee = true
+                controleur = navigator.serviceWorker.controller
             })
+
+            // Écouter les mises à jour disponibles
+            if (registration.waiting)
+                suivre_installation(registration.waiting)
+            if (registration.installing)
+                suivre_installation(registration.installing)
+            registration.addEventListener('updatefound', () => {
+                if (registration.installing)
+                    suivre_installation(registration.installing)
+            })
+
+            // Application installée : elle reste souvent ouverte en arrière-plan, sans navigation
+            // qui ferait vérifier le service worker. Elle le vérifie quand elle revient à l'écran
+            document.addEventListener('visibilitychange', () =>
+            {
+                if (document.visibilityState === 'visible')
+                    registration.update().catch(() => {})
+            })
+
+            definir_chargement_page(charger_mise_a_jour)
+
+            // Une version attendait déjà (installée lors d'une visite précédente) : elle est
+            // activée avant de construire la page, qui est chargée à nouveau
+            if (en_attente && !sessionStorage.getItem('avec-mise-a-jour'))
+            {
+                sessionStorage.setItem('avec-mise-a-jour', '1')
+                const avant = navigator.serviceWorker.controller
+                await new Promise(resolve => activer_mise_a_jour(() =>
+                {
+                    if (navigator.serviceWorker.controller !== avant)
+                        location.reload()
+                    else
+                        resolve()
+                }))
+            }
+            sessionStorage.removeItem('avec-mise-a-jour')
         } catch (err) {
             console.error('✗ Enregistrement Service Worker échoué:', err)
         }
