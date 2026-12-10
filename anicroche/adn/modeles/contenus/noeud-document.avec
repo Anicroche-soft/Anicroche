@@ -10,6 +10,21 @@
         column-gap: var(--ecart-horizontal, 0);
     }
 
+    /* Calque des tracés intérieurs d un nœud (voir ombres_traces, dans base.avec), par-dessus son
+       contenu, sans recevoir de clic ; un nœud enfant ne reprend pas ceux de son parent */
+    .noeud {
+        --traces-interieurs: none;
+    }
+
+    .noeud > .traces-noeud {
+        position: absolute;
+        inset: 0;
+        z-index: 2147483646;
+        border-radius: inherit;
+        pointer-events: none;
+        box-shadow: var(--traces-interieurs);
+    }
+
     /* Texte sélectionné aux couleurs du profil, comme celui d un autre dans l éditeur (voir
        couleur_presence, dans editeur-texte), ou de --f-selection sur un fond trop proche (voir
        contraster_cadres, dans page-atelier) ; currentColor garde la couleur de chaque texte, que
@@ -221,6 +236,10 @@
 
     $enfants_noeud = (noeud) => noeud.children ?? []
 
+    // Un nœud qui a des tracés (même aucun encore) a son calque des tracés : un réglage modifié
+    // ne fait que restyler le nœud (voir editeur-source)
+    $a_traces = (noeud) => Array.isArray(noeud.traces)
+
     // À l affichage : un nœud tourné dans le flux prend la place de sa rotation, la racine donne
     // son fond au plan infini qui la contient, et une boîte de toile pose son nom sur elle (le
     // nom, affiché juste avant elle, ne la trouve pas encore)
@@ -271,6 +290,8 @@
             editeur-texte [$document, $noeud.id, $texte.nom, $texte.propriete]
         @else
             texte-riche [$texte.blocs, $en_titre]
+    @if [$a_traces($noeud)]
+        <span .traces-noeud>
     @for-each [$enfant] of [$enfants_noeud($noeud)]
         @if [$document & $noeud.id = root & $enfant.type = boite]
             <span .nom-boite data-boite="$enfant.id" data-objet-plan style="$style_nom_boite($enfant)">

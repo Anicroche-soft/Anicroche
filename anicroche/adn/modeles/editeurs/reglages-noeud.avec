@@ -34,9 +34,18 @@
        dans la grille de Disposition, ou de ceux d une peinture (une peinture sans bouton, comme
        celle d une toile, laisse la même place). Une case à cocher, dont le texte n est pas un
        champ, va jusqu au bout */
-    .reglages-noeud .rubrique > :not(.entete-rubrique, .grille-reglages, .ligne-peinture, .case-a-cocher),
-    .reglages-noeud .rubrique > .ligne-peinture:not(:has(.bouton-peinture)) {
+    .reglages-noeud .rubrique > :not(.entete-rubrique, .grille-reglages, .ligne-peinture, .trace, .case-a-cocher),
+    .reglages-noeud :is(.rubrique, .trace) > .ligne-peinture:not(:has(.bouton-peinture)) {
         margin-right: 1.5rem;
+    }
+
+    /* Un tracé : sa couleur, puis son épaisseur ; séparé du suivant d un peu plus que ses lignes */
+    .reglages-noeud .trace {
+        gap: 0.5rem;
+    }
+
+    .reglages-noeud .trace + .trace {
+        margin-top: 0.5rem;
     }
 
     /* Grille de la rubrique Disposition : deux champs par ligne, puis la colonne d un bouton qui
@@ -138,13 +147,13 @@
         opacity: 0.4;
     }
 
-    /* Peintures différentes d un élément sélectionné à l autre : l invitation à en appliquer
-       une commune (bouton + de la rubrique), estompée */
-    .reglages-noeud .peintures-mixtes {
+    /* Peintures ou tracés différents d un élément sélectionné à l autre : l invitation à en
+       appliquer un commun (bouton + de la rubrique), estompée */
+    .reglages-noeud .listes-mixtes {
         opacity: 0.5;
     }
 
-    /* Le titre d une rubrique qui ajoute au clic (Peinture, sans peinture encore) garde la
+    /* Le titre d une rubrique qui ajoute au clic (Peinture ou Tracé, vide encore) garde la
        flèche : seul le bouton + prend la main */
     .reglages-noeud .entete-rubrique > .boite-action.etendue {
         cursor: var(--curseur-fleche, default);
@@ -522,7 +531,7 @@
     }
 
     // Les réglages qui ouvrent une rubrique : sans aucun, le format impose la mise en page
-    const RUBRIQUES = [ 'direction', 'retour_ligne', 'positionne', 'x', 'largeur_mode', 'hauteur_mode', 'marge_haut', 'ecart_vertical', 'rogner', 'peintures', 'rotation', 'rayon_haut_gauche' ]
+    const RUBRIQUES = [ 'direction', 'retour_ligne', 'positionne', 'x', 'largeur_mode', 'hauteur_mode', 'marge_haut', 'ecart_vertical', 'rogner', 'peintures', 'traces', 'rotation', 'rayon_haut_gauche' ]
 
     // Réglages lus pour le panneau, ou null sans sélection (ou si les nœuds ont disparu) : ceux
     // du nœud sélectionné, ou ceux que plusieurs ont en commun (voir fusionner_reglages)
@@ -669,6 +678,30 @@
         }
     }
 
+    // Liste de couleurs d un nœud (peintures, tracés) pour le panneau : ses éléments, avec leur
+    // opacité en pour cent, leur code hexadécimal et l icône de leur position (tracé), et ce que
+    // le format en laisse faire : en ajouter ou en retirer (selon leur nombre), régler leur
+    // opacité ou les masquer
+    const lire_liste = (propriete, valeur) =>
+    {
+        const elements = Array.isArray(valeur)
+            ? valeur.map((element) => ({
+                ...element,
+                pourcentage      : Math.round(element.opacite * 100),
+                hexa             : hexa(element.couleur),
+                titre_visibilite : element.visible ? "Masquer" : "Afficher",
+                icone_position   : `icone-trace-${element.position ?? 'interieur'}`
+            }))
+            : []
+        const regles = propriete?.type === 'list' ? {
+            ajout       : elements.length < (propriete.max_items ?? Infinity),
+            suppression : elements.length > (propriete.min_items ?? 0),
+            opacite     : propriete.fields.opacite?.fixed === null,
+            visible     : propriete.fields.visible?.fixed === null
+        } : {}
+        return { elements, regles }
+    }
+
     const lire_reglages_noeud = (document, id, selection = [ id ]) =>
     {
         const noeud = document.resolve().nodes.get(id)
@@ -733,24 +766,16 @@
             .map(([ nom, propriete ]) => [ nom, propriete.values ]))
 
 
-        // Peintures, avec leur opacité en pour cent
-        const peintures = Array.isArray(valeurs.peintures)
-            ? valeurs.peintures.map((peinture) => ({ ...peinture, pourcentage: Math.round(peinture.opacite * 100), hexa: hexa(peinture.couleur), titre_visibilite: peinture.visible ? "Masquer" : "Afficher" }))
-            : []
-
-        // Ce que le format laisse faire des peintures : en ajouter ou en retirer (selon leur
-        // nombre), régler leur opacité ou les masquer
-        const liste_peintures  = proprietes.peintures
-        const regles_peintures = liste_peintures?.type === 'list' ? {
-            ajout       : peintures.length < (liste_peintures.max_items ?? Infinity),
-            suppression : peintures.length > (liste_peintures.min_items ?? 0),
-            opacite     : liste_peintures.fields.opacite?.fixed === null,
-            visible     : liste_peintures.fields.visible?.fixed === null
-        } : {}
+        // Peintures et tracés, avec leur opacité en pour cent (et pour un tracé, l icône de sa
+        // position), et ce que le format en laisse faire (voir lire_liste)
+        const { elements: peintures, regles: regles_peintures } = lire_liste(proprietes.peintures, valeurs.peintures)
+        const { elements: traces, regles: regles_traces }       = lire_liste(proprietes.traces, valeurs.traces)
 
         return {
             peintures,
             regles_peintures,
+            traces,
+            regles_traces,
             choix_largeur : choix_taille(libre, permises.largeur_mode),
             choix_hauteur : choix_taille(libre, permises.hauteur_mode),
             id           : noeud.id,
@@ -767,8 +792,8 @@
     }
 
     // Plusieurs nœuds : les réglages qu ils ont tous, une valeur qui diffère de l un à l autre
-    // étant vide (mixtes) ; leurs peintures, si elles sont les mêmes (une peinture ajoutée
-    // remplace sinon celles de chacun)
+    // étant vide (mixtes) ; leurs peintures et leurs tracés, s ils sont les mêmes (une peinture
+    // ou un tracé ajouté remplace sinon ceux de chacun)
     const fusionner_reglages = (lus, id) =>
     {
         const egales  = (a, b) => JSON.stringify(a) === JSON.stringify(b)
@@ -791,17 +816,24 @@
             .map(([ nom, liste ]) => [ nom, liste.filter(valeur => lus.every(lu => lu.permises[nom].includes(valeur))) ]))
 
         const libre_un = lus.some(lu => lu.libre)
-        const melees   = !!mixtes.peintures
-        const regles   = lus.map(lu => lu.regles_peintures)
+        const fusionner_liste = (nom) =>
+        {
+            const melees = !!mixtes[nom]
+            const regles = lus.map(lu => lu[`regles_${nom}`])
+            return {
+                [nom]             : melees ? [] : premier[nom],
+                [`${nom}_mixtes`] : melees,
+                [`regles_${nom}`] : {
+                    ajout       : melees || regles.every(regle => regle.ajout),
+                    suppression : !melees && regles.every(regle => regle.suppression),
+                    opacite     : regles.every(regle => regle.opacite),
+                    visible     : regles.every(regle => regle.visible)
+                }
+            }
+        }
         return {
-            peintures        : melees ? [] : premier.peintures,
-            peintures_mixtes : melees,
-            regles_peintures : {
-                ajout       : melees || regles.every(regle => regle.ajout),
-                suppression : !melees && regles.every(regle => regle.suppression),
-                opacite     : regles.every(regle => regle.opacite),
-                visible     : regles.every(regle => regle.visible)
-            },
+            ...fusionner_liste('peintures'),
+            ...fusionner_liste('traces'),
             choix_largeur : choix_taille(libre_un, permises.largeur_mode),
             choix_hauteur : choix_taille(libre_un, permises.hauteur_mode),
             id,
@@ -1040,41 +1072,44 @@
     }
 
     $regler_case   = () => regler({ [nom_reglage()]: $event.target.checked })
-    // Peintures (liste peintures du groupe peinture) : la première de la liste s affiche
-    // au-dessus ; une nouvelle peinture s ajoute en haut. L événement est passé par le gabarit
-    // (boucle des peintures)
-    const sur_peintures = (action) =>
+    // Peintures (liste peintures du groupe peinture) et tracés (liste traces du groupe trace) :
+    // le premier de la liste s affiche au-dessus ; un nouveau s ajoute en haut. L événement est
+    // passé par le gabarit (boucle des éléments), avec le nom de la liste
+    const sur_liste = (action) =>
     {
         const { document, ids } = selectionnes()
         if (ids.length)
             document.doc.transact(() => ids.forEach(id => action(document, id)))
     }
 
-    // Des peintures qui diffèrent d un nœud à l autre sont toutes remplacées par la nouvelle
-    $ajouter_peinture = () => sur_peintures((document, id) =>
+    // Des éléments qui diffèrent d un nœud à l autre sont tous remplacés par le nouveau
+    const ajouter = (liste) => sur_liste((document, id) =>
     {
-        if ($reglages_panneau?.peintures_mixtes)
-            for (let rang = (document.trame.read(document.doc, id, 'peintures') ?? []).length - 1; rang >= 0; rang--)
-                document.list_remove(id, 'peintures', rang)
-        document.list_insert(id, 'peintures', 0, { type: 'couleur' })
+        if ($reglages_panneau?.[`${liste}_mixtes`])
+            for (let rang = (document.trame.read(document.doc, id, liste) ?? []).length - 1; rang >= 0; rang--)
+                document.list_remove(id, liste, rang)
+        document.list_insert(id, liste, 0, { type: 'couleur' })
     })
-    // Sans peinture encore (et non des peintures différentes d un élément à l autre), un clic
-    // sur le titre de la rubrique en ajoute une, comme son bouton +
-    $sans_peinture = (reglages) =>
-        !!reglages?.regles_peintures?.ajout && !reglages.peintures_mixtes && !(reglages.peintures?.length > 0)
+    $ajouter_peinture = () => ajouter('peintures')
+    $ajouter_trace    = () => ajouter('traces')
 
-    $supprimer_peinture = (index) => sur_peintures((document, id) => document.list_remove(id, 'peintures', index))
-    $basculer_peinture  = (index, visible) => sur_peintures((document, id) => document.list_update(id, 'peintures', index, { visible: !visible }))
+    // Sans élément encore (et non des éléments différents d un nœud à l autre), un clic sur le
+    // titre de la rubrique en ajoute un, comme son bouton +
+    $liste_vide = (reglages, liste) =>
+        !!reglages?.[`regles_${liste}`]?.ajout && !reglages[`${liste}_mixtes`] && !(reglages[liste]?.length > 0)
+
+    $supprimer_element = (liste, index) => sur_liste((document, id) => document.list_remove(id, liste, index))
+    $basculer_element  = (liste, index, visible) => sur_liste((document, id) => document.list_update(id, liste, index, { visible: !visible }))
 
     // Le sélecteur écrit chaque changement. Échap (Chrome) le ramène à la couleur qu il avait à
     // l ouverture, par un dernier input : ce retour est ignoré, et la dernière couleur choisie lui
     // est rendue
     const ouvertures_couleur = new WeakMap()
 
-    $ouvrir_couleur_peinture = (evenement) =>
+    $ouvrir_couleur = (evenement) =>
         ouvertures_couleur.set(evenement.target, { ouverture: evenement.target.value, choisie: null })
 
-    $regler_couleur_peinture = (evenement, index) =>
+    $regler_couleur = (evenement, liste, index) =>
     {
         const champ = evenement.target
         const etat  = ouvertures_couleur.get(champ)
@@ -1085,12 +1120,12 @@
         }
         if (etat)
             etat.choisie = champ.value
-        sur_peintures((document, id) => document.list_update(id, 'peintures', index, { couleur: champ.value }))
+        sur_liste((document, id) => document.list_update(id, liste, index, { couleur: champ.value }))
     }
 
     // Code hexadécimal saisi, avec ou sans #, en 3 ou 6 chiffres ; refusé, le champ reprend la
     // couleur actuelle (inchangée, elle ne le réécrirait pas)
-    $regler_hexa_peinture = (evenement, index, actuel) =>
+    $regler_hexa = (evenement, liste, index, actuel) =>
     {
         const chiffres = evenement.target.value.trim().replace(/^#/, '').toLowerCase()
         if (!/^([0-9a-f]{3}|[0-9a-f]{6})$/.test(chiffres))
@@ -1100,19 +1135,48 @@
         }
         const couleur = '#' + (chiffres.length === 3 ? [ ...chiffres ].map(chiffre => chiffre + chiffre).join('') : chiffres)
         evenement.target.value = hexa(couleur)
-        sur_peintures((document, id) => document.list_update(id, 'peintures', index, { couleur }))
+        sur_liste((document, id) => document.list_update(id, liste, index, { couleur }))
     }
 
-    // Rangs des peintures, liste gardée tant que leur nombre ne change pas : la boucle des
-    // peintures ne se reconstruit, ce qui fermerait le sélecteur de couleur ouvert, qu à l ajout
-    // ou au retrait d une peinture ; chaque ligne lit ses valeurs dans $reglages_panneau
-    let rangs_peintures = []
-    $rangs_peintures_de = (reglages) =>
+    // Épaisseur d un tracé (champ nommé reglage-epaisseur_trace_<rang>)
+    const rang_trace = (nom) => Number(nom.replace(/^epaisseur_trace_/, ''))
+
+    $regler_epaisseur_trace = () =>
     {
-        const nombre = reglages?.peintures?.length ?? 0
-        if (rangs_peintures.length !== nombre)
-            rangs_peintures = Array.from({ length: nombre }, (_, rang) => rang)
-        return rangs_peintures
+        const index  = rang_trace(nom_reglage())
+        const valeur = nombre()
+        if (Number.isInteger(index))
+            sur_liste((document, id) => document.list_update(id, 'traces', index, { epaisseur: valeur === null ? null : Math.max(0, valeur) }))
+    }
+
+    // Menu de la position d un tracé (flèche du champ de son épaisseur)
+    const POSITIONS_TRACE = [ [ 'interieur', "Intérieur" ], [ 'centre', "Centre" ], [ 'exterieur', "Extérieur" ] ]
+
+    $ouvrir_menu_position_trace = (evenement, nom) =>
+    {
+        const index = rang_trace(nom)
+        const trace = $reglages_panneau?.traces?.[index]
+        if (!trace)
+            return
+        const champ = evenement.currentTarget.closest('.champ-reglage').getBoundingClientRect()
+        $ouvrir_menu_contextuel(champ.left, champ.bottom + 4, POSITIONS_TRACE.map(([ position, etiquette ]) => ({
+            etiquette,
+            icone  : `icone-trace-${position}`,
+            actif  : (trace.position ?? 'interieur') === position,
+            action : () => sur_liste((document, id) => document.list_update(id, 'traces', index, { position }))
+        })))
+    }
+
+    // Rangs des éléments de chaque liste, gardés tant que leur nombre ne change pas : la boucle
+    // ne se reconstruit, ce qui fermerait le sélecteur de couleur ouvert, qu à l ajout ou au
+    // retrait d un élément ; chaque ligne lit ses valeurs dans $reglages_panneau
+    const rangs_listes = {}
+    $rangs_de = (reglages, liste) =>
+    {
+        const nombre = reglages?.[liste]?.length ?? 0
+        if (rangs_listes[liste]?.length !== nombre)
+            rangs_listes[liste] = Array.from({ length: nombre }, (_, rang) => rang)
+        return rangs_listes[liste]
     }
 
     // Valeur d un champ de nombre : null sans nombre lisible (une expression en erreur, le
@@ -1399,11 +1463,11 @@
         champ.blur()
     }
 
-    $regler_opacite_peinture = (evenement, index) =>
+    $regler_opacite = (evenement, liste, index) =>
     {
         const valeur = Number(evenement.target.value)
         if (evenement.target.value !== '' && Number.isFinite(valeur))
-            sur_peintures((document, id) => document.list_update(id, 'peintures', index, { opacite: Math.min(100, Math.max(0, valeur)) / 100 }))
+            sur_liste((document, id) => document.list_update(id, liste, index, { opacite: Math.min(100, Math.max(0, valeur)) / 100 }))
     }
 
     // Retour à la ligne des enfants d une disposition automatique (bouton à droite de la
@@ -1701,10 +1765,11 @@
 
 $reglages_panneau = $lire_reglages($selection_edition, $version_edition)
 $texte_panneau    = $lire_texte($texte_actif, $version_texte, $selection_edition)
-$rangs_peintures  = $rangs_peintures_de($reglages_panneau)
+$rangs_peintures  = $rangs_de($reglages_panneau, 'peintures')
+$rangs_traces     = $rangs_de($reglages_panneau, 'traces')
 
 # Icônes que des noms calculés affichent (action des rubriques, choix de la disposition)
-@preload [icone-noeud-autonome, icone-plus, icone-noeuds-desordonnes, icone-noeuds-verticaux, icone-noeuds-horizontaux, icone-largeur-fixe, icone-largeur-ajuster, icone-largeur-remplir, icone-hauteur-fixe, icone-hauteur-ajuster, icone-hauteur-remplir, icone-largeur-minimale, icone-largeur-maximale, icone-hauteur-minimale, icone-hauteur-maximale, icone-rayon, icone-rayon-haut-gauche, icone-rayon-haut-droite, icone-rayon-bas-droite, icone-rayon-bas-gauche, icone-point, icone-ecart-vertical-auto, icone-ecart-horizontal-auto, icone-ecart-vertical, icone-ecart-horizontal, icone-marges-horizontales, icone-marges-verticales, icone-marge-haute, icone-marge-droite, icone-marge-basse, icone-marge-gauche]
+@preload [icone-noeud-autonome, icone-plus, icone-noeuds-desordonnes, icone-noeuds-verticaux, icone-noeuds-horizontaux, icone-largeur-fixe, icone-largeur-ajuster, icone-largeur-remplir, icone-hauteur-fixe, icone-hauteur-ajuster, icone-hauteur-remplir, icone-largeur-minimale, icone-largeur-maximale, icone-hauteur-minimale, icone-hauteur-maximale, icone-rayon, icone-rayon-haut-gauche, icone-rayon-haut-droite, icone-rayon-bas-droite, icone-rayon-bas-gauche, icone-point, icone-ecart-vertical-auto, icone-ecart-horizontal-auto, icone-ecart-vertical, icone-ecart-horizontal, icone-marges-horizontales, icone-marges-verticales, icone-marge-haute, icone-marge-droite, icone-marge-basse, icone-marge-gauche, icone-trace-interieur, icone-trace-centre, icone-trace-exterieur]
 
 <div .reglages-noeud @keydown="$quitter_valeur($event)">
     @if [! $reglages_panneau]
@@ -1960,23 +2025,55 @@ $rangs_peintures  = $rangs_peintures_de($reglages_panneau)
                 $action       : [$reglages_panneau.regles_peintures.ajout] ? $ajouter_peinture : :(
                 $icone_action : icone-plus
                 $titre_action : [$reglages_panneau.peintures_mixtes] ? "Remplacer les peintures par une seule" : "Ajouter une peinture (au-dessus des autres)"
-                $clic         : [$sans_peinture($reglages_panneau)] ? $ajouter_peinture : :(
-                $vide         : [$sans_peinture($reglages_panneau)] ? :) : :(
+                $clic         : [$liste_vide($reglages_panneau, 'peintures')] ? $ajouter_peinture : :(
+                $vide         : [$liste_vide($reglages_panneau, 'peintures')] ? :) : :(
             ]
                 @if [$reglages_panneau.peintures_mixtes]
-                    <p .peintures-mixtes>
+                    <p .listes-mixtes>
                         "Cliquez sur + pour appliquer une valeur commune"
                 @for-each [$rang] of [$rangs_peintures]
                     <div .ligne-peinture [! $reglages_panneau.peintures[$rang].visible] ? .masque>
                         <div .champ-peinture @pointerdown="$appui_peinture($event)">
-                            <input .couleur-peinture type="color" title="Couleur" value="$reglages_panneau.peintures[$rang].couleur" @click="$ouvrir_couleur_peinture($event)" @input="$regler_couleur_peinture($event, $rang)">
-                            <input .hexa-peinture type="text" title="Code hexadécimal" aria-label="Code hexadécimal" maxlength="7" spellcheck="false" autocomplete="off" value="$reglages_panneau.peintures[$rang].hexa" @pointerdown="$entrer_valeur($event)" @change="$regler_hexa_peinture($event, $rang, $reglages_panneau.peintures[$rang].hexa)">
+                            <input .couleur-peinture type="color" title="Couleur" value="$reglages_panneau.peintures[$rang].couleur" @click="$ouvrir_couleur($event)" @input="$regler_couleur($event, 'peintures', $rang)">
+                            <input .hexa-peinture type="text" title="Code hexadécimal" aria-label="Code hexadécimal" maxlength="7" spellcheck="false" autocomplete="off" value="$reglages_panneau.peintures[$rang].hexa" @pointerdown="$entrer_valeur($event)" @change="$regler_hexa($event, 'peintures', $rang, $reglages_panneau.peintures[$rang].hexa)">
                             @if [$reglages_panneau.regles_peintures.opacite]
                                 <label .opacite-peinture title="Opacité">
-                                    <input type="number" aria-label="Opacité (%)" min="0" max="100" inputmode="numeric" value="$reglages_panneau.peintures[$rang].pourcentage" @pointerdown="$entrer_valeur($event)" @change="$regler_opacite_peinture($event, $rang)">
+                                    <input type="number" aria-label="Opacité (%)" min="0" max="100" inputmode="numeric" value="$reglages_panneau.peintures[$rang].pourcentage" @pointerdown="$entrer_valeur($event)" @change="$regler_opacite($event, 'peintures', $rang)">
                         @if [$reglages_panneau.regles_peintures.visible]
-                            <button .bouton-peinture type="button" title="$reglages_panneau.peintures[$rang].titre_visibilite" @click="$basculer_peinture($rang, $reglages_panneau.peintures[$rang].visible)">
+                            <button .bouton-peinture type="button" title="$reglages_panneau.peintures[$rang].titre_visibilite" @click="$basculer_element('peintures', $rang, $reglages_panneau.peintures[$rang].visible)">
                                 icone-oeil [$reglages_panneau.peintures[$rang].visible, $recadre : :)]
                         @if [$reglages_panneau.regles_peintures.suppression]
-                            <button .bouton-peinture type="button" title="Supprimer" @click="$supprimer_peinture($rang)">
+                            <button .bouton-peinture type="button" title="Supprimer" @click="$supprimer_element('peintures', $rang)">
                                 icone-moins
+
+        # Tracés : chacun sa couleur (comme une peinture), puis son épaisseur, avec l icône de sa
+        # position, que la flèche de son champ choisit
+        @if [$reglages_panneau.disponibles.traces]
+            rubrique [
+                "Tracé"
+                $action       : [$reglages_panneau.regles_traces.ajout] ? $ajouter_trace : :(
+                $icone_action : icone-plus
+                $titre_action : [$reglages_panneau.traces_mixtes] ? "Remplacer les tracés par un seul" : "Ajouter un tracé (au-dessus des autres)"
+                $clic         : [$liste_vide($reglages_panneau, 'traces')] ? $ajouter_trace : :(
+                $vide         : [$liste_vide($reglages_panneau, 'traces')] ? :) : :(
+            ]
+                @if [$reglages_panneau.traces_mixtes]
+                    <p .listes-mixtes>
+                        "Cliquez sur + pour appliquer une valeur commune"
+                @for-each [$rang] of [$rangs_traces]
+                    <div .trace>
+                        <div .ligne-peinture [! $reglages_panneau.traces[$rang].visible] ? .masque>
+                            <div .champ-peinture @pointerdown="$appui_peinture($event)">
+                                <input .couleur-peinture type="color" title="Couleur" value="$reglages_panneau.traces[$rang].couleur" @click="$ouvrir_couleur($event)" @input="$regler_couleur($event, 'traces', $rang)">
+                                <input .hexa-peinture type="text" title="Code hexadécimal" aria-label="Code hexadécimal" maxlength="7" spellcheck="false" autocomplete="off" value="$reglages_panneau.traces[$rang].hexa" @pointerdown="$entrer_valeur($event)" @change="$regler_hexa($event, 'traces', $rang, $reglages_panneau.traces[$rang].hexa)">
+                                @if [$reglages_panneau.regles_traces.opacite]
+                                    <label .opacite-peinture title="Opacité">
+                                        <input type="number" aria-label="Opacité (%)" min="0" max="100" inputmode="numeric" value="$reglages_panneau.traces[$rang].pourcentage" @pointerdown="$entrer_valeur($event)" @change="$regler_opacite($event, 'traces', $rang)">
+                            @if [$reglages_panneau.regles_traces.visible]
+                                <button .bouton-peinture type="button" title="$reglages_panneau.traces[$rang].titre_visibilite" @click="$basculer_element('traces', $rang, $reglages_panneau.traces[$rang].visible)">
+                                    icone-oeil [$reglages_panneau.traces[$rang].visible, $recadre : :)]
+                            @if [$reglages_panneau.regles_traces.suppression]
+                                <button .bouton-peinture type="button" title="Supprimer" @click="$supprimer_element('traces', $rang)">
+                                    icone-moins
+                        <div .grille-reglages>
+                            champ-reglage-nombre ["Épaisseur", "epaisseur_trace_$rang", $reglages_panneau.traces[$rang].icone_position, $valeur : $reglages_panneau.traces[$rang].epaisseur, $action : $regler_epaisseur_trace, $min : 0, $bouton : $ouvrir_menu_position_trace, $icone_bouton : icone-fleche-depliable, $titre_bouton : "Position du tracé", $menu : :)]

@@ -136,6 +136,24 @@ groupes_proprietes : {
             }
         }
     }
+    # Tracés d un nœud, le long de son bord (et de ses angles arrondis), superposés comme les
+    # peintures : le premier de la liste s affiche au-dessus des autres. Chacun a sa couleur, son
+    # épaisseur et sa position par rapport au bord : à l intérieur (par-dessus le contenu), à
+    # cheval ou à l extérieur ; ils n occupent pas de place. Le même groupe servira aux formes
+    # libres. Seulement des couleurs pour l instant
+    trace : {
+        traces : {
+            type   : liste
+            champs : {
+                type      : { type : texte, valeurs : [ couleur ], defaut : couleur }
+                couleur   : { type : texte, defaut : "#000000" }
+                opacite   : { type : nombre, min : 0, max : 1, defaut : 1 }
+                visible   : { type : booleen, defaut : :) }
+                epaisseur : { type : nombre, min : 0, defaut : 1 }
+                position  : { type : texte, valeurs : [ interieur, centre, exterieur ], defaut : interieur }
+            }
+        }
+    }
     # Typographie d un texte, que ses portions peuvent remplacer (marques police, taille, interligne)
     typographie : {
         police       : { type : texte, valeurs : [ sans, serif, mono ], defaut : sans }
@@ -149,7 +167,7 @@ types_noeuds : {
     boite : {
         libelle : Boîte
         # Son nom s affiche aussi au-dessus d elle, dans une toile, à l édition
-        groupes : [ identite, disposition, position, taille, angles, espacements, debordement, peinture ]
+        groupes : [ identite, disposition, position, taille, angles, espacements, debordement, peinture, trace ]
         enfants : [ boite, texte ]
         defauts : {
             largeur_mode : fixe

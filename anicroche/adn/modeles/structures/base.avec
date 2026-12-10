@@ -342,6 +342,31 @@
     const couleurs_peintures = (peintures) => peintures_visibles(peintures)
         .map(peinture => `color-mix(in srgb, ${peinture.couleur} ${Math.round(opacite_peinture(peinture) * 1000) / 10}%, transparent)`)
 
+    // Tracés d un nœud (groupe trace) en ombres sans flou, qui suivent ses angles arrondis : la
+    // part extérieure de chacun (à l extérieur, ou la moitié à cheval) en ombre du nœud, que son
+    // rognage ne coupe pas, la part intérieure en ombre intérieure de son calque des tracés
+    // (.traces-noeud, voir noeud-document), par-dessus son contenu. Une ombre s étale d autant
+    // que son épaisseur : chaque tracé couvre celles du dessous, et un plus large dépasse d un
+    // plus fin. Le premier de la liste au-dessus, comme la première ombre
+    const ombres_traces = (traces) =>
+    {
+        const ombres = { exterieures: [], interieures: [] }
+        for (const trace of peintures_visibles(traces))
+        {
+            const epaisseur = Math.max(0, Number(trace.epaisseur ?? 1)) || 0
+            if (!epaisseur)
+                continue
+            const couleur   = `color-mix(in srgb, ${trace.couleur} ${Math.round(opacite_peinture(trace) * 1000) / 10}%, transparent)`
+            const dehors    = trace.position === 'exterieur' ? epaisseur : trace.position === 'centre' ? epaisseur / 2 : 0
+            const dedans    = epaisseur - dehors
+            if (dehors)
+                ombres.exterieures.push(`0 0 0 ${px(dehors)} ${couleur}`)
+            if (dedans)
+                ombres.interieures.push(`inset 0 0 0 ${px(dedans)} ${couleur}`)
+        }
+        return ombres
+    }
+
     // Superpose deux couleurs { rouge, vert, bleu (0 à 255), alpha (0 à 1) }, dessus sur dessous
     $superposer_couleurs = (dessus, dessous) =>
     {
@@ -454,6 +479,17 @@
             styles['background-image'] = couleurs.map(couleur => `linear-gradient(${couleur}, ${couleur})`).join(', ')
         if (couleurs.length && !parent)
             styles['--f-racine'] = couleurs[0]
+
+        // Tracés (voir ombres_traces) : le calque des tracés passe au-dessus des enfants du nœud,
+        // positionnés compris, sans sortir du nœud (isolation)
+        const ombres = ombres_traces(noeud.traces)
+        if (ombres.exterieures.length)
+            styles['box-shadow'] = ombres.exterieures.join(', ')
+        if (ombres.interieures.length)
+        {
+            styles['--traces-interieurs'] = ombres.interieures.join(', ')
+            styles.isolation              = 'isolate'
+        }
 
         // Rotation autour du centre (rotate, et non transform, que d autres outils emploient)
         if (Number.isFinite(noeud.rotation) && noeud.rotation % 360 !== 0)

@@ -1,0 +1,10 @@
+@style [
+    .icone-trace-exterieur {
+        width: 1rem;
+        height: 1rem;
+    }
+]
+
+# Tracé à l extérieur : le bord du tracé et, en dedans, celui du nœud (ses côtés séparés)
+<svg .icone .icone-trace-exterieur viewBox="0 0 16 16">
+    <path d="M5 1H11M4 5H12C13.6569 5 15 6.34315 15 8V12C15 13.6569 13.6569 15 12 15H4C2.34315 15 1 13.6569 1 12V8C1 6.34315 2.34315 5 4 5Z">
