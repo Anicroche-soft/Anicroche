@@ -248,6 +248,7 @@ Les variables de clé/indice peuvent être séparées par `,` ou par un retour �
 - Avec **une seule variable** et `in`, la variable reçoit la clé/l'indice.
 - Avec **une seule variable** et `of`, la variable reçoit la valeur.
 - Avec **deux variables**, la première reçoit toujours la clé/l'indice, la deuxième reçoit la valeur.
+- Une collection absente (`:o`, `null`) ou en erreur (`:x`, comme `$reglages.liste` quand `$reglages` est nul) ne donne **aucun tour** : `:x` n'est pas parcouru comme un texte.
 
 #### Variables CSS
 

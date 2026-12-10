@@ -1127,7 +1127,7 @@ const construire_modele_dynamique = (bloc, donnees) =>
 
 const normaliser_iteration = (valeur, operateur) =>
 {
-    if (valeur == null)
+    if (valeur == null || valeur === `:x`)
         return []
     // Arrays
     if (Array.isArray(valeur))
@@ -1215,7 +1215,9 @@ const construire_for_each = (bloc, donnees) =>
         // Construire une liste d'entrées { key, value } selon le type et l'opérateur
         const entries = []
 
-        if (source == null)
+        // Une source absente ou en erreur (:x, comme $reglages.liste quand $reglages est nul)
+        // ne donne aucun tour, et non les caractères du texte :x
+        if (source == null || source === `:x`)
         {
             // rien
         }
