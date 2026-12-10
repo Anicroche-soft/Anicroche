@@ -1,0 +1,11 @@
+@style [
+    .icone-angle-biseaute {
+        width: 1rem;
+        height: 1rem;
+    }
+]
+
+# Tracé aux extrémités et angles biseautés : un angle large, coupé en biais à l extérieur,
+# autour de son angle intérieur vif
+<svg .icone .icone-angle-biseaute viewBox="0 0 16 16">
+    <path d="M15 1H7.82843C7.29799 1 6.78929 1.21071 6.41421 1.58579L1.58579 6.41421C1.21071 6.78929 1 7.29799 1 7.82843V15M7 15V7H15">

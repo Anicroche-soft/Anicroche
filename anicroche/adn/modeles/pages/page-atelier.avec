@@ -363,12 +363,13 @@
 
     /* Dans les cartes de côté, les textes (hors titres) sont en 12px ; les icônes de 24px qui
        suivent la fonte gardent leur taille, sauf celles d un texte (lettre), et une icône
-       recadrée sur ses 16 × 16 du centre (voir icone-oeil) garde ses 16px */
+       recadrée sur ses 16 × 16 du centre (voir icone-oeil) garde ses 16px, comme les icônes de
+       16 × 16 et de 8 × 8 leur taille */
     .page-atelier :is(.carte-gauche, .carte-droite) {
         --l-fonte: 0.75rem;
     }
 
-    .page-atelier :is(.carte-gauche, .carte-droite) .icone:not(.lettre, .recadre, [viewBox="0 0 16 16"]) {
+    .page-atelier :is(.carte-gauche, .carte-droite) .icone:not(.lettre, .recadre, [viewBox="0 0 16 16"], [viewBox="0 0 8 8"]) {
         width: 1.5rem;
         height: 1.5rem;
     }
@@ -2740,7 +2741,8 @@
     // du nœud sélectionné, passent en boue, ou en crème (intérieur des poignées vif) si le fond
     // de son parent est trop proche du noir. Un fond est celui que montrent les peintures d un
     // nœud et de ses boîtes parentes, superposées sur celui du thème ; celles d un texte
-    // peignent ses lettres, et ne comptent pas
+    // peignent ses lettres, et ne comptent pas. Les tracés du nœud que le cadre recouvre, à
+    // cheval sur son bord, comptent aussi (voir contraste_cadre)
     const ECART_CADRE_MIN = 0.15
     const ECART_NOIR_MIN  = 0.45
 
@@ -2796,18 +2798,34 @@
         return boites.reduceRight((dessous, id) => $superposer_couleurs($composer_peintures(lire_noeud(document, id, 'peintures')), dessous), theme)
     }
 
+    // Tracés visibles d un nœud qui couvrent son bord d un côté (dedans : intérieurs et à
+    // cheval ; dehors : extérieurs et à cheval), superposés comme ses peintures
+    const traces_bord = (traces, cote) => (Array.isArray(traces) ? traces : []).filter(trace =>
+    {
+        const position = trace?.position ?? 'interieur'
+        return trace?.visible !== false && Number(trace?.opacite ?? 1) > 0 && Number(trace?.epaisseur ?? 1) > 0
+            && (cote === 'dedans' ? position !== 'exterieur' : position !== 'interieur')
+    })
+
     // Variables à poser sur un cadre (ou les poignées) pour le fond de son nœud : rien si son
-    // vif (celui du site, ou celui de la teinte d un autre, en OKLab) s y voit assez
+    // vif (celui du site, ou celui de la teinte d un autre, en OKLab) s y voit assez. Le cadre
+    // est à cheval sur le bord : dedans, il passe sur les tracés du nœud qui le couvrent,
+    // par-dessus son fond ; dehors, sur ses tracés extérieurs, par-dessus le fond de son
+    // parent, qui ne compte qu avec eux. Boue ou crème, d après ce qu il y a dehors
     const contraste_cadre = (element, vif = null) =>
     {
         const site = element?.isConnected && $document_atelier ? lire_couleurs_site() : null
         if (!site)
             return {}
-        if (ecart(oklab(fond_noeud(element, site.theme)), vif ?? site.vif) >= ECART_CADRE_MIN)
+        const traces     = lire_noeud($document_atelier, element.dataset.id, 'traces')
+        const exterieurs = traces_bord(traces, 'dehors')
+        const parent     = element.parentElement?.closest('.noeud')
+        const dedans     = $superposer_couleurs($composer_peintures(traces_bord(traces, 'dedans')), fond_noeud(element, site.theme))
+        const dehors     = $superposer_couleurs($composer_peintures(exterieurs), parent ? fond_noeud(parent, site.theme) : site.theme)
+        const proche     = (couleur) => ecart(oklab(couleur), vif ?? site.vif) < ECART_CADRE_MIN
+        if (!proche(dedans) && !(exterieurs.length && proche(dehors)))
             return {}
-        const parent = element.parentElement?.closest('.noeud')
-        const fond   = oklab(parent ? fond_noeud(parent, site.theme) : site.theme)
-        return ecart(fond, { l: 0, a: 0, b: 0 }) < ECART_NOIR_MIN
+        return ecart(oklab(dehors), { l: 0, a: 0, b: 0 }) < ECART_NOIR_MIN
             ? { '--c-cadre': 'var(--c-creme)', '--f-poignee': 'var(--c-vif)' }
             : { '--c-cadre': 'var(--c-boue)' }
     }

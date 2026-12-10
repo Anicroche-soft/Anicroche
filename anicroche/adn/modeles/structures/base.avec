@@ -322,6 +322,9 @@
             height : style.height,
             rotate : `${degres}deg`
         })
+        // Le nom passe au-dessus des tracés extérieurs de la boîte (voir ombres_traces)
+        const debord = boite.style.getPropertyValue('--debord-traces')
+        debord ? nom.style.setProperty('--debord-traces', debord) : nom.style.removeProperty('--debord-traces')
         Object.assign(ancre.style, {
             left   : `${ANCRES_NOM[cote][0]}%`,
             top    : `${ANCRES_NOM[cote][1]}%`,
@@ -347,10 +350,15 @@
     // rognage ne coupe pas, la part intérieure en ombre intérieure de son calque des tracés
     // (.traces-noeud, voir noeud-document), par-dessus son contenu. Une ombre s étale d autant
     // que son épaisseur : chaque tracé couvre celles du dessous, et un plus large dépasse d un
-    // plus fin. Le premier de la liste au-dessus, comme la première ombre
+    // plus fin. Le premier de la liste au-dessus, comme la première ombre. Debord : épaisseur
+    // de la plus large part extérieure ; parts : les parts extérieures, pour image_traces.
+    // Avec des parts extérieures, le calque des tracés déborde du nœud d un demi-pixel de
+    // l écran (--recouvrement-traces), dont ses ombres s étalent en plus : deux dessins qui
+    // s arrêtent au même bord, au milieu d un pixel, ne le couvrent pas tout à fait, et une
+    // ligne paraîtrait entre les deux moitiés d un tracé centré (son rognage la laisse)
     const ombres_traces = (traces) =>
     {
-        const ombres = { exterieures: [], interieures: [] }
+        const ombres = { exterieures: [], interieures: [], debord: 0, parts: [] }
         for (const trace of peintures_visibles(traces))
         {
             const epaisseur = Math.max(0, Number(trace.epaisseur ?? 1)) || 0
@@ -360,11 +368,66 @@
             const dehors    = trace.position === 'exterieur' ? epaisseur : trace.position === 'centre' ? epaisseur / 2 : 0
             const dedans    = epaisseur - dehors
             if (dehors)
+            {
                 ombres.exterieures.push(`0 0 0 ${px(dehors)} ${couleur}`)
+                ombres.parts.push({ dehors, couleur: trace.couleur, opacite: opacite_peinture(trace), extremites: trace.extremites ?? 'carres' })
+            }
+            ombres.debord = Math.max(ombres.debord, dehors)
             if (dedans)
-                ombres.interieures.push(`inset 0 0 0 ${px(dedans)} ${couleur}`)
+                ombres.interieures.push(`inset 0 0 0 calc(${px(dedans)} + var(--recouvrement-traces)) ${couleur}`)
         }
         return ombres
+    }
+
+    // Angles d un tracé hors d une boîte (extrémités : carres, arrondis ou biseautes). Ceux d un
+    // angle arrondi de la boîte s arrondissent toujours, autour du même centre ; ceux d un angle
+    // vif sont carrés (ce que dessine une ombre), arrondis d autant que la part extérieure du
+    // tracé, ou biseautés (coupés en biais). Le dedans d un tracé
+    // ne change pas : un angle intérieur reste vif
+    const ANGLES_NOEUD = [ 'haut_gauche', 'haut_droite', 'bas_droite', 'bas_gauche' ]
+
+    const rayons_noeud = (noeud) => ANGLES_NOEUD.map(angle => Math.max(0, Number(noeud[`rayon_${angle}`]) || 0))
+
+    const ombres_suffisent = (parts, rayons) => rayons.every(rayon => rayon > 0) || parts.every(part => part.extremites === 'carres')
+
+    // Sinon, les parts extérieures sont dessinées dans une image de bordure (border-image), que
+    // le rognage du nœud ne coupe pas non plus, sous son contenu comme une ombre : une image SVG
+    // découpée en neuf, d un pixel du document par unité, dont les coins (débord et plus grand
+    // rayon, arrondis à l unité au-dessus : une découpe entre deux unités fait disparaître les
+    // côtés dans Chrome) gardent leur forme et dont les côtés s étirent. Chaque part y est l anneau entre le
+    // bord de la boîte et ce bord agrandi de son épaisseur, la première au-dessus
+    const image_traces = (parts, rayons) =>
+    {
+        const debord  = Math.max(...parts.map(part => part.dehors))
+        const tranche = Math.ceil(debord + Math.max(...rayons))
+        const cote    = 2 * tranche + 1
+        const nombre  = (valeur) => String(Math.round(valeur * 1000) / 1000)
+        // Contour de la boîte agrandi de e (0 : la boîte), dans le sens des aiguilles d une
+        // montre : chaque angle commence et finit à sa coupe (distance au coin vif)
+        const contour = (e, extremites) =>
+        {
+            const [ x0, y0, x1, y1 ] = [ debord - e, debord - e, cote - debord + e, cote - debord + e ]
+            const angles = rayons.map(rayon => rayon > 0 ? { coupe: rayon + e, arc: true }
+                : !e || extremites === 'carres' ? { coupe: 0, arc: false }
+                : { coupe: e, arc: extremites === 'arrondis' })
+            const vers = ({ coupe, arc }, x, y) => !coupe ? '' : arc ? `A${nombre(coupe)} ${nombre(coupe)} 0 0 1 ${nombre(x)} ${nombre(y)}` : `L${nombre(x)} ${nombre(y)}`
+            const [ hg, hd, bd, bg ] = angles
+            return `M${nombre(x0 + hg.coupe)} ${nombre(y0)}`
+                + `H${nombre(x1 - hd.coupe)}${vers(hd, x1, y0 + hd.coupe)}`
+                + `V${nombre(y1 - bd.coupe)}${vers(bd, x1 - bd.coupe, y1)}`
+                + `H${nombre(x0 + bg.coupe)}${vers(bg, x0, y1 - bg.coupe)}`
+                + `V${nombre(y0 + hg.coupe)}${vers(hg, x0 + hg.coupe, y0)}Z`
+        }
+        const boite   = contour(0)
+        const anneaux = [ ...parts ].reverse().map(part =>
+            `<path fill="${part.couleur}" fill-opacity="${nombre(part.opacite)}" fill-rule="evenodd" d="${contour(part.dehors, part.extremites)}${boite}"/>`)
+        const svg     = `<svg xmlns="http://www.w3.org/2000/svg" width="${nombre(cote)}" height="${nombre(cote)}" viewBox="0 0 ${nombre(cote)} ${nombre(cote)}">${anneaux.join('')}</svg>`
+        return {
+            'border-image-source' : `url("data:image/svg+xml,${encodeURIComponent(svg)}")`,
+            'border-image-slice'  : nombre(tranche),
+            'border-image-width'  : px(tranche),
+            'border-image-outset' : px(debord)
+        }
     }
 
     // Superpose deux couleurs { rouge, vert, bleu (0 à 255), alpha (0 à 1) }, dessus sur dessous
@@ -483,8 +546,19 @@
         // Tracés (voir ombres_traces) : le calque des tracés passe au-dessus des enfants du nœud,
         // positionnés compris, sans sortir du nœud (isolation)
         const ombres = ombres_traces(noeud.traces)
+        const rayons = rayons_noeud(noeud)
         if (ombres.exterieures.length)
-            styles['box-shadow'] = ombres.exterieures.join(', ')
+            styles['--recouvrement-traces'] = 'calc(0.5px / var(--zoom-plan, 1))'
+        if (Array.isArray(noeud.traces))
+            styles['--rayons-traces'] = rayons.map(rayon => rayon > 0 ? `calc(${px(rayon)} + var(--recouvrement-traces))` : '0px').join(' ')
+        if (ombres.exterieures.length)
+        {
+            if (ombres_suffisent(ombres.parts, rayons))
+                styles['box-shadow'] = ombres.exterieures.join(', ')
+            else
+                Object.assign(styles, image_traces(ombres.parts, rayons))
+            styles['--debord-traces'] = px(ombres.debord)
+        }
         if (ombres.interieures.length)
         {
             styles['--traces-interieurs'] = ombres.interieures.join(', ')

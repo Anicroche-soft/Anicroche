@@ -1,0 +1,10 @@
+@style [
+    .icone-petite-croix {
+        width: 0.5rem;
+        height: 0.5rem;
+    }
+]
+
+# Croix de 8 × 8 (bouton à droite d un champ de réglage, qui retire le réglage)
+<svg .icone .icone-petite-croix viewBox="0 0 8 8">
+    <path d="M1 1L4 4M4 4L7 7M4 4L7 1M4 4L1 7" stroke-width="2">

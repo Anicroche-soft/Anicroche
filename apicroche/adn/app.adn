@@ -139,18 +139,21 @@ groupes_proprietes : {
     # Tracés d un nœud, le long de son bord (et de ses angles arrondis), superposés comme les
     # peintures : le premier de la liste s affiche au-dessus des autres. Chacun a sa couleur, son
     # épaisseur et sa position par rapport au bord : à l intérieur (par-dessus le contenu), à
-    # cheval ou à l extérieur ; ils n occupent pas de place. Le même groupe servira aux formes
-    # libres. Seulement des couleurs pour l instant
+    # cheval ou à l extérieur ; ils n occupent pas de place. Ses extrémités et ses angles sont
+    # carrés, arrondis ou biseautés (coupés en biais) : une boîte n a que des angles, et seuls
+    # ceux sans rayon en dépendent, hors d elle. Le même groupe servira aux formes libres.
+    # Seulement des couleurs pour l instant
     trace : {
         traces : {
             type   : liste
             champs : {
-                type      : { type : texte, valeurs : [ couleur ], defaut : couleur }
-                couleur   : { type : texte, defaut : "#000000" }
-                opacite   : { type : nombre, min : 0, max : 1, defaut : 1 }
-                visible   : { type : booleen, defaut : :) }
-                epaisseur : { type : nombre, min : 0, defaut : 1 }
-                position  : { type : texte, valeurs : [ interieur, centre, exterieur ], defaut : interieur }
+                type       : { type : texte, valeurs : [ couleur ], defaut : couleur }
+                couleur    : { type : texte, defaut : "#000000" }
+                opacite    : { type : nombre, min : 0, max : 1, defaut : 1 }
+                visible    : { type : booleen, defaut : :) }
+                epaisseur  : { type : nombre, min : 0, defaut : 1 }
+                position   : { type : texte, valeurs : [ interieur, centre, exterieur ], defaut : interieur }
+                extremites : { type : texte, valeurs : [ carres, arrondis, biseautes ], defaut : carres }
             }
         }
     }

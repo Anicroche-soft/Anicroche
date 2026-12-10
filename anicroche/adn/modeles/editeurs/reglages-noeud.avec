@@ -39,7 +39,7 @@
         margin-right: 1.5rem;
     }
 
-    /* Un tracé : sa couleur, puis son épaisseur ; séparé du suivant d un peu plus que ses lignes */
+    /* Un tracé : sa couleur, puis son épaisseur et ses extrémités ; séparé du suivant d un peu plus que ses lignes */
     .reglages-noeud .trace {
         gap: 0.5rem;
     }
@@ -60,6 +60,11 @@
 
     .reglages-noeud .grille-reglages > .choix-unique {
         grid-column: span 2;
+    }
+
+    /* Les extrémités d un tracé, à droite de son épaisseur */
+    .reglages-noeud .trace > .grille-reglages > .choix-unique {
+        grid-column: auto;
     }
 
     /* Un champ qui tient lieu de deux (le rayon commun des angles) prend les deux colonnes de
@@ -202,7 +207,8 @@
     }
 
     /* Bouton à droite d un champ : la flèche qui ouvre le menu des modes de la largeur ou de la
-       hauteur, la croix qui retire une limite */
+       hauteur, la croix qui retire une limite ; une icône de 8 × 8, centrée verticalement dans
+       le champ, contre son padding de droite */
     .reglages-noeud .champ-reglage > .bouton-champ {
         display: flex;
         flex: none;
@@ -233,9 +239,10 @@
         cursor: var(--curseur-interdit, not-allowed);
     }
 
-    /* Le repère d un champ qui se règle se glisse sur les côtés (voir glisser_valeur) : le
-       curseur de redimensionnement, sur toute la page pendant le glissement */
-    .reglages-noeud :is(.champ-reglage, .valeur-reglage):has(> input:not(:disabled)) > .repere-reglage {
+    /* Le repère d un champ qui se règle (son icône, ou le « % » de l opacité d une peinture) se
+       glisse sur les côtés (voir glisser_valeur) : le curseur de redimensionnement, sur toute la
+       page pendant le glissement */
+    .reglages-noeud :is(.champ-reglage, .valeur-reglage, .opacite-peinture):has(> input:not(:disabled)) > .repere-reglage {
         cursor: var(--curseur-redimensionnement, ew-resize);
     }
 
@@ -273,11 +280,9 @@
         stroke-width: inherit;
     }
 
-    /* Repère (X, Y ou icône) et unité (%) d un champ, estompés : un caractère en gras, centré
-       dans un carré de 16 pixels, comme une icône. Hors de * (dont --e-fonte), le pseudo-élément
-       de l unité prend sa graisse directement */
-    .reglages-noeud .repere-reglage,
-    .reglages-noeud .opacite-peinture::after {
+    /* Repère (X, Y, icône, ou unité % de l opacité d une peinture) d un champ, estompé : un
+       caractère en gras, centré dans un carré de 16 pixels, comme une icône */
+    .reglages-noeud .repere-reglage {
         display: flex;
         flex-shrink: 0;
         justify-content: center;
@@ -331,10 +336,6 @@
         flex-direction: row;
         align-items: center;
         gap: 0.5rem;
-    }
-
-    .reglages-noeud .opacite-peinture::after {
-        content: "%";
     }
 
     .reglages-noeud .opacite-peinture > input {
@@ -409,7 +410,8 @@
         taille       : liste_choix([ [ 'fixe', "Fixe" ], [ 'contenu', "Ajuster" ], [ 'contenant', "Remplir" ] ]),
         taille_libre : liste_choix([ [ 'fixe', "Fixe" ], [ 'contenant', "Remplir" ] ]),
         police       : liste_choix([ [ 'sans', "Sans" ], [ 'serif', "Serif" ], [ 'mono', "Mono" ] ]),
-        liste        : liste_choix([ [ 'aucune', "Aucune" ], [ 'puces', "Puces" ], [ 'numerotee', "Numérotée" ] ])
+        liste        : liste_choix([ [ 'aucune', "Aucune" ], [ 'puces', "Puces" ], [ 'numerotee', "Numérotée" ] ]),
+        extremites   : liste_choix([ [ 'carres', "Carré", 'icone-angle-carre' ], [ 'arrondis', "Arrondi", 'icone-angle-arrondi' ], [ 'biseautes', "Biseauté", 'icone-angle-biseaute' ] ])
     }
 
     const MARGES = [ 'marge_haut', 'marge_droite', 'marge_bas', 'marge_gauche' ]
@@ -679,9 +681,9 @@
     }
 
     // Liste de couleurs d un nœud (peintures, tracés) pour le panneau : ses éléments, avec leur
-    // opacité en pour cent, leur code hexadécimal et l icône de leur position (tracé), et ce que
-    // le format en laisse faire : en ajouter ou en retirer (selon leur nombre), régler leur
-    // opacité ou les masquer
+    // opacité en pour cent, leur code hexadécimal, l icône de leur position et leurs extrémités
+    // (tracé), et ce que le format en laisse faire : en ajouter ou en retirer (selon leur
+    // nombre), régler leur opacité ou leurs extrémités, ou les masquer
     const lire_liste = (propriete, valeur) =>
     {
         const elements = Array.isArray(valeur)
@@ -690,13 +692,15 @@
                 pourcentage      : Math.round(element.opacite * 100),
                 hexa             : hexa(element.couleur),
                 titre_visibilite : element.visible ? "Masquer" : "Afficher",
-                icone_position   : `icone-trace-${element.position ?? 'interieur'}`
+                icone_position   : `icone-trace-${element.position ?? 'interieur'}`,
+                extremites       : element.extremites ?? 'carres'
             }))
             : []
         const regles = propriete?.type === 'list' ? {
             ajout       : elements.length < (propriete.max_items ?? Infinity),
             suppression : elements.length > (propriete.min_items ?? 0),
             opacite     : propriete.fields.opacite?.fixed === null,
+            extremites  : propriete.fields.extremites?.fixed === null,
             visible     : propriete.fields.visible?.fixed === null
         } : {}
         return { elements, regles }
@@ -1147,6 +1151,15 @@
         const valeur = nombre()
         if (Number.isInteger(index))
             sur_liste((document, id) => document.list_update(id, 'traces', index, { epaisseur: valeur === null ? null : Math.max(0, valeur) }))
+    }
+
+    // Extrémités et angles d un tracé (choix nommé extremites_trace_<rang>)
+    $regler_extremites_trace = () =>
+    {
+        const index      = Number($event.target.name.replace(/^extremites_trace_/, ''))
+        const extremites = $event.target.value
+        if (Number.isInteger(index))
+            sur_liste((document, id) => document.list_update(id, 'traces', index, { extremites }))
     }
 
     // Menu de la position d un tracé (flèche du champ de son épaisseur)
@@ -1769,7 +1782,7 @@ $rangs_peintures  = $rangs_de($reglages_panneau, 'peintures')
 $rangs_traces     = $rangs_de($reglages_panneau, 'traces')
 
 # Icônes que des noms calculés affichent (action des rubriques, choix de la disposition)
-@preload [icone-noeud-autonome, icone-plus, icone-noeuds-desordonnes, icone-noeuds-verticaux, icone-noeuds-horizontaux, icone-largeur-fixe, icone-largeur-ajuster, icone-largeur-remplir, icone-hauteur-fixe, icone-hauteur-ajuster, icone-hauteur-remplir, icone-largeur-minimale, icone-largeur-maximale, icone-hauteur-minimale, icone-hauteur-maximale, icone-rayon, icone-rayon-haut-gauche, icone-rayon-haut-droite, icone-rayon-bas-droite, icone-rayon-bas-gauche, icone-point, icone-ecart-vertical-auto, icone-ecart-horizontal-auto, icone-ecart-vertical, icone-ecart-horizontal, icone-marges-horizontales, icone-marges-verticales, icone-marge-haute, icone-marge-droite, icone-marge-basse, icone-marge-gauche, icone-trace-interieur, icone-trace-centre, icone-trace-exterieur]
+@preload [icone-noeud-autonome, icone-plus, icone-noeuds-desordonnes, icone-noeuds-verticaux, icone-noeuds-horizontaux, icone-largeur-fixe, icone-largeur-ajuster, icone-largeur-remplir, icone-hauteur-fixe, icone-hauteur-ajuster, icone-hauteur-remplir, icone-largeur-minimale, icone-largeur-maximale, icone-hauteur-minimale, icone-hauteur-maximale, icone-rayon, icone-rayon-haut-gauche, icone-rayon-haut-droite, icone-rayon-bas-droite, icone-rayon-bas-gauche, icone-point, icone-ecart-vertical-auto, icone-ecart-horizontal-auto, icone-ecart-vertical, icone-ecart-horizontal, icone-marges-horizontales, icone-marges-verticales, icone-marge-haute, icone-marge-droite, icone-marge-basse, icone-marge-gauche, icone-trace-interieur, icone-trace-centre, icone-trace-exterieur, icone-angle-carre, icone-angle-arrondi, icone-angle-biseaute, icone-petite-fleche-depliable]
 
 <div .reglages-noeud @keydown="$quitter_valeur($event)">
     @if [! $reglages_panneau]
@@ -1861,7 +1874,7 @@ $rangs_traces     = $rangs_de($reglages_panneau, 'traces')
                                 >
                             @if [$reglages_panneau.disponibles.largeur_mode]
                                 <button .bouton-champ type="button" title="Mode de la largeur" aria-label="Mode de la largeur" aria-haspopup="menu" @click="$ouvrir_menu_taille($event, 'largeur')">
-                                    icone-fleche-depliable
+                                    icone-petite-fleche-depliable
                     @else
                         <div>
                     @if [$reglages_panneau.disponibles.hauteur | $reglages_panneau.disponibles.hauteur_mode]
@@ -1883,7 +1896,7 @@ $rangs_traces     = $rangs_de($reglages_panneau, 'traces')
                                 >
                             @if [$reglages_panneau.disponibles.hauteur_mode]
                                 <button .bouton-champ type="button" title="Mode de la hauteur" aria-label="Mode de la hauteur" aria-haspopup="menu" @click="$ouvrir_menu_taille($event, 'hauteur')">
-                                    icone-fleche-depliable
+                                    icone-petite-fleche-depliable
                     @else
                         <div>
                     @for-each [$ligne] of [$reglages_panneau.lignes_limites]
@@ -1989,11 +2002,11 @@ $rangs_traces     = $rangs_de($reglages_panneau, 'traces')
                             choix-grille ["Alignement", $reglages_panneau.alignement.cases, $selection : $reglages_panneau.alignement.selection, $action : $choisir_alignement, $action_double : $repartir_alignement]
                                 icone-alignement [$reglages_panneau.alignement.icone]
                         @if [$reglages_panneau.ecarts.vertical & ! $reglages_panneau.ecarts.blocs]
-                            champ-reglage-nombre ["Écart vertical", ecart_vertical, icone-ecart-vertical, $valeur : $reglages_panneau.valeurs.ecart_vertical, $mixte : $reglages_panneau.mixtes.ecart_vertical, $action : $regler_ecart, $min : 0, $automatique : [$reglages_panneau.ecart_principal = ecart_vertical & $reglages_panneau.valeurs.alignement_principal = reparti] ? :) : :(, $bouton : [$reglages_panneau.ecart_principal = ecart_vertical] ? $ouvrir_menu_ecart : :(, $icone_bouton : icone-fleche-depliable, $titre_bouton : "Mode de l'écart", $menu : :)]
+                            champ-reglage-nombre ["Écart vertical", ecart_vertical, icone-ecart-vertical, $valeur : $reglages_panneau.valeurs.ecart_vertical, $mixte : $reglages_panneau.mixtes.ecart_vertical, $action : $regler_ecart, $min : 0, $automatique : [$reglages_panneau.ecart_principal = ecart_vertical & $reglages_panneau.valeurs.alignement_principal = reparti] ? :) : :(, $bouton : [$reglages_panneau.ecart_principal = ecart_vertical] ? $ouvrir_menu_ecart : :(, $icone_bouton : icone-petite-fleche-depliable, $titre_bouton : "Mode de l'écart", $menu : :)]
                         @else-if [$reglages_panneau.ecarts.vertical]
                             champ-reglage-nombre ["Écart entre les blocs", ecart_vertical, icone-ecart-vertical, $valeur : $reglages_panneau.valeurs.ecart_vertical, $mixte : $reglages_panneau.mixtes.ecart_vertical, $action : $regler_ecart, $min : 0]
                         @if [$reglages_panneau.ecarts.horizontal]
-                            champ-reglage-nombre ["Écart horizontal", ecart_horizontal, icone-ecart-horizontal, $valeur : $reglages_panneau.valeurs.ecart_horizontal, $mixte : $reglages_panneau.mixtes.ecart_horizontal, $action : $regler_ecart, $min : 0, $automatique : [$reglages_panneau.ecart_principal = ecart_horizontal & $reglages_panneau.valeurs.alignement_principal = reparti] ? :) : :(, $bouton : [$reglages_panneau.ecart_principal = ecart_horizontal] ? $ouvrir_menu_ecart : :(, $icone_bouton : icone-fleche-depliable, $titre_bouton : "Mode de l'écart", $menu : :)]
+                            champ-reglage-nombre ["Écart horizontal", ecart_horizontal, icone-ecart-horizontal, $valeur : $reglages_panneau.valeurs.ecart_horizontal, $mixte : $reglages_panneau.mixtes.ecart_horizontal, $action : $regler_ecart, $min : 0, $automatique : [$reglages_panneau.ecart_principal = ecart_horizontal & $reglages_panneau.valeurs.alignement_principal = reparti] ? :) : :(, $bouton : [$reglages_panneau.ecart_principal = ecart_horizontal] ? $ouvrir_menu_ecart : :(, $icone_bouton : icone-petite-fleche-depliable, $titre_bouton : "Mode de l'écart", $menu : :)]
                 @if [$reglages_panneau.disponibles.marge_haut]
                     <div .grille-reglages>
                         @if [$marges_detaillees($reglages_panneau, $bascules_details)]
@@ -2037,8 +2050,10 @@ $rangs_traces     = $rangs_de($reglages_panneau, 'traces')
                             <input .couleur-peinture type="color" title="Couleur" value="$reglages_panneau.peintures[$rang].couleur" @click="$ouvrir_couleur($event)" @input="$regler_couleur($event, 'peintures', $rang)">
                             <input .hexa-peinture type="text" title="Code hexadécimal" aria-label="Code hexadécimal" maxlength="7" spellcheck="false" autocomplete="off" value="$reglages_panneau.peintures[$rang].hexa" @pointerdown="$entrer_valeur($event)" @change="$regler_hexa($event, 'peintures', $rang, $reglages_panneau.peintures[$rang].hexa)">
                             @if [$reglages_panneau.regles_peintures.opacite]
-                                <label .opacite-peinture title="Opacité">
-                                    <input type="number" aria-label="Opacité (%)" min="0" max="100" inputmode="numeric" value="$reglages_panneau.peintures[$rang].pourcentage" @pointerdown="$entrer_valeur($event)" @change="$regler_opacite($event, 'peintures', $rang)">
+                                <label .opacite-peinture title="Opacité" @pointerdown="$entrer_valeur($event)">
+                                    <input type="number" aria-label="Opacité (%)" min="0" max="100" inputmode="numeric" value="$reglages_panneau.peintures[$rang].pourcentage" @change="$regler_opacite($event, 'peintures', $rang)">
+                                    <span .repere-reglage aria-hidden="true">
+                                        "%"
                         @if [$reglages_panneau.regles_peintures.visible]
                             <button .bouton-peinture type="button" title="$reglages_panneau.peintures[$rang].titre_visibilite" @click="$basculer_element('peintures', $rang, $reglages_panneau.peintures[$rang].visible)">
                                 icone-oeil [$reglages_panneau.peintures[$rang].visible, $recadre : :)]
@@ -2047,7 +2062,7 @@ $rangs_traces     = $rangs_de($reglages_panneau, 'traces')
                                 icone-moins
 
         # Tracés : chacun sa couleur (comme une peinture), puis son épaisseur, avec l icône de sa
-        # position, que la flèche de son champ choisit
+        # position, que la flèche de son champ choisit, et à sa droite ses extrémités et angles
         @if [$reglages_panneau.disponibles.traces]
             rubrique [
                 "Tracé"
@@ -2067,8 +2082,10 @@ $rangs_traces     = $rangs_de($reglages_panneau, 'traces')
                                 <input .couleur-peinture type="color" title="Couleur" value="$reglages_panneau.traces[$rang].couleur" @click="$ouvrir_couleur($event)" @input="$regler_couleur($event, 'traces', $rang)">
                                 <input .hexa-peinture type="text" title="Code hexadécimal" aria-label="Code hexadécimal" maxlength="7" spellcheck="false" autocomplete="off" value="$reglages_panneau.traces[$rang].hexa" @pointerdown="$entrer_valeur($event)" @change="$regler_hexa($event, 'traces', $rang, $reglages_panneau.traces[$rang].hexa)">
                                 @if [$reglages_panneau.regles_traces.opacite]
-                                    <label .opacite-peinture title="Opacité">
-                                        <input type="number" aria-label="Opacité (%)" min="0" max="100" inputmode="numeric" value="$reglages_panneau.traces[$rang].pourcentage" @pointerdown="$entrer_valeur($event)" @change="$regler_opacite($event, 'traces', $rang)">
+                                    <label .opacite-peinture title="Opacité" @pointerdown="$entrer_valeur($event)">
+                                        <input type="number" aria-label="Opacité (%)" min="0" max="100" inputmode="numeric" value="$reglages_panneau.traces[$rang].pourcentage" @change="$regler_opacite($event, 'traces', $rang)">
+                                        <span .repere-reglage aria-hidden="true">
+                                            "%"
                             @if [$reglages_panneau.regles_traces.visible]
                                 <button .bouton-peinture type="button" title="$reglages_panneau.traces[$rang].titre_visibilite" @click="$basculer_element('traces', $rang, $reglages_panneau.traces[$rang].visible)">
                                     icone-oeil [$reglages_panneau.traces[$rang].visible, $recadre : :)]
@@ -2076,4 +2093,6 @@ $rangs_traces     = $rangs_de($reglages_panneau, 'traces')
                                 <button .bouton-peinture type="button" title="Supprimer" @click="$supprimer_element('traces', $rang)">
                                     icone-moins
                         <div .grille-reglages>
-                            champ-reglage-nombre ["Épaisseur", "epaisseur_trace_$rang", $reglages_panneau.traces[$rang].icone_position, $valeur : $reglages_panneau.traces[$rang].epaisseur, $action : $regler_epaisseur_trace, $min : 0, $bouton : $ouvrir_menu_position_trace, $icone_bouton : icone-fleche-depliable, $titre_bouton : "Position du tracé", $menu : :)]
+                            champ-reglage-nombre ["Épaisseur", "epaisseur_trace_$rang", $reglages_panneau.traces[$rang].icone_position, $valeur : $reglages_panneau.traces[$rang].epaisseur, $action : $regler_epaisseur_trace, $min : 0, $bouton : $ouvrir_menu_position_trace, $icone_bouton : icone-petite-fleche-depliable, $titre_bouton : "Position du tracé", $menu : :)]
+                            @if [$reglages_panneau.regles_traces.extremites]
+                                choix-unique ["Extrémités et angles", "extremites_trace_$rang", $choix_reglages.extremites, $action : $regler_extremites_trace, $valeur : $reglages_panneau.traces[$rang].extremites, $compact : :)]

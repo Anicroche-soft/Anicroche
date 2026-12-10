@@ -1,0 +1,10 @@
+@style [
+    .icone-petite-fleche-depliable {
+        width: 0.5rem;
+        height: 0.5rem;
+    }
+]
+
+# Flèche vers le bas de 8 × 8 (bouton à droite d un champ de réglage, qui ouvre un menu)
+<svg .icone .icone-petite-fleche-depliable viewBox="0 0 8 8">
+    <path d="M1 2.91498L2.58594 4.50092C3.36699 5.28196 4.63301 5.28196 5.41406 4.50092L7 2.91498">
