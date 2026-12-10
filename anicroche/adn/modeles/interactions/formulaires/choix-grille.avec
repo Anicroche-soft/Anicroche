@@ -90,7 +90,10 @@
     /* Choix en deux dimensions, au style des champs compacts de l atelier (voir choix-unique) :
        neuf cases en 3 × 3, chacune son icône (son titre en infobulle), et derrière les cases
        choisies (une seule, ou toute une ligne ou une colonne), un fond qui glisse de l une à
-       l autre ; ses angles sont arrondis, sauf contre un bord du champ */
+       l autre ; ses angles sont arrondis, sauf contre un bord du champ. Le contenu passé en
+       @stud (une icône) glisse avec lui, par-dessus, à sa taille et sans le rogner ; il
+       trouve la taille d une case, qui ne s anime pas, dans --l-case-choix et --h-case-choix
+       (la grille est un conteneur de requêtes en largeur) */
     .choix-grille {
         --l-ecart: 0;
     }
@@ -110,26 +113,26 @@
 
         display: grid;
         grid-template-columns: repeat(3, minmax(0, 1fr));
-        grid-template-rows: repeat(3, 1.5rem);
+        grid-template-rows: repeat(3, var(--h-case-choix));
+
+        container-type: inline-size;
 
         border: 0.125rem solid color-mix(in oklch, var(--c-inverse) 50%, transparent);
         border-radius: 0.5rem;
 
+        --l-case-choix:   calc(100cqw / 3);
+        --h-case-choix:   1.5rem;
         --r-choix-grille: 0.375rem;
         --c-focus: var(--c-inverse);
     }
 
-    .choix-grille > div::before {
+    .choix-grille > div::before,
+    .choix-grille .icone-choix {
         position: absolute;
         left: calc(var(--colonne, 0) * 100% / 3);
         top: calc(var(--ligne, 0) * 100% / 3);
         width: calc(var(--colonnes, 1) * 100% / 3);
         height: calc(var(--lignes, 1) * 100% / 3);
-
-        content: "";
-
-        border-radius: var(--r-hg, 0rem) var(--r-hd, 0rem) var(--r-bd, 0rem) var(--r-bg, 0rem);
-        background: var(--f-fond);
 
         transition:
             left var(--d-animation), top var(--d-animation),
@@ -137,12 +140,36 @@
             border-radius var(--d-animation), opacity var(--d-animation);
 
         pointer-events: none;
+    }
+
+    .choix-grille > div::before {
+        content: "";
+
+        border-radius: var(--r-hg, 0rem) var(--r-hd, 0rem) var(--r-bd, 0rem) var(--r-bg, 0rem);
+        background: var(--f-fond);
 
         --f-fond: color-mix(in oklch, var(--c-inverse) 50%, transparent);
     }
 
-    .choix-grille > div.sans-choix::before {
+    .choix-grille > div.sans-choix::before,
+    .choix-grille > div.sans-choix > .icone-choix {
         opacity: 0;
+    }
+
+    /* Icône des cases choisies, aux couleurs d une case choisie */
+    .choix-grille .icone-choix {
+        z-index: 2;
+
+        display: flex;
+        justify-content: center;
+        align-items: center;
+
+        --c-flux: var(--c-analogue);
+    }
+
+    .choix-grille .icone-choix > .icone {
+        width: 100%;
+        height: 100%;
     }
 
     .choix-grille .case-choix {
@@ -191,7 +218,10 @@
 
 # Choix en deux dimensions : $cases, les neuf cases de la grille 3 × 3, ligne par ligne
 # ({ titre, icone, icone_choisie } : noms des modèles d icône, à précharger par @preload chez
-# l appelant, celle d une case non choisie et celle d une case choisie) ; $selection, le
+# l appelant, celle d une case non choisie et, facultative, celle d une case choisie) ; en
+# @stud, une icône posée sur toutes les cases choisies, qui les suit d un choix à l autre
+# (étirée sur leur rectangle : à elle de garder sa taille et de laisser voir ce qui en
+# sort ; la taille d une case dans --l-case-choix et --h-case-choix, voir icone-alignement) ; $selection, le
 # rectangle des cases choisies ({ colonne, ligne, colonnes, lignes }, une case, ou toute une
 # ligne ou une colonne), ou :o sans choix ; $action(rang, evenement) au clic sur une case
 # (rang de 0 à 8), $action_double(rang, evenement) à son double clic (après les deux clics).
@@ -209,6 +239,8 @@
         @click="$garder_focus_grille($event)"
         @keydown="$naviguer_choix_grille($event)"
     >
+        <div .icone-choix aria-hidden="true">
+            @stud
         @for-each [$rang, $case] of [$cases]
             <button
                 .case-choix
@@ -225,6 +257,7 @@
                 [$action_double] ? @dblclick="$action_double($rang, $event)"
             >
                 @if [$case_choisie($selection, $rang)]
-                    @model ["-$case.icone_choisie"]
+                    @if [$case.icone_choisie]
+                        @model ["-$case.icone_choisie"]
                 @else
                     @model ["-$case.icone"]

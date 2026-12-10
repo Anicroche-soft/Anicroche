@@ -492,6 +492,7 @@
 
     .page-atelier .carte-droite {
         right: 0.5rem;
+        gap: 1rem;
     }
 
     .page-atelier .carte-atelier > .defilement {
@@ -571,8 +572,8 @@
         gap: 0.5rem;
     }
 
-    /* La marge intérieure des défilements (1rem) déborde sur la rubrique du bas, à 0.75rem :
-       placée, elle passe au-dessus et son zoom reste cliquable */
+    /* La marge intérieure des défilements (1rem) déborde sur la rubrique du bas : placée, elle
+       passe au-dessus et son zoom reste cliquable */
     .page-atelier .carte-atelier > .pied-atelier {
         position: relative;
     }
