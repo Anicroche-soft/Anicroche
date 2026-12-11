@@ -326,7 +326,7 @@
         --c-noir-trans:  oklch(0.00 0.00 0 / var(--p-trans));
         --c-blanc-trans: oklch(1.00 0.00 0 / var(--p-trans));
 
-        --c-boue:  oklch(0.25 calc(var(--s-theme) / 20) var(--t-theme));
+        --c-boue:  oklch(0.20 calc(var(--s-theme) / 20) var(--t-theme));
         --c-creme: oklch(0.95 calc(var(--s-theme) / 20) var(--t-theme));
 
         --c-boue-trans:  oklch(0.25 calc(var(--s-theme) / 20) var(--t-theme) / var(--p-trans));
