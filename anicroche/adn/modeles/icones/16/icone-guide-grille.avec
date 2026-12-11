@@ -1,0 +1,10 @@
+@style [
+    .icone-guide-grille {
+        width: 1rem;
+        height: 1rem;
+    }
+]
+
+# Guide en grille : deux lignes verticales et deux horizontales
+<svg .icone .icone-guide-grille viewBox="0 0 16 16">
+    <path d="M5 5L1 5M5 5V1M5 5L11 5M5 5V11M15 5L11 5M11 5V1M11 5V11M5 11V15M5 11H1M5 11L11 11M15 11H11M11 11V15">

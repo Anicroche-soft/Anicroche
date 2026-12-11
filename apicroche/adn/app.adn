@@ -157,6 +157,27 @@ groupes_proprietes : {
             }
         }
     }
+    # Guides d un nœud qui peut avoir des enfants, aides à la mise en page qui ne s affichent qu à
+    # l édition, dans l atelier, superposés comme les peintures : le premier de la liste s affiche
+    # au-dessus des autres. Chacun a sa couleur (remplacée, là où il passe sur un fond trop
+    # proche d elle, par une couleur qui s y voit), sa forme (grille, lignes verticales, lignes
+    # horizontales ou points à leurs croisements), son écart entre deux lignes, depuis le coin
+    # en haut à gauche du nœud, et sa place : devant ses enfants ou derrière eux. Maj et une flèche déplacent un nœud de l écart du premier guide
+    # visible de son parent dont les lignes croisent ce sens (16 sans guide)
+    guide : {
+        guides : {
+            type   : liste
+            champs : {
+                type    : { type : texte, valeurs : [ couleur ], defaut : couleur }
+                couleur : { type : texte, defaut : "#ff0000" }
+                opacite : { type : nombre, min : 0, max : 1, defaut : 0.25 }
+                visible : { type : booleen, defaut : :) }
+                forme   : { type : texte, valeurs : [ grille, verticales, horizontales, points ], defaut : grille }
+                ecart   : { type : nombre, min : 1, defaut : 16 }
+                devant  : { type : booleen, defaut : :) }
+            }
+        }
+    }
     # Typographie d un texte, que ses portions peuvent remplacer (marques police, taille, interligne)
     typographie : {
         police       : { type : texte, valeurs : [ sans, serif, mono ], defaut : sans }
@@ -170,7 +191,7 @@ types_noeuds : {
     boite : {
         libelle : Boîte
         # Son nom s affiche aussi au-dessus d elle, dans une toile, à l édition
-        groupes : [ identite, disposition, position, taille, angles, espacements, debordement, peinture, trace ]
+        groupes : [ identite, disposition, position, taille, angles, espacements, debordement, peinture, trace, guide ]
         enfants : [ boite, texte ]
         defauts : {
             largeur_mode : fixe
@@ -223,6 +244,7 @@ types_formats : {
                 ecart_horizontal      : { valeur : 12 }
                 rogner                : { valeur : :( }
                 peintures             : { valeur : [] }
+                guides                : { valeur : [] }
             }
             texte : {
                 contenu : {
@@ -269,6 +291,7 @@ types_formats : {
                 ecart_horizontal      : { valeur : 12 }
                 rogner                : { valeur : :( }
                 peintures             : { valeur : [] }
+                guides                : { valeur : [] }
             }
             texte : {
                 # La police, la taille et l interligne du texte sont imposés, même à une portion
@@ -326,6 +349,11 @@ types_formats : {
                         opacite : { valeur : 1 }
                         visible : { valeur : :) }
                     }
+                }
+                # Les points qui couvraient le fond d une toile, avant les guides : gris, sur une
+                # toile claire comme sombre (voir la couleur de remplacement des guides)
+                guides           : {
+                    defaut : [ { forme : points, couleur : "#808080", opacite : 0.8, ecart : 24 } ]
                 }
                 enfants          : {
                     positionne   : { valeur : :( }

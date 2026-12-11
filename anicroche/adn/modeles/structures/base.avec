@@ -2029,10 +2029,11 @@
     }
 
     // Flèches (hors d un texte ou d un champ en cours d édition) : un nœud positionné se
-    // déplace d un pixel (de dix avec Maj) ; un nœud dans le flux change de place parmi ses frères
-    // dans le flux. Sur l axe de son parent, il passe le frère voisin ; sur l autre axe (lignes
-    // ou colonnes renvoyées à la ligne), il prend la place du frère le plus proche dans la ligne
-    // voisine, ce qui peut le faire passer plusieurs frères
+    // déplace d un pixel (avec Maj, de l écart d un guide de son parent, voir pas_guides) ; un
+    // nœud dans le flux change de place parmi ses frères dans le flux. Sur l axe de son parent,
+    // il passe le frère voisin ; sur l autre axe (lignes ou colonnes renvoyées à la ligne), il
+    // prend la place du frère le plus proche dans la ligne voisine, ce qui peut le faire passer
+    // plusieurs frères
     const FLECHES = {
         arrowleft  : { dx: -1, dy: 0 },
         arrowright : { dx: 1, dy: 0 },
@@ -2040,7 +2041,21 @@
         arrowdown  : { dx: 0, dy: 1 }
     }
 
-    // Plusieurs nœuds sélectionnés : seuls les positionnés se déplacent, ensemble
+    // Grand pas sur chaque axe dans un parent : l écart de son premier guide visible dont les
+    // lignes croisent ce sens (grille ou points, lignes verticales pour aller à gauche ou à
+    // droite, horizontales pour monter ou descendre), sinon PAS_SANS_GUIDE
+    const PAS_SANS_GUIDE = 16
+
+    const pas_guides = (document, id_parent) =>
+    {
+        const guides = (document.trame.read(document.doc, id_parent, 'guides') ?? [])
+            .filter(guide => guide?.visible !== false && Number(guide?.ecart) > 0)
+        const pas    = (formes) => Number(guides.find(guide => formes.includes(guide.forme))?.ecart ?? PAS_SANS_GUIDE)
+        return { x: pas([ 'grille', 'points', 'verticales' ]), y: pas([ 'grille', 'points', 'horizontales' ]) }
+    }
+
+    // Plusieurs nœuds sélectionnés : seuls les positionnés se déplacent, ensemble (du grand pas
+    // du parent du nœud principal)
     const deplacer_selection = (fleche, grand_pas) =>
     {
         const { document, id, ids = [] } = $selection_edition ?? {}
@@ -2052,16 +2067,16 @@
         const positionnes = ids.filter(autre => $noeud_positionne(document, autre))
         if (ids.length > 1 || positionnes.length)
         {
-            const pas = grand_pas ? 10 : 1
+            const pas = grand_pas ? pas_guides(document, noeud.parent.id) : { x: 1, y: 1 }
             document.doc.transact(() =>
             {
                 for (const autre of positionnes)
                 {
                     const carte = document.doc.getMap('nodes').get(autre)
                     if (fleche.dx)
-                        carte?.set('x', (lire(autre, 'x') ?? 0) + fleche.dx * pas)
+                        carte?.set('x', (lire(autre, 'x') ?? 0) + fleche.dx * pas.x)
                     if (fleche.dy)
-                        carte?.set('y', (lire(autre, 'y') ?? 0) + fleche.dy * pas)
+                        carte?.set('y', (lire(autre, 'y') ?? 0) + fleche.dy * pas.y)
                 }
             })
             return

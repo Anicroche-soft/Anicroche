@@ -34,17 +34,19 @@
        dans la grille de Disposition, ou de ceux d une peinture (une peinture sans bouton, comme
        celle d une toile, laisse la même place). Une case à cocher, dont le texte n est pas un
        champ, va jusqu au bout */
-    .reglages-noeud .rubrique > :not(.entete-rubrique, .grille-reglages, .ligne-peinture, .trace, .case-a-cocher),
-    .reglages-noeud :is(.rubrique, .trace) > .ligne-peinture:not(:has(.bouton-peinture)) {
+    .reglages-noeud .rubrique > :not(.entete-rubrique, .grille-reglages, .ligne-peinture, .trace, .guide, .case-a-cocher),
+    .reglages-noeud :is(.rubrique, .trace, .guide) > .ligne-peinture:not(:has(.bouton-peinture)) {
         margin-right: 1.5rem;
     }
 
-    /* Un tracé : sa couleur, puis son épaisseur et ses extrémités ; séparé du suivant d un peu plus que ses lignes */
-    .reglages-noeud .trace {
+    /* Un tracé : sa couleur, puis son épaisseur et ses extrémités ; un guide : sa couleur, puis
+       son écart ; séparés du suivant d un peu plus que leurs lignes */
+    .reglages-noeud :is(.trace, .guide) {
         gap: 0.5rem;
     }
 
-    .reglages-noeud .trace + .trace {
+    .reglages-noeud .trace + .trace,
+    .reglages-noeud .guide + .guide {
         margin-top: 0.5rem;
     }
 
@@ -533,7 +535,7 @@
     }
 
     // Les réglages qui ouvrent une rubrique : sans aucun, le format impose la mise en page
-    const RUBRIQUES = [ 'direction', 'retour_ligne', 'positionne', 'x', 'largeur_mode', 'hauteur_mode', 'marge_haut', 'ecart_vertical', 'rogner', 'peintures', 'traces', 'rotation', 'rayon_haut_gauche' ]
+    const RUBRIQUES = [ 'direction', 'retour_ligne', 'positionne', 'x', 'largeur_mode', 'hauteur_mode', 'marge_haut', 'ecart_vertical', 'rogner', 'peintures', 'traces', 'guides', 'rotation', 'rayon_haut_gauche' ]
 
     // Réglages lus pour le panneau, ou null sans sélection (ou si les nœuds ont disparu) : ceux
     // du nœud sélectionné, ou ceux que plusieurs ont en commun (voir fusionner_reglages)
@@ -680,9 +682,9 @@
         }
     }
 
-    // Liste de couleurs d un nœud (peintures, tracés) pour le panneau : ses éléments, avec leur
-    // opacité en pour cent, leur code hexadécimal, l icône de leur position et leurs extrémités
-    // (tracé), et ce que le format en laisse faire : en ajouter ou en retirer (selon leur
+    // Liste de couleurs d un nœud (peintures, tracés, guides) pour le panneau : ses éléments,
+    // avec leur opacité en pour cent, leur code hexadécimal, l icône de leur position et leurs
+    // extrémités (tracé), l icône de leur forme (guide), et ce que le format en laisse faire : en ajouter ou en retirer (selon leur
     // nombre), régler leur opacité ou leurs extrémités, ou les masquer
     const lire_liste = (propriete, valeur) =>
     {
@@ -693,7 +695,8 @@
                 hexa             : hexa(element.couleur),
                 titre_visibilite : element.visible ? "Masquer" : "Afficher",
                 icone_position   : `icone-trace-${element.position ?? 'interieur'}`,
-                extremites       : element.extremites ?? 'carres'
+                extremites       : element.extremites ?? 'carres',
+                icone_forme      : `icone-guide-${element.forme ?? 'grille'}`
             }))
             : []
         const regles = propriete?.type === 'list' ? {
@@ -770,16 +773,20 @@
             .map(([ nom, propriete ]) => [ nom, propriete.values ]))
 
 
-        // Peintures et tracés, avec leur opacité en pour cent (et pour un tracé, l icône de sa
-        // position), et ce que le format en laisse faire (voir lire_liste)
+        // Peintures, tracés et guides, avec leur opacité en pour cent (et pour un tracé, l icône de
+        // sa position, pour un guide, celle de sa forme), et ce que le format en laisse faire
+        // (voir lire_liste)
         const { elements: peintures, regles: regles_peintures } = lire_liste(proprietes.peintures, valeurs.peintures)
         const { elements: traces, regles: regles_traces }       = lire_liste(proprietes.traces, valeurs.traces)
+        const { elements: guides, regles: regles_guides }       = lire_liste(proprietes.guides, valeurs.guides)
 
         return {
             peintures,
             regles_peintures,
             traces,
             regles_traces,
+            guides,
+            regles_guides,
             choix_largeur : choix_taille(libre, permises.largeur_mode),
             choix_hauteur : choix_taille(libre, permises.hauteur_mode),
             id           : noeud.id,
@@ -796,8 +803,8 @@
     }
 
     // Plusieurs nœuds : les réglages qu ils ont tous, une valeur qui diffère de l un à l autre
-    // étant vide (mixtes) ; leurs peintures et leurs tracés, s ils sont les mêmes (une peinture
-    // ou un tracé ajouté remplace sinon ceux de chacun)
+    // étant vide (mixtes) ; leurs peintures, leurs tracés et leurs guides, s ils sont les mêmes
+    // (une peinture, un tracé ou un guide ajouté remplace sinon ceux de chacun)
     const fusionner_reglages = (lus, id) =>
     {
         const egales  = (a, b) => JSON.stringify(a) === JSON.stringify(b)
@@ -838,6 +845,7 @@
         return {
             ...fusionner_liste('peintures'),
             ...fusionner_liste('traces'),
+            ...fusionner_liste('guides'),
             choix_largeur : choix_taille(libre_un, permises.largeur_mode),
             choix_hauteur : choix_taille(libre_un, permises.hauteur_mode),
             id,
@@ -1076,8 +1084,8 @@
     }
 
     $regler_case   = () => regler({ [nom_reglage()]: $event.target.checked })
-    // Peintures (liste peintures du groupe peinture) et tracés (liste traces du groupe trace) :
-    // le premier de la liste s affiche au-dessus ; un nouveau s ajoute en haut. L événement est
+    // Peintures (liste peintures du groupe peinture), tracés (liste traces du groupe trace) et
+    // guides (liste guides du groupe guide) : le premier de la liste s affiche au-dessus ; un nouveau s ajoute en haut. L événement est
     // passé par le gabarit (boucle des éléments), avec le nom de la liste
     const sur_liste = (action) =>
     {
@@ -1096,6 +1104,7 @@
     })
     $ajouter_peinture = () => ajouter('peintures')
     $ajouter_trace    = () => ajouter('traces')
+    $ajouter_guide    = () => ajouter('guides')
 
     // Sans élément encore (et non des éléments différents d un nœud à l autre), un clic sur le
     // titre de la rubrique en ajoute un, comme son bouton +
@@ -1177,6 +1186,38 @@
             icone  : `icone-trace-${position}`,
             actif  : (trace.position ?? 'interieur') === position,
             action : () => sur_liste((document, id) => document.list_update(id, 'traces', index, { position }))
+        })))
+    }
+
+    // Écart d un guide (champ nommé reglage-ecart_guide_<rang>), d au moins un pixel
+    const rang_guide = (nom) => Number(nom.replace(/^ecart_guide_/, ''))
+
+    $regler_ecart_guide = () =>
+    {
+        const index  = rang_guide(nom_reglage())
+        const valeur = nombre()
+        if (Number.isInteger(index))
+            sur_liste((document, id) => document.list_update(id, 'guides', index, { ecart: valeur === null ? null : Math.max(1, valeur) }))
+    }
+
+    // Place d un guide : devant les enfants du nœud ou derrière eux (bouton à droite de son écart)
+    $basculer_devant_guide = (index, devant) => sur_liste((document, id) => document.list_update(id, 'guides', index, { devant: !devant }))
+
+    // Menu de la forme d un guide (flèche du champ de son écart)
+    const FORMES_GUIDE = [ [ 'grille', "Grille" ], [ 'verticales', "Lignes verticales" ], [ 'horizontales', "Lignes horizontales" ], [ 'points', "Points" ] ]
+
+    $ouvrir_menu_forme_guide = (evenement, nom) =>
+    {
+        const index = rang_guide(nom)
+        const guide = $reglages_panneau?.guides?.[index]
+        if (!guide)
+            return
+        const champ = evenement.currentTarget.closest('.champ-reglage').getBoundingClientRect()
+        $ouvrir_menu_contextuel(champ.left, champ.bottom + 4, FORMES_GUIDE.map(([ forme, etiquette ]) => ({
+            etiquette,
+            icone  : `icone-guide-${forme}`,
+            actif  : (guide.forme ?? 'grille') === forme,
+            action : () => sur_liste((document, id) => document.list_update(id, 'guides', index, { forme }))
         })))
     }
 
@@ -1780,9 +1821,10 @@ $reglages_panneau = $lire_reglages($selection_edition, $version_edition)
 $texte_panneau    = $lire_texte($texte_actif, $version_texte, $selection_edition)
 $rangs_peintures  = $rangs_de($reglages_panneau, 'peintures')
 $rangs_traces     = $rangs_de($reglages_panneau, 'traces')
+$rangs_guides     = $rangs_de($reglages_panneau, 'guides')
 
 # Icônes que des noms calculés affichent (action des rubriques, choix de la disposition)
-@preload [icone-noeud-autonome, icone-plus, icone-noeuds-desordonnes, icone-noeuds-verticaux, icone-noeuds-horizontaux, icone-largeur-fixe, icone-largeur-ajuster, icone-largeur-remplir, icone-hauteur-fixe, icone-hauteur-ajuster, icone-hauteur-remplir, icone-largeur-minimale, icone-largeur-maximale, icone-hauteur-minimale, icone-hauteur-maximale, icone-rayon, icone-rayon-haut-gauche, icone-rayon-haut-droite, icone-rayon-bas-droite, icone-rayon-bas-gauche, icone-point, icone-ecart-vertical-auto, icone-ecart-horizontal-auto, icone-ecart-vertical, icone-ecart-horizontal, icone-marges-horizontales, icone-marges-verticales, icone-marge-haute, icone-marge-droite, icone-marge-basse, icone-marge-gauche, icone-trace-interieur, icone-trace-centre, icone-trace-exterieur, icone-angle-carre, icone-angle-arrondi, icone-angle-biseaute, icone-petite-fleche-depliable]
+@preload [icone-noeud-autonome, icone-plus, icone-noeuds-desordonnes, icone-noeuds-verticaux, icone-noeuds-horizontaux, icone-largeur-fixe, icone-largeur-ajuster, icone-largeur-remplir, icone-hauteur-fixe, icone-hauteur-ajuster, icone-hauteur-remplir, icone-largeur-minimale, icone-largeur-maximale, icone-hauteur-minimale, icone-hauteur-maximale, icone-rayon, icone-rayon-haut-gauche, icone-rayon-haut-droite, icone-rayon-bas-droite, icone-rayon-bas-gauche, icone-point, icone-ecart-vertical-auto, icone-ecart-horizontal-auto, icone-ecart-vertical, icone-ecart-horizontal, icone-marges-horizontales, icone-marges-verticales, icone-marge-haute, icone-marge-droite, icone-marge-basse, icone-marge-gauche, icone-trace-interieur, icone-trace-centre, icone-trace-exterieur, icone-angle-carre, icone-angle-arrondi, icone-angle-biseaute, icone-petite-fleche-depliable, icone-guide-grille, icone-guide-verticales, icone-guide-horizontales, icone-guide-points]
 
 <div .reglages-noeud @keydown="$quitter_valeur($event)">
     @if [! $reglages_panneau]
@@ -2096,3 +2138,49 @@ $rangs_traces     = $rangs_de($reglages_panneau, 'traces')
                             champ-reglage-nombre ["Épaisseur", "epaisseur_trace_$rang", $reglages_panneau.traces[$rang].icone_position, $valeur : $reglages_panneau.traces[$rang].epaisseur, $action : $regler_epaisseur_trace, $min : 0, $bouton : $ouvrir_menu_position_trace, $icone_bouton : icone-petite-fleche-depliable, $titre_bouton : "Position du tracé", $menu : :)]
                             @if [$reglages_panneau.regles_traces.extremites]
                                 choix-unique ["Extrémités et angles", "extremites_trace_$rang", $choix_reglages.extremites, $action : $regler_extremites_trace, $valeur : $reglages_panneau.traces[$rang].extremites, $compact : :)]
+
+        # Guides (dans l atelier seulement) : chacun sa couleur (comme une peinture), puis son
+        # écart, avec l icône de sa forme, que la flèche de son champ choisit, et à sa droite le
+        # bouton qui le place devant les enfants du nœud ou derrière eux
+        @if [$reglages_panneau.disponibles.guides]
+            rubrique [
+                "Guide"
+                $action       : [$reglages_panneau.regles_guides.ajout] ? $ajouter_guide : :(
+                $icone_action : icone-plus
+                $titre_action : [$reglages_panneau.guides_mixtes] ? "Remplacer les guides par un seul" : "Ajouter un guide (au-dessus des autres)"
+                $clic         : [$liste_vide($reglages_panneau, 'guides')] ? $ajouter_guide : :(
+                $vide         : [$liste_vide($reglages_panneau, 'guides')] ? :) : :(
+            ]
+                @if [$reglages_panneau.guides_mixtes]
+                    <p .listes-mixtes>
+                        "Cliquez sur + pour appliquer une valeur commune"
+                @for-each [$rang] of [$rangs_guides]
+                    <div .guide>
+                        <div .ligne-peinture [! $reglages_panneau.guides[$rang].visible] ? .masque>
+                            <div .champ-peinture @pointerdown="$appui_peinture($event)">
+                                <input .couleur-peinture type="color" title="Couleur" value="$reglages_panneau.guides[$rang].couleur" @click="$ouvrir_couleur($event)" @input="$regler_couleur($event, 'guides', $rang)">
+                                <input .hexa-peinture type="text" title="Code hexadécimal" aria-label="Code hexadécimal" maxlength="7" spellcheck="false" autocomplete="off" value="$reglages_panneau.guides[$rang].hexa" @pointerdown="$entrer_valeur($event)" @change="$regler_hexa($event, 'guides', $rang, $reglages_panneau.guides[$rang].hexa)">
+                                @if [$reglages_panneau.regles_guides.opacite]
+                                    <label .opacite-peinture title="Opacité" @pointerdown="$entrer_valeur($event)">
+                                        <input type="number" aria-label="Opacité (%)" min="0" max="100" inputmode="numeric" value="$reglages_panneau.guides[$rang].pourcentage" @change="$regler_opacite($event, 'guides', $rang)">
+                                        <span .repere-reglage aria-hidden="true">
+                                            "%"
+                            @if [$reglages_panneau.regles_guides.visible]
+                                <button .bouton-peinture type="button" title="$reglages_panneau.guides[$rang].titre_visibilite" @click="$basculer_element('guides', $rang, $reglages_panneau.guides[$rang].visible)">
+                                    icone-oeil [$reglages_panneau.guides[$rang].visible, $recadre : :)]
+                            @if [$reglages_panneau.regles_guides.suppression]
+                                <button .bouton-peinture type="button" title="Supprimer" @click="$supprimer_element('guides', $rang)">
+                                    icone-moins
+                        <div .grille-reglages>
+                            champ-reglage-nombre.champ-large ["Écart", "ecart_guide_$rang", $reglages_panneau.guides[$rang].icone_forme, $valeur : $reglages_panneau.guides[$rang].ecart, $action : $regler_ecart_guide, $min : 1, $bouton : $ouvrir_menu_forme_guide, $icone_bouton : icone-petite-fleche-depliable, $titre_bouton : "Forme du guide", $menu : :)]
+                            <button
+                                .bascule-reglage
+                                [$reglages_panneau.guides[$rang].devant] ? .active
+                                type="button"
+                                title="Devant le contenu"
+                                aria-label="Devant le contenu"
+                                [$reglages_panneau.guides[$rang].devant] ? aria-pressed="true"
+                                [! $reglages_panneau.guides[$rang].devant] ? aria-pressed="false"
+                                @click="$basculer_devant_guide($rang, $reglages_panneau.guides[$rang].devant)"
+                            >
+                                icone-guide-devant

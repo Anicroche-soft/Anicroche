@@ -1,0 +1,10 @@
+@style [
+    .icone-guide-verticales {
+        width: 1rem;
+        height: 1rem;
+    }
+]
+
+# Guide en lignes verticales
+<svg .icone .icone-guide-verticales viewBox="0 0 16 16">
+    <path d="M15 5L1 5M15 11L1 11">

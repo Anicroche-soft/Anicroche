@@ -20,6 +20,15 @@
         height: 100%;
     }
 
+    /* Guides des nœuds (voir placer_guides), par-dessus la toile, sous les cadres */
+    .page-atelier .toile-atelier > .guides-atelier {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        pointer-events: none;
+    }
+
     /* Outils de tracé (texte, boîte) : la toile vise (sauf pendant un déplacement de la vue), et la zone tracée en
        glissant s affiche à l échelle de l écran */
     .page-atelier .toile-atelier.outil-trace .plan-infini:not(.espace, .deplacement),
@@ -2902,6 +2911,371 @@
         poser(cadres.depot, derniers.depot)
     }
 
+    // ─── Guides ──────────────────────────────────────────────────────────────
+
+    // Guides des nœuds de la toile (liste guides, voir app.adn de l API), dessinés dans un canvas
+    // à la taille de l écran posé sur la toile (.guides-atelier), et redessinés seulement quand
+    // ce qu ils montrent change (vue, nœuds, réglages). Ceux d un nœud couvrent son contenu, dans
+    // les limites du nœud (et de ses parents qui rognent), mais pas les boîtes peintes par-dessus
+    // lui qui ne sont pas les siennes, ni ses boîtes descendantes pour un guide placé derrière ses
+    // enfants (devant faux ; un texte, sans fond, ne le cache pas) ; ceux de la racine d une toile, qui n a pas de taille,
+    // couvrent tout le plan. Leurs lignes partent du coin en haut à gauche du nœud et tournent
+    // avec lui ; à l intérieur d un nœud, celles qui tombent sur son bord ne sont pas tracées.
+    // Là où un guide passe sur le fond d une boîte (ou du nœud) trop proche de sa couleur, il
+    // prend une couleur de remplacement, de même teinte, plus claire sur un fond sombre et plus
+    // foncée sur un fond clair. Trop serrés à l écran, ils s estompent puis disparaissent (en
+    // pixels de l écran : lignes sous PAS_LIGNES, points sous PAS_POINTS). Les noms des boîtes
+    // restent lisibles : les guides ne passent pas dessous
+    const ECART_GUIDE_MIN = 0.2
+    const PAS_LIGNES      = [ 4, 8 ]
+    const PAS_POINTS      = [ 8, 12 ]
+    const RAYON_POINT     = 1
+    const DEMI_CLARTE     = 0.5
+
+    const ANGLES_NOEUD    = [ 'haut_gauche', 'haut_droite', 'bas_droite', 'bas_gauche' ]
+
+    let canvas_guides   = null
+    let brouillon       = null
+    let empreinte_guide = null
+
+    const guides_noeud = (document, id) => (lire_noeud(document, id, 'guides') ?? [])
+        .filter(guide => guide?.visible !== false && Number(guide?.ecart) > 0 && Number(guide?.opacite ?? 1) > 0
+            && $composer_peintures([ { ...guide, opacite: 1, visible: true } ]).alpha > 0)
+
+    // Nœuds de la toile dans l ordre où ils se peignent : un nœud, puis ses enfants dans le flux,
+    // dans l ordre, puis ses enfants positionnés, le premier au-dessus. Chacun avec sa place à
+    // l écran (centre, taille, angle en radians, rayons), son parent, s il rogne, le fond qu il
+    // montre (pour une boîte, voir fond_noeud), l opacité de ses propres peintures (ce qu il cache
+    // de ce qui est dessous) et ses guides. La racine d une toile, sans
+    // taille, est infinie : son origine est son point à l écran
+    const zones_guides = (document, plan, theme) =>
+    {
+        const zoom  = zoom_plan(plan)
+        const zones = []
+        const visiter = (noeud, parent) =>
+        {
+            const element = element_toile(noeud.id)
+            if (!element)
+                return
+            const rect    = element.getBoundingClientRect()
+            const taille  = $taille_noeud(element)
+            const echelle = zoom * echelle_noeud(element)
+            const infinie = noeud.id === 'root' && !taille.largeur && !taille.hauteur
+            const zone    = {
+                id      : noeud.id,
+                parent,
+                boite   : noeud.type !== 'texte',
+                infinie,
+                x       : rect.left + (infinie ? 0 : rect.width / 2),
+                y       : rect.top + (infinie ? 0 : rect.height / 2),
+                largeur : taille.largeur * echelle,
+                hauteur : taille.hauteur * echelle,
+                angle   : angle_ecran(document, element) * Math.PI / 180,
+                echelle,
+                rayons  : ANGLES_NOEUD.map(angle => Math.max(0, Number(lire_noeud(document, noeud.id, `rayon_${angle}`)) || 0) * echelle),
+                rogne   : !infinie && lire_noeud(document, noeud.id, 'rogner') === true,
+                fond    : fond_noeud(element, theme),
+                opacite : noeud.type === 'texte' ? 0 : $composer_peintures(lire_noeud(document, noeud.id, 'peintures')).alpha,
+                guides  : guides_noeud(document, noeud.id)
+            }
+            zones.push(zone)
+            const enfants = (noeud.children ?? []).map(enfant => ({ enfant, positionne: element_toile(enfant.id)?.style.position === 'absolute' }))
+            for (const { enfant } of enfants.filter(({ positionne }) => !positionne))
+                visiter(enfant, zone)
+            for (const { enfant } of enfants.filter(({ positionne }) => positionne).reverse())
+                visiter(enfant, zone)
+        }
+        const racine = arbre_guides(document).nodes.get('root')
+        if (racine)
+            visiter(racine, null)
+        return zones
+    }
+
+    // Arbre résolu du document, recalculé seulement quand sa structure ou ses réglages changent
+    // ($version_edition, voir editeur-source)
+    let arbre_retenu = null
+
+    const arbre_guides = (document) =>
+    {
+        if (arbre_retenu?.document !== document || arbre_retenu.version !== $version_edition)
+            arbre_retenu = { document, version: $version_edition, arbre: document.resolve() }
+        return arbre_retenu.arbre
+    }
+
+    const descend_de = (zone, ancetre) =>
+    {
+        for (let parent = zone.parent; parent; parent = parent.parent)
+            if (parent === ancetre)
+                return true
+        return false
+    }
+
+    // Coin en haut à gauche d une zone à l écran, et ses axes (unitaires)
+    const repere_zone = (zone) =>
+    {
+        const u = { x: Math.cos(zone.angle), y: Math.sin(zone.angle) }
+        const v = { x: -u.y, y: u.x }
+        if (zone.infinie)
+            return { x: zone.x, y: zone.y, u, v }
+        return {
+            x : zone.x - u.x * zone.largeur / 2 - v.x * zone.hauteur / 2,
+            y : zone.y - u.y * zone.largeur / 2 - v.y * zone.hauteur / 2,
+            u,
+            v
+        }
+    }
+
+    // Contour d une zone ajouté au chemin du contexte (en pixels de l écran) ; une zone infinie
+    // couvre le canvas
+    const tracer_zone = (contexte, zone, ecran) =>
+    {
+        if (zone.infinie)
+            return contexte.rect(ecran.left, ecran.top, ecran.width, ecran.height)
+        contexte.save()
+        contexte.translate(zone.x, zone.y)
+        contexte.rotate(zone.angle)
+        contexte.roundRect(-zone.largeur / 2, -zone.hauteur / 2, zone.largeur, zone.hauteur, zone.rayons)
+        contexte.restore()
+    }
+
+    // Rectangle droit qui contient une zone à l écran, borné par le canvas
+    const borne_zone = (zone, ecran) =>
+    {
+        if (zone.infinie)
+            return { gauche: ecran.left, haut: ecran.top, droite: ecran.right, bas: ecran.bottom }
+        const cos = Math.abs(Math.cos(zone.angle))
+        const sin = Math.abs(Math.sin(zone.angle))
+        const dx  = (zone.largeur * cos + zone.hauteur * sin) / 2
+        const dy  = (zone.largeur * sin + zone.hauteur * cos) / 2
+        return {
+            gauche : Math.max(ecran.left, zone.x - dx),
+            haut   : Math.max(ecran.top, zone.y - dy),
+            droite : Math.min(ecran.right, zone.x + dx),
+            bas    : Math.min(ecran.bottom, zone.y + dy)
+        }
+    }
+
+    // Couleur d un guide sur un fond : la sienne, ou sa couleur de remplacement si elle en est
+    // trop proche (écart dans OKLab), avec son opacité (alpha)
+    const couleur_guide = (guide, fond, alpha) =>
+    {
+        const couleur = $composer_peintures([ { ...guide, opacite: 1, visible: true } ])
+        const total   = Math.round(couleur.alpha * alpha * 1000) / 1000
+        const lab     = oklab(couleur)
+        const dessous = oklab(fond)
+        if (ecart(lab, dessous) >= ECART_GUIDE_MIN)
+            return `rgb(${Math.round(couleur.rouge)} ${Math.round(couleur.vert)} ${Math.round(couleur.bleu)} / ${total})`
+        const clarte = dessous.l < 0.5 ? Math.min(1, dessous.l + DEMI_CLARTE) : Math.max(0, dessous.l - DEMI_CLARTE)
+        return `oklab(${clarte} ${lab.a} ${lab.b} / ${total})`
+    }
+
+    // Visibilité d un guide selon son pas à l écran : nulle sous le premier seuil, entière au-delà
+    // du second
+    const estompe = (pas, [ min, max ]) => Math.min(1, Math.max(0, (pas - min) / (max - min)))
+
+    // Dessine des guides d une zone (le premier au-dessus) dans la partie de l écran borne,
+    // sur le fond donné. Une zone droite (sans rotation) a ses lignes posées sur les pixels de
+    // l appareil, d un pixel de l écran d épaisseur (arrondi)
+    const dessiner_guides = (contexte, zone, guides, fond, borne, ecran, densite) =>
+    {
+        const repere = repere_zone(zone)
+        const droite = Math.abs(Math.sin(zone.angle)) < 1e-6 && Math.cos(zone.angle) > 0
+        // Coins de la borne dans le repère de la zone
+        const coins  = [ [ borne.gauche, borne.haut ], [ borne.droite, borne.haut ], [ borne.droite, borne.bas ], [ borne.gauche, borne.bas ] ]
+            .map(([ x, y ]) => ({ u: (x - repere.x) * repere.u.x + (y - repere.y) * repere.u.y, v: (x - repere.x) * repere.v.x + (y - repere.y) * repere.v.y }))
+        const min_u  = Math.min(...coins.map(coin => coin.u))
+        const max_u  = Math.max(...coins.map(coin => coin.u))
+        const min_v  = Math.min(...coins.map(coin => coin.v))
+        const max_v  = Math.max(...coins.map(coin => coin.v))
+        const [ debut_u, fin_u ] = zone.infinie ? [ min_u, max_u ] : [ Math.max(0, min_u), Math.min(zone.largeur, max_u) ]
+        const [ debut_v, fin_v ] = zone.infinie ? [ min_v, max_v ] : [ Math.max(0, min_v), Math.min(zone.hauteur, max_v) ]
+        if (debut_u > fin_u || debut_v > fin_v)
+            return
+        // Rangs des lignes entre deux bornes, sans celles du bord d un nœud
+        const rangs = (debut, fin, pas, taille) =>
+        {
+            const liste = []
+            for (let rang = Math.ceil(debut / pas); rang * pas <= fin; rang++)
+                if (zone.infinie || (rang * pas > 1e-6 && rang * pas < taille - 1e-6))
+                    liste.push(rang * pas)
+            return liste
+        }
+        const epaisseur = Math.max(1, Math.round(densite))
+        const ecran_x   = (u, v) => repere.x + repere.u.x * u + repere.v.x * v
+        const ecran_y   = (u, v) => repere.y + repere.u.y * u + repere.v.y * v
+        const appareil  = (valeur, origine) => Math.round((valeur - origine) * densite)
+
+        for (const guide of [ ...guides ].reverse())
+        {
+            const pas    = Number(guide.ecart) * zone.echelle
+            const points = guide.forme === 'points'
+            const alpha  = estompe(pas, points ? PAS_POINTS : PAS_LIGNES) * Math.min(1, Math.max(0, Number(guide.opacite ?? 1)))
+            if (!alpha)
+                continue
+            const colonnes = [ 'grille', 'verticales', 'points' ].includes(guide.forme) ? rangs(debut_u, fin_u, pas, zone.largeur) : []
+            const lignes   = [ 'grille', 'horizontales', 'points' ].includes(guide.forme) ? rangs(debut_v, fin_v, pas, zone.hauteur) : []
+            contexte.fillStyle = couleur_guide(guide, fond, alpha)
+            contexte.beginPath()
+            if (droite)
+            {
+                // En pixels de l appareil, depuis le coin du canvas
+                contexte.setTransform(1, 0, 0, 1, 0, 0)
+                const decalage = Math.floor(epaisseur / 2)
+                const x0 = appareil(ecran_x(debut_u, 0), ecran.left)
+                const x1 = appareil(ecran_x(fin_u, 0), ecran.left)
+                const y0 = appareil(ecran_y(0, debut_v), ecran.top)
+                const y1 = appareil(ecran_y(0, fin_v), ecran.top)
+                if (points)
+                    for (const u of colonnes)
+                        for (const v of lignes)
+                        {
+                            const x = appareil(ecran_x(u, 0), ecran.left)
+                            const y = appareil(ecran_y(0, v), ecran.top)
+                            contexte.moveTo(x + RAYON_POINT * densite, y)
+                            contexte.arc(x, y, RAYON_POINT * densite, 0, 2 * Math.PI)
+                        }
+                else
+                {
+                    for (const u of colonnes)
+                        contexte.rect(appareil(ecran_x(u, 0), ecran.left) - decalage, y0, epaisseur, y1 - y0)
+                    for (const v of lignes)
+                        contexte.rect(x0, appareil(ecran_y(0, v), ecran.top) - decalage, x1 - x0, epaisseur)
+                }
+            }
+            else
+            {
+                // En pixels de l écran, dans le repère de la zone
+                contexte.setTransform(densite, 0, 0, densite, -ecran.left * densite, -ecran.top * densite)
+                contexte.translate(repere.x, repere.y)
+                contexte.rotate(zone.angle)
+                const trait = epaisseur / densite
+                if (points)
+                    for (const u of colonnes)
+                        for (const v of lignes)
+                        {
+                            contexte.moveTo(u + RAYON_POINT, v)
+                            contexte.arc(u, v, RAYON_POINT, 0, 2 * Math.PI)
+                        }
+                else
+                {
+                    for (const u of colonnes)
+                        contexte.rect(u - trait / 2, debut_v, trait, fin_v - debut_v)
+                    for (const v of lignes)
+                        contexte.rect(debut_u, v - trait / 2, fin_u - debut_u, trait)
+                }
+            }
+            contexte.fill()
+        }
+        contexte.setTransform(densite, 0, 0, densite, -ecran.left * densite, -ecran.top * densite)
+    }
+
+    // Limite le dessin à la partie visible d une zone : dans ses parents qui rognent, puis en
+    // elle-même
+    const limiter_a = (contexte, zone, ecran) =>
+    {
+        const zones = [ zone ]
+        for (let parent = zone.parent; parent; parent = parent.parent)
+            if (parent.rogne)
+                zones.push(parent)
+        for (const limite of zones.reverse())
+        {
+            contexte.beginPath()
+            tracer_zone(contexte, limite, ecran)
+            contexte.clip()
+        }
+    }
+
+    // Guides d un nœud dans le brouillon, tous devant ses enfants ou tous derrière : sur lui,
+    // puis sur chaque boîte peinte après lui, une à une, la partie qu elle couvre effacée puis
+    // redessinée avec la couleur de son fond si elle est à lui (ses descendants, pour des guides
+    // devant), sinon (par-dessus lui ou les guides) effacée d autant que ses peintures sont
+    // opaques : une boîte sans peinture ne cache rien
+    const peindre_guides_noeud = (contexte, zones, rang, guides, devant, ecran, densite) =>
+    {
+        const noeud = zones[rang]
+        for (const zone of zones.slice(rang))
+        {
+            if (zone !== noeud && !zone.boite)
+                continue
+            const sienne = zone === noeud || (devant && descend_de(zone, noeud))
+            const borne  = borne_zone(zone, ecran)
+            if (borne.gauche >= borne.droite || borne.haut >= borne.bas || (!sienne && !zone.opacite))
+                continue
+            contexte.save()
+            limiter_a(contexte, zone, ecran)
+            if (zone !== noeud)
+            {
+                contexte.globalCompositeOperation = 'destination-out'
+                contexte.globalAlpha              = sienne ? 1 : zone.opacite
+                contexte.fillRect(borne.gauche - 1, borne.haut - 1, borne.droite - borne.gauche + 2, borne.bas - borne.haut + 2)
+                contexte.globalCompositeOperation = 'source-over'
+                contexte.globalAlpha              = 1
+            }
+            if (sienne)
+            {
+                if (zone !== noeud)
+                    limiter_a(contexte, noeud, ecran)
+                dessiner_guides(contexte, noeud, guides, zone.fond, borne, ecran, densite)
+            }
+            contexte.restore()
+        }
+    }
+
+    // Dessin de tous les guides, si quelque chose a changé depuis le dernier (empreinte)
+    const placer_guides = () =>
+    {
+        const canvas   = canvas_guides
+        const document = $document_atelier
+        const plan     = canvas?.parentElement.querySelector('.plan-infini')
+        const site     = plan && document ? lire_couleurs_site() : null
+        const densite  = window.devicePixelRatio || 1
+        const ecran    = canvas?.getBoundingClientRect()
+        const largeur  = Math.round((ecran?.width ?? 0) * densite)
+        const hauteur  = Math.round((ecran?.height ?? 0) * densite)
+        // Sans aucun guide, rien à mesurer
+        const presents = !!site && [ ...arbre_guides(document).nodes.keys() ].some(id => guides_noeud(document, id).length)
+        const zones    = presents ? zones_guides(document, plan, site.theme) : []
+        const avec     = zones.some(zone => zone.guides.length)
+        const noms     = avec ? [ ...canvas.parentElement.querySelectorAll('.nom-boite .texte-nom') ].map(nom => nom.getBoundingClientRect()) : []
+        const empreinte = !canvas ? null : JSON.stringify([ largeur, hauteur, densite, ecran.left, ecran.top, avec && zones.map(zone =>
+            [ zone.x, zone.y, zone.largeur, zone.hauteur, zone.angle, zone.rayons, zone.rogne, zone.fond, zone.opacite, zone.guides, zone.parent?.id ]),
+            noms.map(nom => [ nom.left, nom.top, nom.width, nom.height ]) ])
+        if (!canvas || empreinte === empreinte_guide)
+            return
+        empreinte_guide = empreinte
+        if (canvas.width !== largeur || canvas.height !== hauteur)
+            Object.assign(canvas, { width: largeur, height: hauteur })
+        const contexte = canvas.getContext('2d')
+        contexte.clearRect(0, 0, largeur, hauteur)
+        if (!avec)
+            return
+        brouillon ??= window.document.createElement('canvas')
+        if (brouillon.width !== largeur || brouillon.height !== hauteur)
+            Object.assign(brouillon, { width: largeur, height: hauteur })
+        const dessin = brouillon.getContext('2d')
+        // Ceux de derrière d abord, sous ceux de devant
+        zones.forEach((zone, rang) =>
+        {
+            for (const devant of [ false, true ])
+            {
+                const guides = zone.guides.filter(guide => (guide.devant !== false) === devant)
+                if (!guides.length)
+                    continue
+                dessin.setTransform(1, 0, 0, 1, 0, 0)
+                dessin.clearRect(0, 0, largeur, hauteur)
+                dessin.setTransform(densite, 0, 0, densite, -ecran.left * densite, -ecran.top * densite)
+                peindre_guides_noeud(dessin, zones, rang, guides, devant, ecran, densite)
+                contexte.drawImage(brouillon, 0, 0)
+            }
+        })
+        contexte.setTransform(densite, 0, 0, densite, -ecran.left * densite, -ecran.top * densite)
+        contexte.globalCompositeOperation = 'destination-out'
+        for (const nom of noms)
+            contexte.fillRect(nom.left, nom.top, nom.width, nom.height)
+        contexte.globalCompositeOperation = 'source-over'
+        contexte.setTransform(1, 0, 0, 1, 0, 0)
+    }
+
     // ─── Poignées : taille et rotation ───────────────────────────────────────
 
     // Le nœud sélectionné dans la toile porte des poignées, placées à chaque image sur son
@@ -2962,6 +3336,7 @@
         boucle = requestAnimationFrame(placer_poignees)
         selectionner_toile_par_defaut()
         placer_noms()
+        placer_guides()
         const selection = selection_toile()
         poignees?.closest('.toile-atelier')?.classList.toggle('selection-multiple', !!selection?.multiple)
         placer_cadres(selection)
@@ -4473,6 +4848,7 @@
         $node.addEventListener('pointerdown', sur_appui_zone)
         poignees = $node.querySelector('.poignees-atelier')
         poignees.addEventListener('wheel', relayer_molette, { passive: false })
+        canvas_guides = $node.querySelector('.guides-atelier')
         cadres   = {
             selection : $node.querySelector('.cadre-selection'),
             survol    : $node.querySelector('.cadre-survol'),
@@ -4515,6 +4891,9 @@
         oublier_presences()
         poignees?.removeEventListener('wheel', relayer_molette)
         poignees = null
+        canvas_guides   = null
+        empreinte_guide = null
+        arbre_retenu    = null
         window.removeEventListener('pointermove', sur_survol)
         cadres   = null
         oublier_cadres(cadres_membres)
@@ -4558,6 +4937,7 @@ $puce  = creer
                     @if [$toile_affichee]
                         plan-infini [$clef : "$anicroche_gestion.id/$toile_affichee.nom", $commandes : :(, $grille : :), $zone : $zone_visible_atelier, $fond : :(]
                             editeur-source [$toile_affichee, $atelier : :)]
+                <canvas .guides-atelier aria-hidden="true">
                 <div .cadre-atelier .cadre-survol>
                 <div .cadre-atelier .cadre-depot>
                 <div .cadre-atelier .cadre-selection>

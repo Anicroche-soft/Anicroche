@@ -4,12 +4,8 @@
         overflow: hidden;
         touch-action: none;
 
-        /* Fond du contenu (--f-toile, posé par lui : le fond d une toile), sinon celui du thème ;
-           points gris clair sur un fond sombre, gris foncé sur un fond clair */
+        /* Fond du contenu (--f-toile, posé par lui : le fond d une toile), sinon celui du thème */
         background-color: var(--f-toile, var(--c-theme));
-        background-image: radial-gradient(circle, var(--c-points) 0.0625rem, transparent 0.09375rem);
-
-        --c-points: lab(from var(--f-toile, var(--c-theme)) clamp(25, (50 - l) * 1000, 75) 0 0 / 0.6);
 
         --l-ecart: 0;
     }
@@ -127,7 +123,6 @@
     const ZOOM_MIN    = 0.1
     const ZOOM_MAX    = 50
     const ZOOM_GRILLE = 5
-    const PAS_POINTS  = 24
     const MARGE       = 48
     const PREFIXE     = 'plan-infini:'
     const FINESSE_MAX = 64
@@ -197,8 +192,6 @@
         calque.style.setProperty('--px-plan', `${finesse / densite}px`)
         calque.dataset.x       = String(vue.x)
         calque.dataset.y       = String(vue.y)
-        element.style.backgroundSize     = `${PAS_POINTS * vue.zoom}px ${PAS_POINTS * vue.zoom}px`
-        element.style.backgroundPosition = `${vue.x}px ${vue.y}px`
         if (grille)
             dessiner_grille()
         $pourcentage_plan = Math.round(vue.zoom * 100)

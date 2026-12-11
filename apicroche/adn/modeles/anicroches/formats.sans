@@ -49,7 +49,7 @@
     const formats = dictionnaire($app.types_formats)
 
     // Réglages de la racine de tout format (la position n a de sens que pour un enfant)
-    const GROUPES_RACINE    = [ 'identite', 'disposition', 'taille', 'espacements', 'debordement', 'peinture' ]
+    const GROUPES_RACINE    = [ 'identite', 'disposition', 'taille', 'espacements', 'debordement', 'peinture', 'guide' ]
     const OPTIONS_REGLAGE   = [ 'valeur', 'defaut', 'min', 'max', 'valeurs' ]
     const NOM_RACINE_ADN    = 'racine'
     const CLEF_ENFANTS      = 'enfants'
@@ -413,10 +413,11 @@
                     else if (propriete.type === 'liste')
                     {
                         for (const clef of Object.keys(dictionnaire(options)))
-                            if (![ 'valeur', 'nombre', 'champs' ].includes(clef))
-                                avertir_contrainte(`option inconnue ${clef} (valeur, nombre ou champs, pour une liste)`)
-                        if (dictionnaire(options).valeur !== undefined && !Array.isArray(options.valeur))
-                            avertir_contrainte(`valeur doit être une liste`)
+                            if (![ 'valeur', 'defaut', 'nombre', 'champs' ].includes(clef))
+                                avertir_contrainte(`option inconnue ${clef} (valeur, defaut, nombre ou champs, pour une liste)`)
+                        for (const clef of [ 'valeur', 'defaut' ])
+                            if (dictionnaire(options)[clef] !== undefined && !Array.isArray(options[clef]))
+                                avertir_contrainte(`${clef} doit être une liste`)
                         if (dictionnaire(options).nombre !== undefined && !nombre_valide(options.nombre))
                             avertir_contrainte(`nombre invalide (${options.nombre})`)
                         for (const [nom_champ, regle] of Object.entries(dictionnaire(dictionnaire(options).champs)))
