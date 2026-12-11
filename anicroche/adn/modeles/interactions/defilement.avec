@@ -36,6 +36,11 @@
             // place avant qu il soit mesuré (voir aussi le style de .piste)
             if (horizontal)
             {
+                // Le style du nœud est observé (voir sur_mutation) : il n est touché que s il change
+                const position = `${noeud.scrollLeft}px`
+                if (noeud.style.getPropertyValue('--position-defilement') !== position)
+                    noeud.style.setProperty('--position-defilement', position)
+
                 piste.style.left   = `${noeud.scrollLeft + padding_debut}px`
                 piste.style.width  = `${taille_piste}px`
 
@@ -190,6 +195,40 @@
 
     .defilement.horizontal.integre {
         mask: linear-gradient(to right, transparent 0%, white var(--l-marge), white calc(100% - var(--l-marge)), transparent 100%);
+    }
+
+    /* L ombre des cartes déborderait de la zone, qui la couperait : la zone s agrandit de sa
+       portée en hauteur, et de la marge en largeur (où le masque estompe l ombre) pour ne pas
+       déborder de l onglet, sans rien déplacer. Agrandie, elle recouvre ses voisins : elle ne
+       reçoit le pointeur que sur son contenu et la marge autour (le ::before, sous les cartes,
+       que le défilement replace dans la vue comme la piste), où se tient la barre */
+    .defilement.horizontal:has(> .carte) {
+        margin: calc(0rem - var(--l-ombre)) calc(0rem - var(--l-marge));
+        padding: var(--l-ombre) var(--l-marge);
+        mask: linear-gradient(to right, transparent 0%, white var(--l-marge), white calc(100% - var(--l-marge)), transparent 100%);
+        pointer-events: none;
+    }
+
+    .defilement.horizontal:has(> .carte)::before {
+        content: "";
+
+        position: absolute;
+        z-index: -1;
+        top: calc(var(--l-ombre) - var(--l-marge));
+        bottom: calc(var(--l-ombre) - var(--l-marge));
+        left: var(--position-defilement, 0px);
+
+        width: 100%;
+
+        pointer-events: auto;
+    }
+
+    .defilement.horizontal:has(> .carte) > :not(.piste) {
+        pointer-events: auto;
+    }
+
+    .defilement.horizontal:has(> .carte) > .piste {
+        bottom: calc(var(--l-ombre) - var(--l-marge));
     }
 
     .defilement::-webkit-scrollbar {

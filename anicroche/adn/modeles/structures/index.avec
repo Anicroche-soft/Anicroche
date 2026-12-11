@@ -329,7 +329,7 @@
         --c-boue:  oklch(0.20 calc(var(--s-theme) / 20) var(--t-theme));
         --c-creme: oklch(0.95 calc(var(--s-theme) / 20) var(--t-theme));
 
-        --c-boue-trans:  oklch(0.25 calc(var(--s-theme) / 20) var(--t-theme) / var(--p-trans));
+        --c-boue-trans:  oklch(0.20 calc(var(--s-theme) / 20) var(--t-theme) / var(--p-trans));
         --c-creme-trans: oklch(0.95 calc(var(--s-theme) / 20) var(--t-theme) / var(--p-trans));
 
         --c-gris-fonce: oklch(0.52 calc(var(--s-theme) / 20) var(--t-theme));
@@ -379,6 +379,8 @@
         --c-plus-trans:     var(--c-clair-trans);
         --c-moins-trans:    var(--c-sombre-trans);
 
+        --l-ombre: 2rem;
+
         --f-degrade-vif: linear-gradient(90deg, var(--c-vif), var(--c-clair));
         --f-degrade-vif-trans: linear-gradient(90deg, var(--c-vif-trans), var(--c-clair-trans));
     }
@@ -400,6 +402,8 @@
 
         --c-plus-trans:     var(--c-sombre-trans);
         --c-moins-trans:    var(--c-clair-trans);
+
+        --l-ombre: 8rem;
 
         --f-degrade-vif: linear-gradient(90deg, var(--c-sombre), var(--c-vif));
         --f-degrade-vif-trans: linear-gradient(90deg, var(--c-sombre-trans), var(--c-vif-trans));

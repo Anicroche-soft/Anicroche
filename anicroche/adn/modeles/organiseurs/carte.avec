@@ -5,10 +5,13 @@
         outline-offset: -0.125rem;
         padding: var(--l-marge);
 
-        transition: outline-color var(--d-animation), transform var(--d-animation);
+        box-shadow: 0 0 var(--l-ombre) var(--c-analogue);
 
-        --f-fond: var(--c-analogue);
-        --c-fond: var(--c-analogue);
+        transition: outline-color var(--d-animation), transform var(--d-animation);
+    }
+
+    .sombre .carte {
+        box-shadow: 0 0 var(--l-ombre) oklch(0.30 calc(var(--s-theme) / 20) var(--t-theme));
     }
 
     .carte.selectionnee {
