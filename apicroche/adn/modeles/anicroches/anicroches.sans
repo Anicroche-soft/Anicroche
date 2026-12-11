@@ -126,13 +126,16 @@
 # Une anicroche supprimée n est jamais visible. Les autres le sont pour leurs gérants (les
 # profils qui administrent son type, et ses auteurs), et pour tous selon leur accès (partagée :
 # seulement demandée seule), dès qu une de leurs versions est visible (voir versions.sans) :
-# parue, programmée, ou brouillon à l essai
+# parue, programmée, ou brouillon à l essai ; pour un type avec auteurs, seulement si l un
+# d eux n est ni désactivé ni en cours de fermeture (sort choisi, aussi pendant l effacement de
+# son compte), les conditions sur une même relation portant sur la même entrée liée
 @rules [
     restrict_search : "
         ( !(#type -{ $context.types_avec_auteurs) | #auteurs.id != null )
       & ( #type -{ $context.types_administres
         | #auteurs.id = $context.profil.id
-        | ( ( #acces = public
+        | ( ( !(#type -{ $context.types_avec_auteurs) | ( #auteurs.desactive = :( & #auteurs.sort = null ) )
+          & ( #acces = public
             | ( #acces = partage & $request.params.id != null ) )
           & ( #versions.acces = public
             | ( #versions.acces = programme & #versions.date_parution <= now )

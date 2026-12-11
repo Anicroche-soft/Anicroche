@@ -151,6 +151,8 @@
             await $reserver_identifiant(profil.identifiant, null)
     }
 
+    // Un profil anonymisé n a plus de gérant pour le réactiver : désactivé, ses anicroches
+    // resteraient masquées (voir anicroches.sans)
     $anonymiser_profil = async (profil) =>
     {
         const id_profil = profil.id
@@ -164,7 +166,8 @@
                 pseudonyme            : null,
                 sort                  : null,
                 date_fermeture        : null,
-                nombre_avertissements : 0
+                nombre_avertissements : 0,
+                desactive             : false
             },
             { $id: id_profil }
         )

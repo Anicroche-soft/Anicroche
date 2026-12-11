@@ -63,13 +63,15 @@
 
 # Les gérants de l anicroche (voir anicroches.sans) voient toutes ses versions, les autres ses
 # versions (brouillon compris : public, il est à l essai) selon leur accès et celui de l anicroche (partagée seulement pour une
-# anicroche demandée seule, programmée une fois parue). DELETE /version/<$id_anicroche>/<$numero>
+# anicroche demandée seule, programmée une fois parue), tant qu un de ses auteurs reste visible
+# (voir anicroches.sans). DELETE /version/<$id_anicroche>/<$numero>
 # supprime un brouillon non programmé et ses sources
 @rules [
     restrict_search : "
         #is_version_of_anicroche.type -{ $context.types_administres
       | #is_version_of_anicroche.auteurs.id = $context.profil.id
-      | ( ( #is_version_of_anicroche.acces = public
+      | ( ( !(#is_version_of_anicroche.type -{ $context.types_avec_auteurs) | ( #is_version_of_anicroche.auteurs.desactive = :( & #is_version_of_anicroche.auteurs.sort = null ) )
+        & ( #is_version_of_anicroche.acces = public
           | ( #is_version_of_anicroche.acces = partage & ( $request.params.id != null | $request.params.id_anicroche != null ) ) )
         & ( #acces = public
           | ( #acces = programme & #date_parution <= now )

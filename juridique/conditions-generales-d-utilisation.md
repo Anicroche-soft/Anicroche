@@ -28,14 +28,14 @@ Un profil peut être géré par plusieurs comptes. Chacun de ses gérants agit a
 
 Un identifiant ou un pseudonyme ne doit pas faire croire à une autre identité, porter atteinte aux droits d'autrui (nom, marque…) ni être injurieux.
 
-**Désactivation.** Tout gérant peut désactiver un profil, puis le réactiver, depuis la page du profil. Ses gérants en sont prévenus par courriel.
+**Désactivation.** Tout gérant peut désactiver un profil, puis le réactiver, depuis la page du profil. Ses gérants en sont prévenus par courriel. Tant qu'il est désactivé, son nom n'est plus montré aux autres utilisateurs, et ses contenus qui n'ont pas d'autre auteur ne sont plus visibles que de leurs gérants.
 
 **Fermeture.** Le seul gérant d'un profil peut demander, avec son mot de passe, que le profil soit :
 
 - anonymisé, par défaut : il perd son identifiant et son pseudonyme, et ses contenus restent visibles sans nom ;
 - ou supprimé : ses contenus qui n'ont pas d'autre auteur ne sont plus visibles.
 
-La fermeture a lieu 30 jours après la demande ; d'ici là, le profil reste utilisable et peut être restauré depuis sa page. Un profil géré par plusieurs comptes ne peut pas être fermé, et un compte garde toujours au moins un profil.
+La fermeture a lieu 30 jours après la demande ; d'ici là, le profil reste utilisable par ses gérants et peut être restauré depuis sa page, mais il est masqué aux autres utilisateurs comme un profil désactivé. Un profil géré par plusieurs comptes ne peut pas être fermé, et un compte garde toujours au moins un profil.
 
 ## 5. Contenus publiés
 
@@ -68,7 +68,7 @@ Le service est fourni gratuitement et en l'état. L'éditeur s'efforce de le mai
 - anonymisé, par défaut : il perd son identifiant et son pseudonyme, et ses contenus restent visibles sans nom ;
 - ou supprimé, si l'utilisateur l'a choisi lors de sa demande : ses contenus ne sont plus visibles.
 
-Après une inactivité, les profils sont toujours anonymisés. Un profil géré avec d'autres comptes continue d'exister avec ses autres gérants. Un profil dont la fermeture était déjà demandée garde le choix fait pour lui (article 4).
+Jusqu'à la suppression du compte, ces profils sont masqués aux autres utilisateurs comme un profil désactivé (article 4). Après une inactivité, les profils sont toujours anonymisés. Un profil géré avec d'autres comptes continue d'exister avec ses autres gérants. Un profil dont la fermeture était déjà demandée garde le choix fait pour lui (article 4).
 
 **Manquements.** En cas de manquement grave ou répété à ces conditions, l'éditeur peut suspendre ou supprimer un compte, après avoir informé l'utilisateur, sauf urgence ou obstacle légal. **À compléter** quand la modération existera.
 
