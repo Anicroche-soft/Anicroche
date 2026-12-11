@@ -257,11 +257,85 @@
     }
 
     // Nom d un nœud (copie JSON) dans l éditeur : le sien, sinon un nom automatique, la première
-    // ligne de son texte, ou le libellé de son type ; pour la racine, l étiquette de sa source
+    // ligne de son texte (pour un aperçu, le nom de la source qu il montre), ou le libellé de
+    // son type ; pour la racine, l étiquette de sa source
     $nom_noeud = (noeud, etiquette_racine = null) =>
         (typeof noeud?.nom === 'string' && noeud.nom.trim())
-        || (noeud?.id === 'root' ? etiquette_racine ?? "Document" : $premiere_ligne(noeud))
+        || (noeud?.id === 'root' ? etiquette_racine ?? "Document"
+            : noeud?.type === 'apercu' ? $sources_apercus[noeud.source]?.nom ?? ''
+            : $premiere_ligne(noeud))
         || ($types_noeuds?.[noeud?.type]?.libelle ?? noeud?.type ?? '')
+
+    // ─── Aperçus ─────────────────────────────────────────────────────────────
+
+    // Sources que les aperçus peuvent montrer (voir apercu-source), par identifiant stable
+    // (position_stable_id) : { stable, format, schema, racine, nom, etiquette, cibles }, où racine
+    // est la racine de leur copie JSON, nom celui de leur racine (sinon leur étiquette) et cibles
+    // les sources que montrent leurs propres aperçus. Tenues par la page qui affiche les sources :
+    // celles d une version à la lecture (sources-anicroche), les toiles de l atelier, en direct
+    // (source-apercue, voir page-atelier)
+    $sources_apercus = {}
+
+    // Sources montrées par les aperçus d une copie JSON, sans doublon
+    const cibles_copie = (racine) =>
+    {
+        const cibles    = new Set()
+        const parcourir = (noeud) =>
+        {
+            if (noeud?.type === 'apercu' && typeof noeud.source === 'string' && noeud.source)
+                cibles.add(noeud.source)
+            for (const enfant of noeud?.children ?? [])
+                parcourir(enfant)
+        }
+        parcourir(racine)
+        return [ ...cibles ]
+    }
+
+    // Entrée de $sources_apercus d une source (telle que $lister_sources_anicroche la donne, avec
+    // son étiquette) et de la racine de sa copie JSON (null : rien à montrer)
+    $entree_source_apercu = (source, racine) =>
+    {
+        const nom = typeof racine?.nom === 'string' ? racine.nom.trim() : ''
+        return {
+            stable    : source.position_stable_id,
+            format    : source.format,
+            schema    : $types_formats?.[source.format]?.schema ?? null,
+            racine    : racine ?? null,
+            etiquette : source.etiquette,
+            nom       : nom || source.etiquette,
+            cibles    : cibles_copie(racine)
+        }
+    }
+
+    // Sources qu une source montre, directement ou par les aperçus de celles qu elle montre
+    $sources_atteintes = (stable, sources = $sources_apercus) =>
+    {
+        const atteintes = new Set()
+        const a_voir    = [ ...(sources[stable]?.cibles ?? []) ]
+        while (a_voir.length)
+        {
+            const cible = a_voir.shift()
+            if (atteintes.has(cible))
+                continue
+            atteintes.add(cible)
+            a_voir.push(...(sources[cible]?.cibles ?? []))
+        }
+        return atteintes
+    }
+
+    // Un aperçu de la source affichée (stable) peut-il montrer cette cible : une source connue,
+    // qui n est pas elle et ne la montre pas, même par d autres aperçus (ce serait sans fin)
+    $apercu_permis = (cible, stable, sources = $sources_apercus) =>
+        !!sources[cible] && cible !== stable && !$sources_atteintes(cible, sources).has(stable)
+
+    // Fond d une source montrée par un aperçu : la première peinture de sa racine (celle d une
+    // toile, opaque), null sans peinture
+    $fond_racine = (racine) => couleurs_peintures(racine?.peintures)[0] ?? null
+
+    // Icône du format d une source (celle d un aperçu, dans l arborescence de l atelier)
+    const ICONES_FORMATS = { toile: 'icone-toile', texte: 'icone-texte', titre: 'icone-texte' }
+
+    $icone_format = (format) => ICONES_FORMATS[format] ?? 'icone-apercu'
 
     // Longueur d un pixel du document à l endroit d un élément, en pixels CSS (avant le zoom d un
     // plan infini)
@@ -299,8 +373,9 @@
 
     // Pose le nom d une boîte de toile sur elle (même place, taille et rotation, d après son
     // élément), et son ancre au début du côté dont la normale monte le plus à l écran, tournée de
-    // son quart de tour. Appelée à l affichage, à chaque modification de la boîte (editeur-source)
-    // et, dans l atelier, à chaque image : jamais une image avec le nom ailleurs
+    // son quart de tour, avec la longueur de ce côté (--longueur-nom). Appelée à l affichage, à
+    // chaque modification de la boîte (editeur-source) et, dans l atelier, à chaque image :
+    // jamais une image avec le nom ailleurs
     const ANCRES_NOM = [ [ 0, 0 ], [ 100, 0 ], [ 100, 100 ], [ 0, 100 ] ]
 
     $placer_nom_boite = (nom) =>
@@ -325,6 +400,8 @@
         // Le nom passe au-dessus des tracés extérieurs de la boîte (voir ombres_traces)
         const debord = boite.style.getPropertyValue('--debord-traces')
         debord ? nom.style.setProperty('--debord-traces', debord) : nom.style.removeProperty('--debord-traces')
+        // Le nom ne dépasse pas la longueur du côté sur lequel il se pose (voir noeud-document)
+        nom.style.setProperty('--longueur-nom', cote % 2 ? style.height : style.width)
         Object.assign(ancre.style, {
             left   : `${ANCRES_NOM[cote][0]}%`,
             top    : `${ANCRES_NOM[cote][1]}%`,
@@ -494,9 +571,13 @@
 
     // Donne au plan infini qui contient une racine la couleur de son fond (--f-toile, voir
     // plan-infini), à l affichage (noeud-document) et à chaque modification (editeur-source)
-    // (l élément monté peut n être rattaché au plan qu à l image suivante)
+    // (l élément monté peut n être rattaché au plan qu à l image suivante). La racine d une
+    // source montrée par un aperçu ne le fait pas : son fond est celui de l aperçu (voir
+    // apercu-source)
     $propager_fond_toile = (element, essai = true) =>
     {
+        if (element?.closest?.('.vue-apercu'))
+            return
         const plan = element?.closest('.plan-infini')
         if (!plan)
             return essai && element && requestAnimationFrame(() => $propager_fond_toile(element, false))
@@ -590,7 +671,8 @@
             styles.padding = [ 'haut', 'droite', 'bas', 'gauche' ].map(cote => px(noeud[`marge_${cote}`])).join(' ')
         if ([ 'haut_gauche', 'haut_droite', 'bas_droite', 'bas_gauche' ].some(angle => noeud[`rayon_${angle}`] !== undefined))
             styles['border-radius'] = [ 'haut_gauche', 'haut_droite', 'bas_droite', 'bas_gauche' ].map(angle => px(noeud[`rayon_${angle}`])).join(' ')
-        if (noeud.rogner)
+        // Un aperçu rogne toujours ce qu il montre
+        if (noeud.rogner || noeud.type === 'apercu')
             styles.overflow = 'hidden'
 
         // Typographie (le style global du site impose ses variables à chaque élément)

@@ -178,6 +178,17 @@ groupes_proprietes : {
             }
         }
     }
+    # Aperçu d une autre source de la même anicroche (pour l instant, une toile) : source, son
+    # identifiant stable (position_stable_id, qui ne change ni quand les sources se réordonnent,
+    # ni d une version ou d une langue à l autre) ; vue_x et vue_y, le point de la source au
+    # milieu de l aperçu, en pixels du document, et vue_zoom, son échelle (0 : la vue se cadre
+    # d elle-même sur tout le contenu de la source, tant qu on ne l a pas déplacée)
+    apercu : {
+        source   : { type : texte, defaut : "" }
+        vue_x    : { type : nombre, defaut : 0 }
+        vue_y    : { type : nombre, defaut : 0 }
+        vue_zoom : { type : nombre, min : 0, max : 50, defaut : 0 }
+    }
     # Typographie d un texte, que ses portions peuvent remplacer (marques police, taille, interligne)
     typographie : {
         police       : { type : texte, valeurs : [ sans, serif, mono ], defaut : sans }
@@ -192,12 +203,27 @@ types_noeuds : {
         libelle : Boîte
         # Son nom s affiche aussi au-dessus d elle, dans une toile, à l édition
         groupes : [ identite, disposition, position, taille, angles, espacements, debordement, peinture, trace, guide ]
-        enfants : [ boite, texte ]
+        enfants : [ boite, texte, apercu ]
         defauts : {
             largeur_mode : fixe
             largeur      : 200
             hauteur_mode : fixe
             hauteur      : 200
+        }
+    }
+    # Aperçu d une autre source de l anicroche, qui se parcourt sans quitter celle qui le montre :
+    # une fenêtre sur elle, qui rogne toujours ce qu elle montre (son fond est celui de la
+    # source) ; sans nom, il prend celui de la source. Ses marges bordent la zone où le contenu
+    # de la source reste (sans écart : il n a pas d enfants). Une source ne se montre jamais
+    # elle-même, même par d autres aperçus
+    apercu : {
+        libelle : Aperçu
+        groupes : [ identite, position, taille, angles, espacements, trace, apercu ]
+        defauts : {
+            largeur_mode : fixe
+            largeur      : 320
+            hauteur_mode : fixe
+            hauteur      : 240
         }
     }
     texte : {
@@ -317,13 +343,13 @@ types_formats : {
         }
     }
 
-    # Plan infini, qui peut être vide : la racine n a pas de taille, et ses nœuds (textes et
-    # boîtes) y sont placés librement (elle est libre), d une taille fixe ou de leur contenu ;
+    # Plan infini, qui peut être vide : la racine n a pas de taille, et ses nœuds (textes,
+    # boîtes et aperçus) y sont placés librement (elle est libre), d une taille fixe ou de leur contenu ;
     # dans une boîte, ils suivent leurs propres réglages ; tout le reste se règle
     toile : {
         libelle     : Toile
         pluriel     : Toiles
-        noeuds      : [ texte, boite ]
+        noeuds      : [ texte, boite, apercu ]
         nombre      : 0-N
         contraintes : {
             racine : {
@@ -365,6 +391,14 @@ types_formats : {
                 largeur   : { defaut : 320 }
                 # Un texte de la toile a toujours une peinture
                 peintures : { nombre : 1-N }
+            }
+            # Un aperçu n a pas de contenu qui lui donne une taille : elle est toujours fixe ; ni
+            # d enfants à écarter
+            apercu : {
+                largeur_mode     : { valeur : fixe }
+                hauteur_mode     : { valeur : fixe }
+                ecart_vertical   : { valeur : 0 }
+                ecart_horizontal : { valeur : 0 }
             }
         }
     }

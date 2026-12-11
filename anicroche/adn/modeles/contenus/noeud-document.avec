@@ -28,6 +28,26 @@
         box-shadow: var(--traces-interieurs);
     }
 
+    /* Guides d un nœud placés derrière son contenu (voir placer_guides, dans page-atelier) :
+       dessinés dans son propre calque, sous ses enfants (z-index négatif dans le nœud, isolé),
+       au-dessus de son fond, que l atelier n affiche qu avec des guides à y dessiner. Ses
+       enfants les cachent comme ils cachent son fond : les lettres d un texte comme une boîte
+       peinte, selon leur opacité */
+    .noeud > .guides-noeud {
+        display: none;
+        position: absolute;
+        z-index: -1;
+        pointer-events: none;
+    }
+
+    .noeud > .guides-noeud.actif {
+        display: block;
+    }
+
+    .noeud:has(> .guides-noeud.actif) {
+        isolation: isolate;
+    }
+
     /* Texte sélectionné aux couleurs du profil, comme celui d un autre dans l éditeur (voir
        couleur_presence, dans editeur-texte), ou de --f-selection sur un fond trop proche (voir
        contraster_cadres, dans page-atelier) ; currentColor garde la couleur de chaque texte, que
@@ -120,7 +140,7 @@
         cursor: var(--curseur-fleche, default);
     }
 
-    /* Nom d une boîte posée dans une toile, à l édition : au-dessus d elle, aligné sur sa gauche,
+    /* Nom d une boîte (ou d un aperçu) posée dans une toile, à l édition : au-dessus d elle, aligné sur sa gauche,
        sur une ligne, à taille constante quel que soit le zoom, et lisible sur le fond de la
        toile (--f-toile) : gris à 75 % de luminosité (ou 50 points de plus) sur un fond qui en a
        moins de 50 %, à 25 % (ou 50 points de moins) sur les autres, pour rester lisible sur un
@@ -131,7 +151,9 @@
        et son survol la montre.
        Le nom recouvre la boîte (même place, taille et rotation, voir $placer_nom_boite dans
        base.avec), et son ancre se pose au début du côté le plus haut,
-       tournée d autant : le nom suit la rotation, au-dessus du côté le plus droit */
+       tournée d autant : le nom suit la rotation, au-dessus du côté le plus droit, coupé par des
+       points de suspension au-delà de la longueur de ce côté (--longueur-nom, à l échelle du
+       zoom puisque le texte garde sa taille), entier dans son infobulle */
     .noeud > .nom-boite {
         position: absolute;
         z-index: 2147483647;
@@ -166,6 +188,9 @@
         transform: scale(calc(1 / var(--zoom-plan, 1)));
         transform-origin: 0 100%;
 
+        max-width: calc(var(--longueur-nom, 100vw) * var(--zoom-plan, 1));
+        overflow: hidden;
+        text-overflow: ellipsis;
         white-space: nowrap;
         user-select: none;
         color: lab(from var(--f-toile, var(--c-theme)) clamp(min(25, l - 50), (50 - l) * 1000, max(75, l + 50)) 0 0 / 0.8);
@@ -225,8 +250,10 @@
 # l édition : $noeud vient de la copie JSON (lecture) ou de l arbre résolu (édition, avec
 # $document, de $open_shared, qui fait éditer ses textes riches). $schema est celui du format.
 # Le modèle s appelle lui-même pour les enfants : il ne garde rien dans des variables, qu un
-# enfant écraserait dans le scope de son parent, et passe par des fonctions de ses arguments
-@args [$noeud, $schema, $document : :o, $parent : :o, $en_titre : :(]
+# enfant écraserait dans le scope de son parent, et passe par des fonctions de ses arguments.
+# Un aperçu montre une autre source (voir apercu-source) : $chaine liste les sources affichées
+# autour de lui (identifiants stables, la source du document en premier), qu il ne montre pas
+@args [$noeud, $schema, $document : :o, $parent : :o, $en_titre : :(, $chaine : ""]
 
 @script [
     // Propriétés de texte riche du type d un nœud ; sans schéma, celles qui en ont la forme
@@ -240,6 +267,10 @@
     }
 
     $enfants_noeud = (noeud) => noeud.children ?? []
+
+    // Un nœud qui peut avoir des guides (son type en a, voir le groupe guide) a, à l édition, le
+    // calque de ceux qui passent derrière son contenu (voir placer_guides, dans page-atelier)
+    $peut_guider = (noeud, schema) => !!schema?.nodes?.[noeud.type]?.properties?.guides
 
     // Un nœud qui a des tracés (même aucun encore) a son calque des tracés : un réglage modifié
     // ne fait que restyler le nœud (voir editeur-source)
@@ -288,6 +319,8 @@
     [$document] ? @click="$choisir_noeud_edition($event, $document)"
     [$document] ? @focusin="$choisir_noeud_edition($event, $document)"
 >
+    @if [$document & $peut_guider($noeud, $schema)]
+        <canvas .guides-noeud aria-hidden="true">
     @if [$document]
         <span .bord-noeud>
     @for-each [$texte] of [$textes_noeud($noeud, $schema, $document)]
@@ -295,12 +328,14 @@
             editeur-texte [$document, $noeud.id, $texte.nom, $texte.propriete]
         @else
             texte-riche [$texte.blocs, $en_titre]
+    @if [$noeud.type = apercu]
+        apercu-source [$noeud, $document, $chaine]
     @if [$a_traces($noeud)]
         <span .traces-noeud>
     @for-each [$enfant] of [$enfants_noeud($noeud)]
-        @if [$document & $noeud.id = root & $enfant.type = boite]
+        @if [$document & $noeud.id = root & $enfant.type -{ ["boite", "apercu"]]
             <span .nom-boite data-boite="$enfant.id" data-objet-plan style="$style_nom_boite($enfant)">
                 <span .ancre-nom>
-                    <span .texte-nom>
+                    <span .texte-nom title="$nom_noeud($enfant)">
                         "$nom_noeud($enfant)"
-        noeud-document [$enfant, $schema, $document, $noeud, $en_titre]
+        noeud-document [$enfant, $schema, $document, $noeud, $en_titre, $chaine]

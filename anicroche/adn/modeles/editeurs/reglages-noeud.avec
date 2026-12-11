@@ -14,6 +14,35 @@
         gap: 0.5rem;
     }
 
+    /* Ligne d un aperçu : le champ de la toile montrée, puis la bascule du cadrage, dans la
+       place d icône que laissent les autres lignes */
+    .reglages-noeud .ligne-apercu {
+        flex-direction: row;
+        align-items: center;
+        gap: 0.5rem;
+    }
+
+    /* Le champ de la toile montrée est un bouton, qui ouvre son menu : son nom, coupé de points
+       de suspension, puis la flèche du menu */
+    .reglages-noeud .champ-reglage.choix-source {
+        display: flex;
+        text-align: left;
+        cursor: var(--curseur-main, pointer);
+    }
+
+    .reglages-noeud .choix-source > .nom-source {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .reglages-noeud .choix-source > .nom-source.mixte {
+        opacity: 0.5;
+        font-style: italic;
+    }
+
     /* Ligne de champs de réglage (coordonnées), espacés comme les rangées */
     .reglages-noeud .ligne-reglage {
         flex-direction: row;
@@ -34,7 +63,7 @@
        dans la grille de Disposition, ou de ceux d une peinture (une peinture sans bouton, comme
        celle d une toile, laisse la même place). Une case à cocher, dont le texte n est pas un
        champ, va jusqu au bout */
-    .reglages-noeud .rubrique > :not(.entete-rubrique, .grille-reglages, .ligne-peinture, .trace, .guide, .case-a-cocher),
+    .reglages-noeud .rubrique > :not(.entete-rubrique, .grille-reglages, .ligne-peinture, .ligne-apercu, .trace, .guide, .case-a-cocher),
     .reglages-noeud :is(.rubrique, .trace, .guide) > .ligne-peinture:not(:has(.bouton-peinture)) {
         margin-right: 1.5rem;
     }
@@ -208,12 +237,17 @@
         opacity: 0.5;
     }
 
-    /* Bouton à droite d un champ : la flèche qui ouvre le menu des modes de la largeur ou de la
-       hauteur, la croix qui retire une limite ; une icône de 8 × 8, centrée verticalement dans
-       le champ, contre son padding de droite */
+    /* Bouton à droite d un champ : la flèche qui ouvre un menu (modes de la largeur ou de la
+       hauteur, toile montrée par un aperçu…), la croix qui retire une limite ; une icône de
+       8 × 8 au centre d un bouton de 16 × 16, toute la hauteur du contenu du champ, contre son
+       padding de droite */
     .reglages-noeud .champ-reglage > .bouton-champ {
         display: flex;
         flex: none;
+        align-items: center;
+        justify-content: center;
+        width: 1rem;
+        height: 1rem;
         border-radius: 0.125rem;
         cursor: var(--curseur-main, pointer);
     }
@@ -535,7 +569,7 @@
     }
 
     // Les réglages qui ouvrent une rubrique : sans aucun, le format impose la mise en page
-    const RUBRIQUES = [ 'direction', 'retour_ligne', 'positionne', 'x', 'largeur_mode', 'hauteur_mode', 'marge_haut', 'ecart_vertical', 'rogner', 'peintures', 'traces', 'guides', 'rotation', 'rayon_haut_gauche' ]
+    const RUBRIQUES = [ 'direction', 'retour_ligne', 'positionne', 'x', 'largeur_mode', 'hauteur_mode', 'marge_haut', 'ecart_vertical', 'rogner', 'peintures', 'traces', 'guides', 'rotation', 'rayon_haut_gauche', 'source' ]
 
     // Réglages lus pour le panneau, ou null sans sélection (ou si les nœuds ont disparu) : ceux
     // du nœud sélectionné, ou ceux que plusieurs ont en commun (voir fusionner_reglages)
@@ -1189,6 +1223,56 @@
         })))
     }
 
+    // Aperçu (dans l atelier seulement, voir apercu-source) : la toile qu il montre, choisie dans
+    // un menu parmi les autres toiles (celles qui montrent déjà la toile affichée, même par
+    // d autres aperçus, désactivées : ce serait sans fin), qui le recadre sur son contenu ; un
+    // aperçu cadré sur le contenu (vue_zoom nul) suit ses changements, et la bascule du cadrage
+    // fige la vue affichée, ou l y ramène
+    $nom_source_reglage = (reglages) => reglages.mixtes.source ? "Mixte"
+        : $sources_apercus[reglages.valeurs.source]?.nom ?? "Toile introuvable"
+
+    $icone_source_reglage = (reglages) => $icone_format(reglages.mixtes.source ? null : $sources_apercus[reglages.valeurs.source]?.format)
+
+    $apercu_cadre = (reglages) => !reglages.mixtes.vue_zoom && !(reglages.valeurs.vue_zoom > 0)
+
+    const VUE_CADREE = { vue_x: null, vue_y: null, vue_zoom: null }
+
+    $ouvrir_menu_source = (evenement) =>
+    {
+        const affichee = $toile_affichee?.position_stable_id
+        const actuelle = $reglages_panneau?.mixtes.source ? null : $reglages_panneau?.valeurs.source
+        const champ    = evenement.currentTarget.getBoundingClientRect()
+        const entrees  = ($toiles_atelier ?? [])
+            .filter(toile => toile.position_stable_id !== affichee)
+            .map(toile =>
+            {
+                const stable  = toile.position_stable_id
+                const permise = $apercu_permis(stable, affichee)
+                return {
+                    etiquette  : $sources_apercus[stable]?.nom ?? toile.etiquette,
+                    icone      : $icone_format(toile.format),
+                    actif      : stable === actuelle,
+                    desactivee : !permise,
+                    titre      : permise ? null : "Cette toile montre déjà celle-ci, directement ou par un autre aperçu",
+                    action     : () => regler({ source: stable, ...VUE_CADREE })
+                }
+            })
+        $ouvrir_menu_contextuel(champ.left, champ.bottom + 4, entrees.length ? entrees : [ { etiquette: "Aucune autre toile", icone: 'icone-toile', desactivee: true } ])
+    }
+
+    $basculer_cadrage_apercu = () =>
+    {
+        if (!$apercu_cadre($reglages_panneau))
+            return regler(VUE_CADREE)
+        regler_chacun((id, document) =>
+        {
+            const vue = element_noeud(document, id)?.querySelector(':scope > .vue-apercu')?.apercu?.vue_affichee()
+            return vue ? { vue_x: Math.round(vue.x * 100) / 100, vue_y: Math.round(vue.y * 100) / 100, vue_zoom: Math.round(vue.zoom * 10000) / 10000 } : {}
+        })
+    }
+
+    $ouvrir_toile_apercu = () => $ouvrir_apercu?.($selection_edition?.id)
+
     // Écart d un guide (champ nommé reglage-ecart_guide_<rang>), d au moins un pixel
     const rang_guide = (nom) => Number(nom.replace(/^ecart_guide_/, ''))
 
@@ -1823,8 +1907,9 @@ $rangs_peintures  = $rangs_de($reglages_panneau, 'peintures')
 $rangs_traces     = $rangs_de($reglages_panneau, 'traces')
 $rangs_guides     = $rangs_de($reglages_panneau, 'guides')
 
-# Icônes que des noms calculés affichent (action des rubriques, choix de la disposition)
-@preload [icone-noeud-autonome, icone-plus, icone-noeuds-desordonnes, icone-noeuds-verticaux, icone-noeuds-horizontaux, icone-largeur-fixe, icone-largeur-ajuster, icone-largeur-remplir, icone-hauteur-fixe, icone-hauteur-ajuster, icone-hauteur-remplir, icone-largeur-minimale, icone-largeur-maximale, icone-hauteur-minimale, icone-hauteur-maximale, icone-rayon, icone-rayon-haut-gauche, icone-rayon-haut-droite, icone-rayon-bas-droite, icone-rayon-bas-gauche, icone-point, icone-ecart-vertical-auto, icone-ecart-horizontal-auto, icone-ecart-vertical, icone-ecart-horizontal, icone-marges-horizontales, icone-marges-verticales, icone-marge-haute, icone-marge-droite, icone-marge-basse, icone-marge-gauche, icone-trace-interieur, icone-trace-centre, icone-trace-exterieur, icone-angle-carre, icone-angle-arrondi, icone-angle-biseaute, icone-petite-fleche-depliable, icone-guide-grille, icone-guide-verticales, icone-guide-horizontales, icone-guide-points]
+# Icônes que des noms calculés affichent (action des rubriques, choix de la disposition, format
+# de la source d un aperçu)
+@preload [icone-toile, icone-texte, icone-apercu, icone-noeud-autonome, icone-plus, icone-noeuds-desordonnes, icone-noeuds-verticaux, icone-noeuds-horizontaux, icone-largeur-fixe, icone-largeur-ajuster, icone-largeur-remplir, icone-hauteur-fixe, icone-hauteur-ajuster, icone-hauteur-remplir, icone-largeur-minimale, icone-largeur-maximale, icone-hauteur-minimale, icone-hauteur-maximale, icone-rayon, icone-rayon-haut-gauche, icone-rayon-haut-droite, icone-rayon-bas-droite, icone-rayon-bas-gauche, icone-point, icone-ecart-vertical-auto, icone-ecart-horizontal-auto, icone-ecart-vertical, icone-ecart-horizontal, icone-marges-horizontales, icone-marges-verticales, icone-marge-haute, icone-marge-droite, icone-marge-basse, icone-marge-gauche, icone-trace-interieur, icone-trace-centre, icone-trace-exterieur, icone-angle-carre, icone-angle-arrondi, icone-angle-biseaute, icone-petite-fleche-depliable, icone-guide-grille, icone-guide-verticales, icone-guide-horizontales, icone-guide-points]
 
 <div .reglages-noeud @keydown="$quitter_valeur($event)">
     @if [! $reglages_panneau]
@@ -2073,6 +2158,34 @@ $rangs_guides     = $rangs_de($reglages_panneau, 'guides')
                             champ-reglage-nombre ["Marge du bas", marge_bas, icone-marge-basse, $valeur : $reglages_panneau.valeurs.marge_bas, $mixte : $reglages_panneau.mixtes.marge_bas, $action : $regler_marge, $min : 0]
                 @if [$reglages_panneau.disponibles.rogner]
                     case-a-cocher ["Rogner le contenu extérieur", reglage-rogner, $coche : $reglages_panneau.valeurs.rogner, $action : $regler_case, $compact : :)]
+
+        # Aperçu : la toile montrée, dans un champ qui ouvre le menu des toiles, et à sa droite la
+        # bascule du cadrage sur le contenu ; le bouton du titre ouvre la toile montrée
+        @if [$reglages_panneau.disponibles.source]
+            rubrique [
+                "Aperçu"
+                $action       : [$reglages_panneau.valeurs.source & ! $reglages_panneau.mixtes.source] ? $ouvrir_toile_apercu : :(
+                $icone_action : icone-toile
+                $titre_action : "Ouvrir la toile montrée (double clic sur l'aperçu)"
+            ]
+                <div .ligne-apercu>
+                    <button .champ-reglage .choix-source type="button" title="Toile montrée" aria-haspopup="menu" @click="$ouvrir_menu_source($event)">
+                        <span .repere-reglage aria-hidden="true">
+                            @model ["-$icone_source_reglage($reglages_panneau)"]
+                        <span .nom-source [$reglages_panneau.mixtes.source] ? .mixte>
+                            "$nom_source_reglage($reglages_panneau)"
+                        <span .bouton-champ aria-hidden="true">
+                            icone-petite-fleche-depliable
+                    <button
+                        .bascule-reglage
+                        [$apercu_cadre($reglages_panneau)] ? .active
+                        type="button"
+                        title="Cadrer sur le contenu (suit ses changements)"
+                        aria-label="Cadrer sur le contenu"
+                        [$apercu_cadre($reglages_panneau)] ? aria-pressed="true" : aria-pressed="false"
+                        @click="$basculer_cadrage_apercu()"
+                    >
+                        icone-cadrer
 
         @if [$reglages_panneau.disponibles.peintures]
             rubrique [

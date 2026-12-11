@@ -1,0 +1,538 @@
+@style [
+    /* Vue d un aperçu : toute la place de son nœud (qui la rogne, avec ses angles), sur le fond
+       de la source qu il montre ; le calque, sans taille, a pour origine le milieu de la vue */
+    .vue-apercu {
+        position: absolute;
+        inset: 0;
+        overflow: hidden;
+        border-radius: inherit;
+    }
+
+    .vue-apercu > .calque-apercu {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        width: 0;
+        height: 0;
+        overflow: visible;
+        transform-origin: 0 0;
+    }
+
+    /* Dans l atelier, ce que montre l aperçu ne reçoit pas le pointeur : il se sélectionne, se
+       déplace et se règle comme un seul nœud */
+    .vue-apercu.en-atelier > .calque-apercu {
+        pointer-events: none;
+    }
+
+    /* À la lecture, il se parcourt à la main : glisser déplace sa vue */
+    .vue-apercu:not(.en-atelier) {
+        touch-action: none;
+    }
+
+    .vue-apercu:not(.en-atelier),
+    .vue-apercu:not(.en-atelier) .calque-apercu *:not(a, a *) {
+        cursor: var(--curseur-saisie, grab);
+    }
+
+    .vue-apercu.deplacement,
+    .vue-apercu.deplacement * {
+        cursor: var(--curseur-prise, grabbing) !important;
+        user-select: none;
+    }
+
+    /* Rien à montrer (source introuvable, ou qui se montrerait elle-même) : dans l atelier, la
+       raison au milieu, à taille constante quel que soit le zoom */
+    .vue-apercu > .apercu-absent {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        width: max-content;
+        max-width: calc(100% * var(--zoom-plan, 1));
+        transform: scale(calc(1 / var(--zoom-plan, 1))) translate(-50%, -50%);
+        transform-origin: 0 0;
+
+        text-align: center;
+        opacity: 0.6;
+        user-select: none;
+
+        --l-fonte: 0.75rem;
+    }
+]
+
+# Aperçu d une autre source de l anicroche (nœud apercu, voir noeud-document) : la racine de sa
+# copie JSON ($sources_apercus, tenue par la page), rendue comme à la lecture dans une vue qui se
+# déplace et se zoome (de ZOOM_MIN, comme le plan infini, ou moins s il le faut pour voir tout le
+# contenu, à ZOOM_MAX), sans que le contenu sorte jamais de sa zone intérieure (la vue moins les
+# marges du nœud) : sur chaque axe, il y reste entier tant qu il y tient, et la couvre sinon. Sa
+# vue est celle du nœud (vue_x et vue_y, le point de la source au milieu de la vue, vue_zoom son
+# échelle ; 0 : cadrée d elle-même, le contenu entier au milieu de la zone intérieure). Ctrl et la molette y zooment ; la molette seule (ou avec Maj) reste à ce qui
+# l entoure (plan infini, page), qui défile comme ailleurs. À la lecture, Ctrl et la molette, le
+# glisser (souris, stylet, doigt) et le pincement la parcourent, sans rien enregistrer ; dans
+# l atelier ($document), elle se parcourt quand l aperçu est sélectionné, avec Ctrl et la
+# molette, au clic du milieu ou avec Espace enfoncé (un clic du milieu sans glisser la cadre sur
+# le contenu), et la vue s enregistre dans le document. Une source déjà affichée autour de lui ($chaine : leurs identifiants stables,
+# séparés d espaces) ne se montre pas : ce serait sans fin
+# Le contrôleur de la vue est posé sur son élément (apercu) : editeur-source lui passe le nœud
+# à chaque modification (actualiser), et l atelier y lit la vue affichée (vue_affichee)
+@args [$noeud, $document : :o, $chaine : ""]
+
+@script [
+    const ZOOM_MIN = 0.1
+    const ZOOM_MAX = 50
+    // Le zoom à la molette rattrape le zoom visé en douceur, comme dans le plan infini : à chaque
+    // image, la part 1 - exp(-durée / LISSAGE_MOLETTE) de ce qui reste
+    const LISSAGE_MOLETTE = 60
+    // Zoom d un seul événement de la molette, au plus (en log), comme dans le plan infini : un
+    // cran de souris zoome de × 1.25, le pincement d un pavé tactile reste proportionnel
+    const PAS_ZOOM_MOLETTE = Math.log(1.25)
+
+    const ids_chaine = (chaine) => String(chaine ?? '').split(/\s+/).filter(Boolean)
+
+    // Entrée de $sources_apercus de la source d un aperçu (une expression ne sait pas lire
+    // $sources_apercus[$noeud.source] : une clef entre crochets ne peut pas être pointée)
+    $apercu_de = (noeud) => $sources_apercus[noeud?.source] ?? null
+
+    // montree, absente (source vide ou inconnue) ou boucle (déjà affichée autour)
+    $etat_apercu = (noeud, chaine) =>
+    {
+        if (!noeud.source || !$sources_apercus[noeud.source]?.racine)
+            return 'absente'
+        return ids_chaine(chaine).includes(noeud.source) ? 'boucle' : 'montree'
+    }
+
+    $style_fond_apercu = (noeud) =>
+    {
+        const fond = $fond_racine($sources_apercus[noeud.source]?.racine)
+        return fond ? `background-color: ${fond}` : ''
+    }
+
+    const transformation = (vue) =>
+        `translate(calc(${-vue.x * vue.zoom} * var(--px-plan, 0.0625rem)), calc(${-vue.y * vue.zoom} * var(--px-plan, 0.0625rem))) scale(${vue.zoom})`
+
+    // Vue lue dans un nœud ; zoom 0 : cadrée sur le contenu
+    const vue_noeud = (noeud) => ({
+        x    : Number.isFinite(noeud?.vue_x) ? noeud.vue_x : 0,
+        y    : Number.isFinite(noeud?.vue_y) ? noeud.vue_y : 0,
+        zoom : Number.isFinite(noeud?.vue_zoom) && noeud.vue_zoom > 0 ? noeud.vue_zoom : 0
+    })
+
+    // Style du calque avant toute mesure (rendu côté serveur, premier affichage) : la vue du
+    // nœud, ou cachée tant qu elle n est pas cadrée sur le contenu
+    $style_calque_apercu = (noeud) =>
+    {
+        const vue = vue_noeud(noeud)
+        return vue.zoom ? `transform: ${transformation(vue)}` : 'visibility: hidden'
+    }
+
+    const tourner = (x, y, angle) => ({ x: x * Math.cos(angle) - y * Math.sin(angle), y: x * Math.sin(angle) + y * Math.cos(angle) })
+
+    // Contrôleur d une vue (voir plus haut)
+    const creer_controleur = (element, noeud, document) =>
+    {
+        const boite     = element.parentElement
+        const pointeurs = new Map()
+        let vue         = vue_noeud(noeud)
+        let id          = noeud.id
+        let ecriture    = null
+        let image       = null
+        let geste       = null
+        let glisse      = false
+        let milieu      = null
+        // Zoom à la molette restant à faire (log du facteur), vers son dernier point
+        let molette     = null
+        let lissage     = null
+
+        const calque = () => element.querySelector(':scope > .calque-apercu')
+
+        // Dans l atelier, l aperçu se parcourt une fois sélectionné ; à la lecture, toujours
+        const actif = () => !document || boite.classList.contains('selectionne')
+
+        // Pixels de l écran par pixel du document de la source : le zoom du plan infini, et
+        // celui des aperçus qui montrent celui-ci
+        const echelle = () =>
+        {
+            let produit = $echelle_ecran(element)
+            for (let autre = element.parentElement?.closest('.calque-apercu'); autre; autre = autre.parentElement?.closest('.calque-apercu'))
+                produit *= Number(autre.dataset.echelle) || 1
+            return produit
+        }
+
+        // Rotation de l aperçu à l écran, en radians : la sienne et celles des nœuds qui le
+        // contiennent, jusque dans les aperçus qui le montrent
+        const angle = () =>
+        {
+            let degres = 0
+            for (let autre = boite; autre; autre = autre.parentElement?.closest('.noeud'))
+                degres += parseFloat(autre.style.rotate) || 0
+            return degres * Math.PI / 180
+        }
+
+        // Taille de la vue, en pixels du document (sans sa rotation)
+        const taille = () => $taille_noeud(boite)
+
+        // Marges du nœud (son padding), en pixels du document : elles bordent la zone intérieure
+        const marges = () =>
+        {
+            const style = getComputedStyle(boite)
+            const pixel = $px_document(boite)
+            const lire  = (cote) => (parseFloat(style[`padding${cote}`]) || 0) / pixel
+            return { haut: lire('Top'), droite: lire('Right'), bas: lire('Bottom'), gauche: lire('Left') }
+        }
+
+        // Cadre du contenu de la source, en pixels de son document : ses nœuds de premier
+        // niveau, tournés compris ; null sans contenu affiché
+        const cadre_contenu = () =>
+        {
+            const racine = calque()?.querySelector(':scope > .noeud')
+            if (!racine)
+                return null
+            const pixel = $px_document(racine)
+            let cadre   = null
+            for (const enfant of racine.querySelectorAll(':scope > .noeud'))
+            {
+                const style   = getComputedStyle(enfant)
+                const largeur = (parseFloat(style.width) || 0) / pixel
+                const hauteur = (parseFloat(style.height) || 0) / pixel
+                // Positionné : ses coordonnées exactes ; dans le flux, sa place mesurée
+                const place   = style.position === 'absolute'
+                const gauche  = (place ? parseFloat(style.left) || 0 : enfant.offsetLeft) / pixel
+                const haut    = (place ? parseFloat(style.top) || 0 : enfant.offsetTop) / pixel
+                const radians = (parseFloat(enfant.style.rotate) || 0) * Math.PI / 180
+                for (const [ sx, sy ] of [ [ -1, -1 ], [ 1, -1 ], [ 1, 1 ], [ -1, 1 ] ])
+                {
+                    const coin = tourner(sx * largeur / 2, sy * hauteur / 2, radians)
+                    const x    = gauche + largeur / 2 + coin.x
+                    const y    = haut + hauteur / 2 + coin.y
+                    cadre = cadre
+                        ? { gauche: Math.min(cadre.gauche, x), haut: Math.min(cadre.haut, y), droite: Math.max(cadre.droite, x), bas: Math.max(cadre.bas, y) }
+                        : { gauche: x, haut: y, droite: x, bas: y }
+                }
+            }
+            return cadre
+        }
+
+        // Vue bornée au contenu dans la zone intérieure (voir plus haut) ; un zoom nul la cadre
+        // dessus. Le milieu de la zone intérieure est décalé de celui de la vue (marges inégales)
+        // de decalage, en pixels du document de l aperçu
+        const borner = (voulue) =>
+        {
+            const cadre = cadre_contenu()
+            const { largeur, hauteur } = taille()
+            const marge = marges()
+            const [ interieur_l, interieur_h ] = [ largeur - marge.gauche - marge.droite, hauteur - marge.haut - marge.bas ]
+            if (!cadre || interieur_l <= 0 || interieur_h <= 0)
+                return { ...voulue, zoom: voulue.zoom || 1 }
+            const decalage  = { x: (marge.gauche - marge.droite) / 2, y: (marge.haut - marge.bas) / 2 }
+            const contenu_l = Math.max(1, cadre.droite - cadre.gauche)
+            const contenu_h = Math.max(1, cadre.bas - cadre.haut)
+            const cadrage   = Math.min(ZOOM_MAX, interieur_l / contenu_l, interieur_h / contenu_h)
+            // Vue dont le point (de la source) au milieu de la zone intérieure est donné
+            const vue_de = (x, y, zoom) => ({ x: x - decalage.x / zoom, y: y - decalage.y / zoom, zoom })
+            if (!voulue.zoom)
+                return vue_de((cadre.gauche + cadre.droite) / 2, (cadre.haut + cadre.bas) / 2, cadrage)
+            const zoom = Math.min(ZOOM_MAX, Math.max(Math.min(ZOOM_MIN, cadrage), voulue.zoom))
+            const axe  = (valeur, debut, fin, demi) => fin - debut >= 2 * demi
+                ? Math.min(fin - demi, Math.max(debut + demi, valeur))
+                : Math.min(debut + demi, Math.max(fin - demi, valeur))
+            return vue_de(
+                axe(voulue.x + decalage.x / zoom, cadre.gauche, cadre.droite, interieur_l / (2 * zoom)),
+                axe(voulue.y + decalage.y / zoom, cadre.haut, cadre.bas, interieur_h / (2 * zoom)),
+                zoom
+            )
+        }
+
+        // Vue affichée : celle voulue, bornée (et la vue voulue, sans zoom nul, une fois
+        // parcourue)
+        let affichee = null
+
+        const appliquer = () =>
+        {
+            const element_calque = calque()
+            if (!element_calque)
+                return
+            affichee = borner(vue)
+            element_calque.style.transform  = transformation(affichee)
+            element_calque.style.visibility = ''
+            element_calque.dataset.echelle  = String(affichee.zoom)
+        }
+
+        // Une seule fois par image (le contenu qui change, la vue qui se redimensionne)
+        const prevoir = () =>
+        {
+            if (image === null)
+                image = requestAnimationFrame(() =>
+                {
+                    image = null
+                    appliquer()
+                })
+        }
+
+        // Dans l atelier, la vue parcourue s écrit dans le document, une fois le geste fini
+        const enregistrer = () =>
+        {
+            if (!document)
+                return
+            clearTimeout(ecriture)
+            ecriture = setTimeout(() =>
+            {
+                ecriture = null
+                const carte = document.doc.getMap('nodes').get(id)
+                if (!carte || !affichee)
+                    return
+                const arrondi = (valeur, pas) => Math.round(valeur / pas) * pas
+                document.doc.transact(() =>
+                {
+                    carte.set('vue_x', arrondi(affichee.x, 0.01))
+                    carte.set('vue_y', arrondi(affichee.y, 0.01))
+                    carte.set('vue_zoom', arrondi(affichee.zoom, 0.0001))
+                })
+            }, 300)
+        }
+
+        // Partir de la vue affichée (un zoom nul devient le zoom du cadrage)
+        const partir = () =>
+        {
+            if (!affichee)
+                appliquer()
+            vue = { ...(affichee ?? vue) }
+        }
+
+        // Point de l écran dans la vue, en pixels du document depuis son milieu, sans sa rotation
+        const point_local = (client_x, client_y) =>
+        {
+            const rect = boite.getBoundingClientRect()
+            const local = tourner(client_x - (rect.left + rect.width / 2), client_y - (rect.top + rect.height / 2), -angle())
+            const e     = echelle()
+            return { x: local.x / e, y: local.y / e }
+        }
+
+        const deplacer = (dx, dy) =>
+        {
+            partir()
+            const local = tourner(dx, dy, -angle())
+            const e     = echelle()
+            vue.x -= local.x / e / vue.zoom
+            vue.y -= local.y / e / vue.zoom
+            appliquer()
+            vue = { ...affichee }
+            enregistrer()
+        }
+
+        const zoomer = (facteur, client_x, client_y) =>
+        {
+            partir()
+            const local = point_local(client_x, client_y)
+            const point = { x: vue.x + local.x / vue.zoom, y: vue.y + local.y / vue.zoom }
+            const zoom  = Math.min(ZOOM_MAX, vue.zoom * facteur)
+            vue = { x: point.x - local.x / zoom, y: point.y - local.y / zoom, zoom }
+            appliquer()
+            vue = { ...affichee }
+            enregistrer()
+        }
+
+        // Cadrée sur le contenu, entier au milieu de la zone intérieure (Ctrl + 0 dans l atelier,
+        // clic du milieu) : la vue du nœud repasse à un zoom nul
+        const cadrer = () =>
+        {
+            vue = { x: 0, y: 0, zoom: 0 }
+            appliquer()
+            if (!document)
+                return
+            clearTimeout(ecriture)
+            ecriture = null
+            const carte = document.doc.getMap('nodes').get(id)
+            carte?.set('vue_zoom', 0)
+        }
+
+        const sur_molette = (evenement) =>
+        {
+            // Ctrl et la molette zooment dans l aperçu ; sans Ctrl, elle reste au plan infini
+            // ou à la page, qui défilent comme ailleurs
+            if (!actif() || !(evenement.ctrlKey || evenement.metaKey))
+                return
+            evenement.preventDefault()
+            evenement.stopPropagation()
+            const ligne = evenement.deltaMode === 1 ? 16 : evenement.deltaMode === 2 ? element.clientHeight : 1
+            const log   = Math.max(-PAS_ZOOM_MOLETTE, Math.min(PAS_ZOOM_MOLETTE, -evenement.deltaY * ligne * 0.01))
+            molette = { log: (molette?.log ?? 0) + log, x: evenement.clientX, y: evenement.clientY }
+            if (lissage === null)
+                lisser(null)
+        }
+
+        const lisser = (precedente) =>
+        {
+            lissage = requestAnimationFrame(maintenant =>
+            {
+                lissage = null
+                if (!molette)
+                    return
+                const ecoule = precedente === null ? 16 : Math.min(64, maintenant - precedente)
+                const fin    = Math.abs(molette.log) < 0.0005
+                const part   = fin ? molette.log : molette.log * (1 - Math.exp(-ecoule / LISSAGE_MOLETTE))
+                molette.log -= part
+                zoomer(Math.exp(part), molette.x, molette.y)
+                if (fin)
+                    return molette = null
+                lisser(maintenant)
+            })
+        }
+
+        // Le clic qui suit un glisser ne va pas plus loin
+        const bloquer_clic = () =>
+        {
+            const bloquer = (clic) => clic.stopPropagation()
+            window.addEventListener('click', bloquer, { capture: true, once: true })
+            setTimeout(() => window.removeEventListener('click', bloquer, { capture: true }), 300)
+        }
+
+        // À la lecture, tout appui parcourt la vue ; dans l atelier, le clic du milieu ou Espace
+        // enfoncé (le plan infini le marque), une fois l aperçu sélectionné
+        const saisit = (evenement) => document
+            ? evenement.pointerType !== 'touch' && (evenement.button === 1 || !!element.closest('.plan-infini')?.classList.contains('espace'))
+            : evenement.pointerType === 'touch' || evenement.button === 0 || evenement.button === 1
+
+        const sur_appui = (evenement) =>
+        {
+            if (!actif() || !saisit(evenement))
+                return
+            evenement.stopPropagation()
+            evenement.preventDefault()
+            element.setPointerCapture?.(evenement.pointerId)
+            pointeurs.set(evenement.pointerId, { x: evenement.clientX, y: evenement.clientY })
+            element.classList.add('deplacement')
+            geste  = null
+            glisse = false
+            milieu = document && evenement.button === 1 ? { x: evenement.clientX, y: evenement.clientY } : null
+        }
+
+        const sur_mouvement = (evenement) =>
+        {
+            const precedent = pointeurs.get(evenement.pointerId)
+            if (!precedent)
+                return
+            const actuel = { x: evenement.clientX, y: evenement.clientY }
+            pointeurs.set(evenement.pointerId, actuel)
+            if (milieu && Math.hypot(actuel.x - milieu.x, actuel.y - milieu.y) > 4)
+                milieu = null
+            if (pointeurs.size === 1)
+            {
+                if (actuel.x !== precedent.x || actuel.y !== precedent.y)
+                    glisse = true
+                return deplacer(actuel.x - precedent.x, actuel.y - precedent.y)
+            }
+
+            // Pincement : zoom selon l écart des deux doigts, déplacement selon leur milieu
+            glisse = true
+            const [ a, b ] = [ ...pointeurs.values() ]
+            const ecart    = Math.max(1, Math.hypot(a.x - b.x, a.y - b.y))
+            const centre   = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
+            if (geste)
+            {
+                deplacer(centre.x - geste.centre.x, centre.y - geste.centre.y)
+                zoomer(ecart / geste.ecart, centre.x, centre.y)
+            }
+            geste = { ecart, centre }
+        }
+
+        const sur_relache = (evenement) =>
+        {
+            if (!pointeurs.delete(evenement.pointerId))
+                return
+            geste = null
+            if (pointeurs.size)
+                return
+            element.classList.remove('deplacement')
+            if (milieu && evenement.type === 'pointerup')
+                cadrer()
+            milieu = null
+            if (glisse)
+                bloquer_clic()
+        }
+
+        const sans_glisser = (evenement) => evenement.preventDefault()
+
+        // Le contenu de la source (qui change en direct, ou finit de s afficher) et la taille de
+        // la vue changent son cadrage et ses bornes
+        const observateur = typeof MutationObserver === 'function'
+            ? new MutationObserver(entrees =>
+            {
+                if (entrees.some(entree => entree.target !== calque()))
+                    prevoir()
+            })
+            : null
+        const redimension = typeof ResizeObserver === 'function' ? new ResizeObserver(prevoir) : null
+
+        observateur?.observe(element, { childList: true, subtree: true, attributes: true, attributeFilter: [ 'style' ] })
+        redimension?.observe(element)
+        element.addEventListener('wheel', sur_molette, { passive: false })
+        element.addEventListener('pointerdown', sur_appui)
+        element.addEventListener('pointermove', sur_mouvement)
+        element.addEventListener('pointerup', sur_relache)
+        element.addEventListener('pointercancel', sur_relache)
+        element.addEventListener('dragstart', sans_glisser)
+        appliquer()
+        prevoir()
+
+        return {
+            // Nœud modifié dans le document (sa vue, sa taille…) : la vue suit, sauf pendant
+            // qu elle s écrit
+            actualiser : (suivant) =>
+            {
+                id = suivant.id
+                if (ecriture === null && !pointeurs.size)
+                    vue = vue_noeud(suivant)
+                prevoir()
+            },
+            vue_affichee : () =>
+            {
+                appliquer()
+                return affichee ? { ...affichee } : null
+            },
+            cadrer,
+            detruire : () =>
+            {
+                observateur?.disconnect()
+                redimension?.disconnect()
+                cancelAnimationFrame(image)
+                cancelAnimationFrame(lissage)
+                if (ecriture !== null)
+                {
+                    clearTimeout(ecriture)
+                    ecriture = null
+                }
+            }
+        }
+    }
+
+    $monter_apercu = (noeud, document) =>
+    {
+        // Rien à mesurer dans le rendu côté serveur (mini-DOM sans mise en page) : la vue du
+        // nœud reste celle du gabarit
+        if (globalThis.__avec_rendu_serveur)
+            return
+        $node.apercu = creer_controleur($node, noeud, document)
+    }
+
+    $demonter_apercu = () =>
+    {
+        $node.apercu?.detruire()
+        $node.apercu = null
+    }
+]
+
+<div
+    .vue-apercu
+    [$document] ? .en-atelier
+    style="$style_fond_apercu($noeud)"
+    @mount="$monter_apercu($noeud, $document)"
+    @unmount="$demonter_apercu()"
+>
+    @if [$etat_apercu($noeud, $chaine) = montree]
+        <div .calque-apercu style="$style_calque_apercu($noeud)">
+            noeud-document [$apercu_de($noeud).racine, $apercu_de($noeud).schema, $chaine : "$chaine $noeud.source"]
+    @else-if [$document]
+        <span .apercu-absent>
+            @if [$etat_apercu($noeud, $chaine) = boucle]
+                "Cet aperçu se montrerait lui-même"
+            @else
+                "Source introuvable"

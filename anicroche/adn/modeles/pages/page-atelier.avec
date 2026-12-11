@@ -1094,8 +1094,8 @@
             montrer_selection()
     }
 
-    // Sur petit écran, un double clic (ou double toucher) sur un nœud ouvre le tiroir de ses
-    // réglages : deux clics rapprochés, dans le temps et l espace, qui laissent ce même nœud
+    // Sur petit écran, un double clic (ou double toucher) sur un nœud (sauf un aperçu) ouvre le
+    // tiroir de ses réglages : deux clics rapprochés, dans le temps et l espace, qui laissent ce même nœud
     // seul sélectionné (pas la toile). Le second clic sur un texte y entre (voir
     // sur_appui_deplacement) : il en ressort ; mais un double clic dans un texte déjà en cours
     // d édition (au premier clic) y reste, pour sélectionner un mot
@@ -1107,7 +1107,9 @@
     {
         const precedent = dernier_clic
         const ids       = $selection_edition?.document === $document_atelier ? $selection_edition.ids : []
-        const id        = ids.length === 1 && ids[0] !== 'root' ? ids[0] : null
+        const seul      = ids.length === 1 && ids[0] !== 'root' ? ids[0] : null
+        // Un double clic sur un aperçu ouvre sa toile (voir sur_double_clic_apercu)
+        const id        = seul && element_toile(seul)?.dataset.type !== 'apercu' ? seul : null
         dernier_clic    = id && $outil_atelier === 'selection'
             ? { id, temps: performance.now(), x: evenement.clientX, y: evenement.clientY, edition: edition_appui }
             : null
@@ -1283,6 +1285,63 @@
         await $charger_atelier()
         $fermer_tiroir()
         $notifier("Toile ajoutée")
+    }
+
+    // ─── Aperçus ─────────────────────────────────────────────────────────────
+
+    // Toiles que les aperçus de la toile affichée peuvent montrer : les autres, chacune tenue par
+    // source-apercue dans $sources_apercus (voir base.avec)
+    $toiles_apercues = (toiles, affichee) => toiles.filter(toile => toile.nom !== affichee?.nom)
+
+    // Sources qu un aperçu de la toile affichée peut montrer ($apercu_permis), dans l ordre des
+    // toiles : { stable, nom, format }
+    $sources_permises = () =>
+    {
+        const affichee = $toile_affichee?.position_stable_id
+        return $toiles_atelier
+            .filter(toile => $apercu_permis(toile.position_stable_id, affichee))
+            .map(toile => ({ stable: toile.position_stable_id, nom: $sources_apercus[toile.position_stable_id].nom, format: toile.format }))
+    }
+
+    // Ouvre la toile que montre un aperçu de la toile affichée (double clic, réglages), sa vue
+    // posée sur ce que l aperçu montre, à la même taille à l écran (sans sa rotation), au milieu
+    // de la partie visible de la toile : la vue gardée de cette toile (voir plan-infini) est
+    // remplacée avant qu elle s affiche
+    $ouvrir_apercu = (id) =>
+    {
+        const document = $document_atelier
+        const source   = document?.trame.read(document.doc, id, 'source')
+        const rang     = $toiles_atelier.findIndex(toile => toile.position_stable_id === source)
+        if (!source || rang === -1 || rang === $toile_atelier)
+            return
+        const element = element_toile(id)
+        const plan    = element?.closest('.plan-infini')
+        const vue     = element?.querySelector(':scope > .vue-apercu')?.apercu?.vue_affichee()
+        if (plan && vue)
+        {
+            const boite = plan.getBoundingClientRect()
+            const zone  = $zone_visible_atelier() ?? { left: boite.left, top: boite.top, right: boite.right, bottom: boite.bottom }
+            const zoom  = Math.min(50, Math.max(0.1, $echelle_ecran(element) * vue.zoom))
+            const x     = (zone.left + zone.right) / 2 - boite.left
+            const y     = (zone.top + zone.bottom) / 2 - boite.top
+            try
+            {
+                localStorage.setItem(`plan-infini:${$anicroche_gestion.id}/${$toiles_atelier[rang].nom}`, JSON.stringify({ x: x - vue.x * zoom, y: y - vue.y * zoom, zoom }))
+            }
+            catch {}
+        }
+        $quitter_texte(window.document.querySelector('.toile-atelier') ?? undefined)
+        $choisir_toile(rang)
+    }
+
+    // Double clic sur un aperçu de la toile, avec l outil de sélection : sa toile s ouvre
+    const sur_double_clic_apercu = (evenement) =>
+    {
+        const element = evenement.target.closest?.('.toile-atelier .noeud.en-edition[data-type="apercu"]')
+        if ($outil_atelier !== 'selection' || !element || evenement.button !== 0)
+            return
+        evenement.preventDefault()
+        $ouvrir_apercu(element.dataset.id)
     }
 
     // ─── Appui long au toucher ───────────────────────────────────────────────
@@ -1542,7 +1601,7 @@
         requestAnimationFrame(() =>
         {
             const liste = [].concat(ids)
-            const noeud = window.document.querySelector(`.toile-atelier .noeud[data-id="${CSS.escape(liste[0])}"]`)
+            const noeud = window.document.querySelector(`.toile-atelier .noeud.en-edition[data-id="${CSS.escape(liste[0])}"]`)
             const texte = editer ? noeud?.querySelector('.ProseMirror') : noeud
             if (!texte && essais > 0)
                 return selectionner_apres_affichage(document, ids, editer, essais - 1)
@@ -1605,9 +1664,10 @@
         }
     }
 
-    // Outil de la toile : selection (clics et sélection des nœuds), texte ou boite. Avec un outil
-    // de tracé, un clic place le nœud (en haut à gauche, à sa taille par défaut), un glisser trace
-    // sa zone (taille fixe), puis l outil revient à la sélection. Le nœud s ajoute à la fin de la
+    // Outil de la toile : selection (clics et sélection des nœuds), texte, boite ou apercu (s il
+    // reste une toile à montrer, voir $sources_permises). Avec un outil de tracé, un clic place
+    // le nœud (en haut à gauche, à sa taille par défaut), un glisser trace sa zone (taille fixe),
+    // puis l outil revient à la sélection. Le nœud s ajoute à la fin de la
     // boîte la plus profonde sous le point de départ, sinon de la racine ; il n est positionné
     // qu à la racine, dans une boîte libre (dont tous les enfants le sont), ou dans une boîte vide
     // où il est tracé en glissant (elle devient libre), et va sinon dans le flux de la boîte.
@@ -1623,6 +1683,8 @@
 
     $choisir_outil = (outil) =>
     {
+        if (outil === 'apercu' && !$sources_permises().length)
+            return
         $outil_atelier = outil
         if (outil === 'selection' || !$document_atelier)
             return
@@ -1659,7 +1721,7 @@
         trace = {
             plan,
             type      : $outil_atelier,
-            conteneur : evenement.target.closest('.noeud[data-type="boite"]'),
+            conteneur : evenement.target.closest('.noeud.en-edition[data-type="boite"]'),
             id        : evenement.pointerId,
             depart    : { x: evenement.clientX, y: evenement.clientY },
             cadre     : null
@@ -1708,7 +1770,7 @@
         const toile        = window.document.querySelector('.toile-atelier')
         const dedans       = noeud_parent.children.filter(noeud =>
         {
-            const element = toile?.querySelector(`.noeud[data-id="${CSS.escape(noeud.id)}"]`)
+            const element = toile?.querySelector(`.noeud.en-edition[data-id="${CSS.escape(noeud.id)}"]`)
             if (!element || !accueil.children.includes(noeud.type))
                 return false
             const { largeur, hauteur } = $taille_noeud(element)
@@ -1757,6 +1819,9 @@
             })
         if (type === 'texte')
             proprietes.peintures = peinture_texte(document, parent)
+        // Un aperçu montre d abord la première toile qu il peut montrer
+        if (type === 'apercu')
+            proprietes.source = $sources_permises()[0]?.stable ?? ''
         const recus = glisser && libre && !devient_libre
             ? freres_dans_zone(document, parent, type, { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y) }, { x: Math.max(a.x, b.x), y: Math.max(a.y, b.y) })
             : []
@@ -1900,7 +1965,8 @@
     // Nom d une boîte de toile, qui la suit (voir noeud-document)
     const nom_boite = (id) => id ? window.document.querySelector(`.toile-atelier .nom-boite[data-boite="${CSS.escape(id)}"]`) : null
 
-    const element_toile = (id) => window.document.querySelector(`.toile-atelier .noeud[data-id="${CSS.escape(id)}"]`)
+    // Les nœuds qu un aperçu montre ne sont pas ceux de la toile (ni .en-edition)
+    const element_toile = (id) => window.document.querySelector(`.toile-atelier .noeud.en-edition[data-id="${CSS.escape(id)}"]`)
 
     const zoom_plan = (plan) => Number(plan.querySelector(':scope > .calque-plan')?.dataset.zoom) || 1
 
@@ -2913,13 +2979,15 @@
 
     // ─── Guides ──────────────────────────────────────────────────────────────
 
-    // Guides des nœuds de la toile (liste guides, voir app.adn de l API), dessinés dans un canvas
-    // à la taille de l écran posé sur la toile (.guides-atelier), et redessinés seulement quand
-    // ce qu ils montrent change (vue, nœuds, réglages). Ceux d un nœud couvrent son contenu, dans
-    // les limites du nœud (et de ses parents qui rognent), mais pas les boîtes peintes par-dessus
-    // lui qui ne sont pas les siennes, ni ses boîtes descendantes pour un guide placé derrière ses
-    // enfants (devant faux ; un texte, sans fond, ne le cache pas) ; ceux de la racine d une toile, qui n a pas de taille,
-    // couvrent tout le plan. Leurs lignes partent du coin en haut à gauche du nœud et tournent
+    // Guides des nœuds de la toile (liste guides, voir app.adn de l API), redessinés seulement
+    // quand ce qu ils montrent change (vue, nœuds, réglages). Ceux placés devant le contenu d un
+    // nœud sont dessinés dans un canvas à la taille de l écran posé sur la toile
+    // (.guides-atelier) : ils couvrent son contenu, dans les limites du nœud (et de ses parents
+    // qui rognent), mais pas les boîtes peintes par-dessus lui qui ne sont pas les siennes. Ceux
+    // placés derrière (devant faux) le sont dans le calque du nœud (.guides-noeud, voir
+    // noeud-document), sous ses enfants : son contenu les cache comme il cache son fond, textes
+    // compris, lettre à lettre. Ceux de la racine d une toile, qui n a pas de taille, couvrent
+    // tout le plan. Leurs lignes partent du coin en haut à gauche du nœud et tournent
     // avec lui ; à l intérieur d un nœud, celles qui tombent sur son bord ne sont pas tracées.
     // Là où un guide passe sur le fond d une boîte (ou du nœud) trop proche de sa couleur, il
     // prend une couleur de remplacement, de même teinte, plus claire sur un fond sombre et plus
@@ -2934,9 +3002,13 @@
 
     const ANGLES_NOEUD    = [ 'haut_gauche', 'haut_droite', 'bas_droite', 'bas_gauche' ]
 
-    let canvas_guides   = null
-    let brouillon       = null
-    let empreinte_guide = null
+    let canvas_guides    = null
+    let brouillon        = null
+    let empreinte_guide  = null
+    // Calques des guides placés derrière le contenu de leur nœud : ceux dessinés au dernier
+    // passage (actifs) et tous ceux déjà dessinés (un calque recréé avec son nœud est à redessiner)
+    let calques_actifs   = new Set()
+    let calques_dessines = new WeakSet()
 
     const guides_noeud = (document, id) => (lire_noeud(document, id, 'guides') ?? [])
         .filter(guide => guide?.visible !== false && Number(guide?.ecart) > 0 && Number(guide?.opacite ?? 1) > 0
@@ -2963,6 +3035,7 @@
             const infinie = noeud.id === 'root' && !taille.largeur && !taille.hauteur
             const zone    = {
                 id      : noeud.id,
+                element,
                 parent,
                 boite   : noeud.type !== 'texte',
                 infinie,
@@ -3185,19 +3258,18 @@
         }
     }
 
-    // Guides d un nœud dans le brouillon, tous devant ses enfants ou tous derrière : sur lui,
-    // puis sur chaque boîte peinte après lui, une à une, la partie qu elle couvre effacée puis
-    // redessinée avec la couleur de son fond si elle est à lui (ses descendants, pour des guides
-    // devant), sinon (par-dessus lui ou les guides) effacée d autant que ses peintures sont
-    // opaques : une boîte sans peinture ne cache rien
-    const peindre_guides_noeud = (contexte, zones, rang, guides, devant, ecran, densite) =>
+    // Guides d un nœud placés devant ses enfants dans le brouillon : sur lui, puis sur chaque
+    // boîte peinte après lui, une à une, la partie qu elle couvre effacée puis redessinée avec la
+    // couleur de son fond si elle est à lui (ses descendants), sinon (par-dessus lui) effacée
+    // d autant que ses peintures sont opaques : une boîte sans peinture ne cache rien
+    const peindre_guides_noeud = (contexte, zones, rang, guides, ecran, densite) =>
     {
         const noeud = zones[rang]
         for (const zone of zones.slice(rang))
         {
             if (zone !== noeud && !zone.boite)
                 continue
-            const sienne = zone === noeud || (devant && descend_de(zone, noeud))
+            const sienne = zone === noeud || descend_de(zone, noeud)
             const borne  = borne_zone(zone, ecran)
             if (borne.gauche >= borne.droite || borne.haut >= borne.bas || (!sienne && !zone.opacite))
                 continue
@@ -3221,6 +3293,85 @@
         }
     }
 
+    // Calque des guides placés derrière le contenu d un nœud, à sa place dans le nœud (voir
+    // noeud-document)
+    const calque_noeud = (zone) => zone.element.querySelector(':scope > .guides-noeud')
+
+    // Dessine les guides placés derrière le contenu d une zone dans son calque, réduit à la partie
+    // du nœud visible à l écran (en pixels du document du nœud, l, m), à la résolution de
+    // l écran. Le calque tourne et grandit avec le nœud : les guides y sont dessinés droits, dans
+    // une zone équivalente dont le canvas est l écran ; sur un nœud droit, il est calé sur les
+    // pixels de l appareil, pour des lignes aussi nettes que devant
+    const dessiner_calque = (calque, zone, guides, ecran, densite) =>
+    {
+        const repere  = repere_zone(zone)
+        const e       = zone.echelle
+        const pixel   = $px_document(zone.element)
+        const [ largeur, hauteur ] = [ zone.largeur / e, zone.hauteur / e ]
+        const coins   = [ [ ecran.left, ecran.top ], [ ecran.right, ecran.top ], [ ecran.right, ecran.bottom ], [ ecran.left, ecran.bottom ] ]
+            .map(([ x, y ]) => ({
+                l : ((x - repere.x) * repere.u.x + (y - repere.y) * repere.u.y) / e,
+                m : ((x - repere.x) * repere.v.x + (y - repere.y) * repere.v.y) / e
+            }))
+        let [ l0, l1 ] = [ Math.min(...coins.map(coin => coin.l)), Math.max(...coins.map(coin => coin.l)) ]
+        let [ m0, m1 ] = [ Math.min(...coins.map(coin => coin.m)), Math.max(...coins.map(coin => coin.m)) ]
+        if (!zone.infinie)
+            [ l0, l1, m0, m1 ] = [ Math.max(0, l0), Math.min(largeur, l1), Math.max(0, m0), Math.min(hauteur, m1) ]
+        if (l0 >= l1 || m0 >= m1)
+            return false
+        const droite = Math.abs(Math.sin(zone.angle)) < 1e-6 && Math.cos(zone.angle) > 0
+        if (droite)
+        {
+            l0 = (Math.floor((repere.x + l0 * e) * densite) / densite - repere.x) / e
+            m0 = (Math.floor((repere.y + m0 * e) * densite) / densite - repere.y) / e
+        }
+        const appareil = e * densite
+        const [ bitmap_l, bitmap_m ] = [ Math.ceil((l1 - l0) * appareil - 1e-6), Math.ceil((m1 - m0) * appareil - 1e-6) ]
+        if (bitmap_l <= 0 || bitmap_m <= 0)
+            return false
+        if (calque.width !== bitmap_l || calque.height !== bitmap_m)
+            Object.assign(calque, { width: bitmap_l, height: bitmap_m })
+        Object.assign(calque.style, {
+            left   : `${l0 * pixel}px`,
+            top    : `${m0 * pixel}px`,
+            width  : `${bitmap_l / appareil * pixel}px`,
+            height : `${bitmap_m / appareil * pixel}px`
+        })
+        // Zone équivalente, en pixels de l écran depuis le coin du calque
+        const toile = { width: bitmap_l / densite, height: bitmap_m / densite }
+        const local = { left: 0, top: 0, right: toile.width, bottom: toile.height, ...toile }
+        const pseudo = {
+            ...zone,
+            angle : 0,
+            x     : ((zone.infinie ? 0 : largeur / 2) - l0) * e,
+            y     : ((zone.infinie ? 0 : hauteur / 2) - m0) * e
+        }
+        const contexte = calque.getContext('2d')
+        contexte.setTransform(1, 0, 0, 1, 0, 0)
+        contexte.clearRect(0, 0, bitmap_l, bitmap_m)
+        contexte.setTransform(densite, 0, 0, densite, 0, 0)
+        contexte.save()
+        contexte.beginPath()
+        tracer_zone(contexte, pseudo, local)
+        contexte.clip()
+        dessiner_guides(contexte, pseudo, guides, zone.fond, borne_zone(pseudo, local), local, densite)
+        contexte.restore()
+        contexte.setTransform(1, 0, 0, 1, 0, 0)
+        return true
+    }
+
+    // Efface les calques actifs qui ne sont plus dessinés
+    const eteindre_calques = (gardes) =>
+    {
+        for (const calque of calques_actifs)
+            if (!gardes.has(calque))
+            {
+                calque.classList.remove('actif')
+                Object.assign(calque, { width: 0, height: 0 })
+            }
+        calques_actifs = gardes
+    }
+
     // Dessin de tous les guides, si quelque chose a changé depuis le dernier (empreinte)
     const placer_guides = () =>
     {
@@ -3238,11 +3389,32 @@
         const avec     = zones.some(zone => zone.guides.length)
         const noms     = avec ? [ ...canvas.parentElement.querySelectorAll('.nom-boite .texte-nom') ].map(nom => nom.getBoundingClientRect()) : []
         const empreinte = !canvas ? null : JSON.stringify([ largeur, hauteur, densite, ecran.left, ecran.top, avec && zones.map(zone =>
-            [ zone.x, zone.y, zone.largeur, zone.hauteur, zone.angle, zone.rayons, zone.rogne, zone.fond, zone.opacite, zone.guides, zone.parent?.id ]),
+            [ zone.x, zone.y, zone.largeur, zone.hauteur, zone.angle, zone.echelle, zone.rayons, zone.rogne, zone.fond, zone.opacite, zone.guides, zone.parent?.id ]),
             noms.map(nom => [ nom.left, nom.top, nom.width, nom.height ]) ])
-        if (!canvas || empreinte === empreinte_guide)
+        const derriere  = (zone) => zone.guides.filter(guide => guide.devant === false)
+        const recrees   = avec && zones.some(zone =>
+        {
+            const calque = derriere(zone).length ? calque_noeud(zone) : null
+            return !!calque && !calques_dessines.has(calque)
+        })
+        if (!canvas)
+            return eteindre_calques(new Set())
+        if (empreinte === empreinte_guide && !recrees)
             return
         empreinte_guide = empreinte
+        // Ceux de derrière, dans le calque de leur nœud
+        const gardes = new Set()
+        for (const zone of avec ? zones : [])
+        {
+            const guides = derriere(zone)
+            const calque = guides.length ? calque_noeud(zone) : null
+            if (!calque || !dessiner_calque(calque, zone, guides, ecran, densite))
+                continue
+            calque.classList.add('actif')
+            calques_dessines.add(calque)
+            gardes.add(calque)
+        }
+        eteindre_calques(gardes)
         if (canvas.width !== largeur || canvas.height !== hauteur)
             Object.assign(canvas, { width: largeur, height: hauteur })
         const contexte = canvas.getContext('2d')
@@ -3253,20 +3425,17 @@
         if (brouillon.width !== largeur || brouillon.height !== hauteur)
             Object.assign(brouillon, { width: largeur, height: hauteur })
         const dessin = brouillon.getContext('2d')
-        // Ceux de derrière d abord, sous ceux de devant
+        // Ceux de devant, chaque nœud par-dessus les précédents
         zones.forEach((zone, rang) =>
         {
-            for (const devant of [ false, true ])
-            {
-                const guides = zone.guides.filter(guide => (guide.devant !== false) === devant)
-                if (!guides.length)
-                    continue
-                dessin.setTransform(1, 0, 0, 1, 0, 0)
-                dessin.clearRect(0, 0, largeur, hauteur)
-                dessin.setTransform(densite, 0, 0, densite, -ecran.left * densite, -ecran.top * densite)
-                peindre_guides_noeud(dessin, zones, rang, guides, devant, ecran, densite)
-                contexte.drawImage(brouillon, 0, 0)
-            }
+            const guides = zone.guides.filter(guide => guide.devant !== false)
+            if (!guides.length)
+                return
+            dessin.setTransform(1, 0, 0, 1, 0, 0)
+            dessin.clearRect(0, 0, largeur, hauteur)
+            dessin.setTransform(densite, 0, 0, densite, -ecran.left * densite, -ecran.top * densite)
+            peindre_guides_noeud(dessin, zones, rang, guides, ecran, densite)
+            contexte.drawImage(brouillon, 0, 0)
         })
         contexte.setTransform(densite, 0, 0, densite, -ecran.left * densite, -ecran.top * densite)
         contexte.globalCompositeOperation = 'destination-out'
@@ -3892,7 +4061,7 @@
             window.removeEventListener('pointercancel', relache)
             if (fin.type !== 'pointerup' || Math.hypot(fin.clientX - depart.x, fin.clientY - depart.y) > SEUIL_GLISSER)
                 return
-            const noeud = window.document.querySelector(`.toile-atelier .noeud[data-id="${CSS.escape(id)}"]`)
+            const noeud = window.document.querySelector(`.toile-atelier .noeud.en-edition[data-id="${CSS.escape(id)}"]`)
             if (noeud)
                 commander_plan({ centrer: noeud })
         }
@@ -4337,7 +4506,7 @@
     // laissent faire le navigateur (copie d un texte sélectionné ailleurs). Ctrl + 0 fait comme
     // un clic sur le pourcentage du zoom (100 %, puis cadrage sur le contenu), même depuis un
     // champ : reconnu par la touche (code), « à » sur un clavier AZERTY, sans Alt (AltGr + à
-    // donne @)
+    // donne @) ; un aperçu seul sélectionné y cadre plutôt sa vue sur tout son contenu
     const edite = (cible) => cible?.isContentEditable || [ 'INPUT', 'TEXTAREA', 'SELECT' ].includes(cible?.tagName)
 
     // Annuler et rétablir depuis un champ des réglages (valeur sélectionnée après un clic ou un
@@ -4386,6 +4555,10 @@
         if (commande && !evenement.altKey && (evenement.code === 'Digit0' || evenement.code === 'Numpad0'))
         {
             evenement.preventDefault()
+            const selection = selection_toile()
+            const apercu    = selection && !selection.multiple ? selection.element.querySelector(':scope > .vue-apercu')?.apercu : null
+            if (apercu)
+                return apercu.cadrer()
             $cadrer_atelier()
             return
         }
@@ -4409,6 +4582,7 @@
               !commande && touche === 'v'                                 ? () => $choisir_outil('selection')
             : !commande && touche === 't'                                 ? () => $choisir_outil('texte')
             : !commande && touche === 'b'                                 ? () => $choisir_outil('boite')
+            : !commande && touche === 'a'                                 ? () => $choisir_outil('apercu')
             : !commande && (touche === 'delete' || touche === 'backspace') ? $supprimer_noeud
             : commande && touche === 'd'                                  ? $dupliquer_noeud
             : commande && touche === 'c' && noeuds_selectionnes().length  ? $copier_noeud
@@ -4864,6 +5038,7 @@
         window.addEventListener('click', sur_clic_nom, true)
         window.addEventListener('pointerdown', noter_selection_appui, true)
         window.addEventListener('click', sur_clic_toile)
+        window.addEventListener('dblclick', sur_double_clic_apercu)
         window.addEventListener('focusin', bloquer_focus_saisie, true)
         window.addEventListener('touchmove', bloquer_defilement_glisser, { passive: false })
         window.addEventListener('contextmenu', bloquer_menu_glisser)
@@ -4877,6 +5052,7 @@
         window.removeEventListener('click', sur_clic_nom, true)
         window.removeEventListener('pointerdown', noter_selection_appui, true)
         window.removeEventListener('click', sur_clic_toile)
+        window.removeEventListener('dblclick', sur_double_clic_apercu)
         window.removeEventListener('focusin', bloquer_focus_saisie, true)
         window.removeEventListener('touchmove', bloquer_defilement_glisser)
         window.removeEventListener('contextmenu', bloquer_menu_glisser)
@@ -4894,6 +5070,7 @@
         canvas_guides   = null
         empreinte_guide = null
         arbre_retenu    = null
+        calques_actifs  = new Set()
         window.removeEventListener('pointermove', sur_survol)
         cadres   = null
         oublier_cadres(cadres_membres)
@@ -4932,6 +5109,8 @@ $puce  = creer
 <div .page-atelier @mount="$monter_atelier()" @unmount="await $demonter_atelier()">
     @if [$etat_atelier = prete]
         <div .atelier-pret @mount="$ecouter_atelier()" @unmount="$oublier_atelier()">
+            @for-each [$toile] of [$toiles_apercues($toiles_atelier, $toile_affichee)]
+                source-apercue [$toile]
             <div .toile-atelier [$outil_atelier != selection] ? .outil-trace>
                 @key [$toile_affichee.nom]
                     @if [$toile_affichee]
@@ -4986,6 +5165,16 @@ $puce  = creer
                         icone-boite
                     <button .bouton-outil type="button" title="Texte (T) : cliquer pour placer un texte, glisser pour tracer sa zone" aria-label="Texte" aria-pressed="$outil_presse('texte')" @click="$choisir_outil('texte')">
                         icone-texte
+                    <button
+                        .bouton-outil
+                        type="button"
+                        [_ $sources_permises() > 0] ? title="Aperçu (A) : cliquer pour placer l'aperçu d'une autre toile, glisser pour tracer sa zone" : title="Aperçu : aucune autre toile à montrer (une toile ne se montre pas elle-même, ni une toile qui la montre)"
+                        aria-label="Aperçu"
+                        aria-pressed="$outil_presse('apercu')"
+                        [_ $sources_permises() = 0] ? disabled
+                        @click="$choisir_outil('apercu')"
+                    >
+                        icone-apercu
                     @if [$format != grand]
                         <span .separateur-outils>
                         <button .bouton-outil type="button" title="Toiles" aria-label="Toiles" aria-pressed="$tiroir_presse('toiles')" @click="$basculer_tiroir_atelier('toiles')">

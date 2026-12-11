@@ -1,0 +1,55 @@
+# Une toile de l atelier que les aperçus de la toile affichée peuvent montrer (voir page-atelier,
+# qui en place une par toile, sauf celle qu il affiche) : son entrée de $sources_apercus (voir
+# base.avec), d abord d après la copie JSON de sa source, puis en direct, son document étant
+# ouvert en lecture seulement (sans copie sur l appareil, ni présence que les autres verraient).
+# Une source héritée d une version précédente, que seule son ouverture dans l atelier crée dans
+# le brouillon, garde sa copie. L entrée est retirée avec le modèle
+@args [$toile]
+
+@script [
+    const toile     = $toile
+    const anicroche = $anicroche_gestion
+    const numero    = anicroche.brouillon.numero
+    const schema    = $types_formats[toile.format]?.schema
+    const stable    = toile.position_stable_id
+
+    // Publiée seulement quand elle change (chaque modification du document en donne une copie)
+    let signature = null
+
+    // Marque des entrées publiées par ce modèle
+    const jeton = `${stable}:${Math.random()}`
+
+    const publier = (racine) =>
+    {
+        const suivante = JSON.stringify(racine)
+        if (suivante === signature)
+            return
+        signature        = suivante
+        $sources_apercus = { ...$sources_apercus, [stable]: { ...$entree_source_apercu(toile, racine), jeton } }
+    }
+
+    publier($lire_copie(toile.contenu)?.root ?? null)
+
+    if (schema && toile.version === numero)
+        $open_shared($adresse_etat_source(anicroche.id, toile, numero), {
+            schema,
+            params    : { profil: $profil?.id, stable_id: stable },
+            on_change : (document) =>
+            {
+                if (document.ready && !document.closed)
+                    publier(document.to_json().root)
+            }
+        })
+
+    // Seulement l entrée publiée ici : un autre modèle de la même toile (la liste reconstruite)
+    // a pu publier la sienne avant
+    $oublier_source_apercue = () =>
+    {
+        if ($sources_apercus[stable]?.jeton !== jeton)
+            return
+        const { [stable]: oubliee, ...autres } = $sources_apercus
+        $sources_apercus = autres
+    }
+]
+
+<span hidden @unmount="$oublier_source_apercue()">

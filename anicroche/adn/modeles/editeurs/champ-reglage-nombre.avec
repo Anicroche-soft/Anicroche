@@ -5,8 +5,9 @@
 # @preload), puis la valeur, nommée reglage-<$nom> pour l action ; « Mixte » si $mixte, grisée et
 # en italique si $automatique (hors de la saisie). Son titre est son infobulle et son nom pour les
 # lecteurs d écran. Avec $bouton, un bouton à sa droite appelle $bouton($event, $nom) : l icône
-# $icone_bouton, de 8 × 8 (la croix icone-petite-croix par défaut, pour retirer le réglage, ou
-# icone-petite-fleche-depliable pour ouvrir un menu, avec $menu), l infobulle $titre_bouton
+# $icone_bouton, de 8 × 8 au centre d un bouton de 16 × 16 (la croix icone-petite-croix par
+# défaut, pour retirer le réglage, ou icone-petite-fleche-depliable pour ouvrir un menu, avec
+# $menu), l infobulle $titre_bouton
 @args [
     $titre, $nom, $icone, $valeur : :o, $mixte : :(, $action : :(, $min : :o, $automatique : :(
     $bouton : :(, $icone_bouton : icone-petite-croix, $titre_bouton : "Retirer", $menu : :(

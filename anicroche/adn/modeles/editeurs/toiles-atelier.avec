@@ -6,8 +6,19 @@
 # ici, une toile se déplace en la glissant (voir page-atelier), et une toile s'ajoute par
 # l'action du titre
 
-# Icône de l'action du titre des toiles, que rubrique affiche par un nom calculé
-@preload [icone-plus]
+# Icône de l'action du titre des toiles, que rubrique affiche par un nom calculé, et celles des
+# aperçus (le format de la source qu'ils montrent)
+@preload [icone-plus, icone-toile, icone-texte, icone-apercu]
+
+@script [
+    // Un aperçu prend l icône du format de sa source, et sans nom, le nom de sa source, qui peut
+    // changer sans lui (voir editeur-source)
+    $icone_entree_apercu = (entree) => $icone_format($sources_apercus[entree.source]?.format)
+
+    $libelle_arbre = (entree) => entree.type === 'apercu' && !entree.nomme
+        ? $sources_apercus[entree.source]?.nom || entree.libelle
+        : entree.libelle
+]
 
 @if [_ $arbre_atelier > 0]
     <div .arbre-atelier data-garder-selection>
@@ -41,10 +52,12 @@
                                 icone-toile
                             @else-if [$entree.type = texte]
                                 icone-texte
+                            @else-if [$entree.type = apercu]
+                                @model ["-$icone_entree_apercu($entree)"]
                             @else
                                 icone-boite
                             <span .nom-arbre>
-                                "$entree.libelle"
+                                "$libelle_arbre($entree)"
 
 rubrique.liste-toiles [
     $titre_toiles_atelier

@@ -44,7 +44,8 @@
     const sans_textes = (noeud) => Object.fromEntries(Object.entries(noeud)
         .filter(([ clef, valeur ]) => clef === 'children' || !$textes_riches({ valeur }).length)
         .map(([ clef, valeur ]) => [ clef, clef === 'children' ? valeur.map(sans_textes) : valeur ]))
-    const structure = (noeud) => [ noeud.id, noeud.type, (noeud.children ?? []).map(structure) ]
+    // La source d un aperçu en fait partie : il montre alors un autre document
+    const structure = (noeud) => [ noeud.id, noeud.type, noeud.type === 'apercu' ? noeud.source ?? '' : null, (noeud.children ?? []).map(structure) ]
 
     let conteneur           = null
     let signature_structure = ''
@@ -59,6 +60,8 @@
     // Nom donné à un nœud, vide s il n en a pas
     const nom_donne = (noeud) => typeof noeud?.nom === 'string' ? noeud.nom.trim() : ''
 
+    // Un aperçu sans nom prend celui de sa source, qui peut changer sans lui : l arborescence le
+    // lit avec sa source (voir $libelle_arbre, dans toiles-atelier)
     const lister_noeuds = (noeud, etiquette, profondeur = 0, liste = []) =>
     {
         liste.push({
@@ -66,7 +69,9 @@
             type    : noeud.id === 'root' ? 'root' : noeud.type,
             profondeur,
             enfants : (noeud.children?.length ?? 0) > 0,
-            libelle : $nom_noeud(noeud, etiquette)
+            libelle : $nom_noeud(noeud, etiquette),
+            nomme   : !!nom_donne(noeud),
+            source  : noeud.type === 'apercu' ? noeud.source ?? '' : null
         })
         for (const enfant of noeud.children ?? [])
             lister_noeuds(enfant, etiquette, profondeur + 1, liste)
@@ -93,6 +98,8 @@
         {
             element.style.cssText = $style_noeud(noeud, parent, $schema_editeur)
             $suivre_rotation(element)
+            // La vue d un aperçu suit la sienne (voir apercu-source)
+            element.querySelector(':scope > .vue-apercu')?.apercu?.actualiser(noeud)
         }
         if (element && !parent)
             $propager_fond_toile(element)
@@ -100,7 +107,9 @@
         const nom = parent?.id === 'root' && conteneur?.querySelector(`.nom-boite[data-boite="${CSS.escape(noeud.id)}"]`)
         if (nom)
         {
-            nom.querySelector('.texte-nom').textContent = $nom_noeud(noeud)
+            const texte       = nom.querySelector('.texte-nom')
+            texte.textContent = $nom_noeud(noeud)
+            texte.title       = texte.textContent
             $placer_nom_boite(nom)
         }
         for (const enfant of noeud.children ?? [])
@@ -206,7 +215,7 @@
         <span .etiquette>
             "$source.etiquette"
     @if [$racine_editeur]
-        noeud-document [$racine_editeur, $schema_editeur, $document_editeur]
+        noeud-document [$racine_editeur, $schema_editeur, $document_editeur, $chaine : "$source.position_stable_id"]
     @if [$etat_editeur & ! $atelier]
         <span .etat-editeur>
             "$etat_editeur"

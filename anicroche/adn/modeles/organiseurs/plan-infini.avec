@@ -236,6 +236,10 @@
     // (souris, stylet, doigts) suit le pointeur exactement : il arrête le mouvement en cours
     const DUREE_COURBE    = 350
     const LISSAGE_MOLETTE = 60
+    // Zoom d un seul événement de la molette, au plus (en log) : un cran de souris (deltaY de 100
+    // ou plus) zoome comme les commandes (× 1.25), le pincement d un pavé tactile, en petits pas,
+    // reste proportionnel
+    const PAS_ZOOM_MOLETTE = Math.log(1.25)
 
     // { molette : { dx, dy, log, px, py } } ou { courbe : { depart, but, debut } }
     let mouvement = null
@@ -371,8 +375,11 @@
         aller_vers(vue_zoomee(vue_visee(), facteur, cadre.x + cadre.largeur / 2, cadre.y + cadre.hauteur / 2), fluide)
     }
 
-    // Nœuds du contenu (hors de la racine), sur lesquels la vue se cadre ou se centre
-    const noeuds_contenu = () => calque ? [ ...calque.querySelectorAll('.noeud:not([data-id="root"])') ] : []
+    // Nœuds du contenu (hors de la racine), sur lesquels la vue se cadre ou se centre : pas ceux
+    // que montre un aperçu (voir apercu-source), qu il rogne
+    const NOEUDS_CONTENU = '.noeud:not([data-id="root"]):not(.vue-apercu *)'
+
+    const noeuds_contenu = () => calque ? [ ...calque.querySelectorAll(NOEUDS_CONTENU) ] : []
 
     // Cadre la vue sur le contenu (sans l agrandir au-delà de 100 %), ou place l origine au
     // centre d un plan vide ; d un coup au montage (fluide faux). Avec garder_zoom, le zoom visé
@@ -421,7 +428,7 @@
         $cadrer_plan(false)
         const essayer = () =>
         {
-            if (!calque.querySelector('.noeud:not([data-id="root"])'))
+            if (!calque.querySelector(NOEUDS_CONTENU))
                 return
             observateur?.disconnect()
             observateur = null
@@ -442,7 +449,8 @@
         if (evenement.ctrlKey || evenement.metaKey)
         {
             const boite = element.getBoundingClientRect()
-            return ajouter_molette(0, 0, Math.exp(-evenement.deltaY * ligne * 0.01), evenement.clientX - boite.left, evenement.clientY - boite.top)
+            const log   = Math.max(-PAS_ZOOM_MOLETTE, Math.min(PAS_ZOOM_MOLETTE, -evenement.deltaY * ligne * 0.01))
+            return ajouter_molette(0, 0, Math.exp(log), evenement.clientX - boite.left, evenement.clientY - boite.top)
         }
         // Maj et molette : défilement horizontal, que certains navigateurs laissent vertical
         const horizontal = evenement.shiftKey && !evenement.deltaX

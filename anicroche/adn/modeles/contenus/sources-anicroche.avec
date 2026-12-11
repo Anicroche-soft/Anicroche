@@ -9,10 +9,17 @@
 # Sources d une anicroche, listées par $lister_sources_anicroche : chacune affiche sa copie JSON
 # selon son format (un titre en <h1>). Plusieurs sources d un même rôle (les contenus d un
 # document) sont des onglets numérotés, dont un seul s affiche ; une toile s affiche sur un plan
-# infini
+# infini. Les aperçus de ses toiles montrent les autres sources de la version ($sources_apercus)
 @args [$sources]
 
 @script [
+    const sources = $sources
+    $sources_apercus = Object.fromEntries(sources
+        .filter(source => source.position_stable_id)
+        .map(source => [ source.position_stable_id, $entree_source_apercu({ ...source, etiquette: $etiquette_document_source(source) }, $lire_copie(source.contenu)?.root) ]))
+
+    $oublier_sources_apercus = () => { $sources_apercus = {} }
+
     // Sources réunies par rôle, dans leur ordre : { role, libelle, nom, sources, choix }
     $groupes_sources = $sources.reduce((groupes, source) =>
     {
@@ -40,20 +47,20 @@
     }
 ]
 
-<div .sources-anicroche>
+<div .sources-anicroche @unmount="$oublier_sources_apercus()">
     @for-each [$groupe] of [$groupes_sources]
         @if [_ $groupe.sources > 1]
             choix-unique [$groupe.libelle, $groupe.nom, $groupe.choix, $action : $choisir_onglet_source($groupe), $valeur : $onglet_source($groupe)]
             @key [$onglet_source($groupe)]
                 @if [$source_affichee($groupe).format = toile]
                     plan-infini
-                        document-source [$source_affichee($groupe).contenu, $source_affichee($groupe).format]
+                        document-source [$source_affichee($groupe).contenu, $source_affichee($groupe).format, $stable : $source_affichee($groupe).position_stable_id]
                 @else
                     document-source [$source_affichee($groupe).contenu, $source_affichee($groupe).format]
         @else
             @for-each [$source] of [$groupe.sources]
                 @if [$source.format = toile]
                     plan-infini
-                        document-source [$source.contenu, $source.format]
+                        document-source [$source.contenu, $source.format, $stable : $source.position_stable_id]
                 @else
                     document-source [$source.contenu, $source.format, $en_titre : [$source.format = 'titre'] ? :) : :(]
