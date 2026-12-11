@@ -2,16 +2,12 @@ Tâches :
 - relire et compléter les premières versions des pages légales (juridique/conditions-generales-d-utilisation.md, juridique/politique-de-confidentialite.md, juridique/mentions-legales.md : passages « À compléter », adresse d'Infomaniak à vérifier), et les publier avant le lancement (les liens du pied de page y mènent déjà)
 - conserver les secrets et les certificats légaux
 - anicroches d'utilisateurs (cartons, publiables par leurs auteurs) :
-    - masquer aux autres que leurs gérants les publications des profils désactivés et des comptes dont l'effacement est en cours (le nom de ces profils est déjà caché dans les auteurs, voir le restrict_search de profils.sans ; champ desactive de profils.sans encore sans autre effet)
     - ajouter un moyen de signaler un contenu (lien dans page-anicroche.avec ou dans le pied de page), et compléter en conséquence le § « Signaler un contenu » de juridique/mentions-legales.md et l'article des contenus illicites de juridique/conditions-generales-d-utilisation.md
-- atelier des cartons (/<id>/atelier, page-atelier) :
-    - arborescence des nœuds (zone de gauche, la sélection y est en place) : déplacement par glisser-déposer (move de trame)
-    - toile (plan infini, organiseurs/plan-infini.avec, en place) : déplacement direct des nœuds à la souris ou au doigt, poignées de taille
 - permettre de remplacer une adresse principale perdue (changement différé, avec opposition possible depuis l'adresse actuelle)
 - ajout des comptes sous contrôle parental
 
 Tâches dépendantes :
-- quand d'autres types d'anicroches en auront besoin : autres types de nœuds (nœuds 2D : Groupe2D, Cadre, Forme, Image ; références { doc?, id } ; nœuds 3D et passerelles, unités à décider à ce moment-là), avec l'éditeur complet construit au fur et à mesure (canevas, calques, sélection, propriétés ; le nœud de texte est en place : editeurs/, ProseMirror et y-prosemirror)
+- quand d'autres types d'anicroches en auront besoin : autres types de nœuds (nœuds 2D : Forme, Image ; références { doc?, id } ; nœuds 3D et passerelles, unités à décider à ce moment-là), avec l'éditeur complet construit au fur et à mesure (calques à venir ; en place : nœuds texte (editeurs/, ProseMirror et y-prosemirror) et boîte (fonds, tracés, angles, rotation, guides), et dans l'atelier la toile, l'arborescence, la sélection et les réglages)
 - quand le site sera traduit (tous ses textes sont aujourd'hui en français) : afficher ses textes dans la première langue de lecture disponible ($preferences_lecture de base.avec : celles du compte, sinon du localStorage, sinon du navigateur), le français à défaut, et mettre à jour lang de config dans anicroche/adn/app.adn (<html lang>) selon la langue affichée
 - quand des anicroches devront être traduites : variantes traduites d'une version terminée (sources dans d'autres langues et régions)
 - quand des anicroches seront écrites dans plusieurs langues : choisir la langue et la région d'origine d'une anicroche à sa création (la page /creation prend aujourd'hui celles d'écriture du profil), et peut-être permettre de les modifier ; les sources ajoutées dans l'édition prennent déjà cette langue
