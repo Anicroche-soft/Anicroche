@@ -10,12 +10,15 @@
     $erreur_clef_suppression         = false
 
     // Profils proposés à la suppression, chargés avant l affichage de la page : le routeur
-    // montre d ici là son modèle d attente
+    // montre d ici là son modèle d attente. Un profil désactivé est coché d office : masqué
+    // aux autres, il n a sans doute pas à leur réapparaître anonymisé
     const reponse_profils = await $search('desinscription')
     $choix_profils_suppression = (reponse_profils.error ? [] : reponse_profils.data.profils).map(profil => ({
         nom       : profil.id,
-        etiquette : `@${profil.identifiant}`
+        etiquette : `@${profil.identifiant}`,
+        coche     : profil.desactive
     }))
+    $profils_desactives_suppression = $choix_profils_suppression.some(choix => choix.coche)
 ]
 
 $titre = "Suppression de compte"

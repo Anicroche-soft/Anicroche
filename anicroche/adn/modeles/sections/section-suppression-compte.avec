@@ -130,7 +130,7 @@
                         choix-multiple [
                             "Profils", profils_a_supprimer
                             $choix : $choix_profils_suppression
-                            $description : "Tous vos profils vont être anonymisés, cochez uniquement ceux que vous voulez supprimer."
+                            $description : [$profils_desactives_suppression] ? "Les profils cochés seront supprimés, les autres anonymisés." : "Tous vos profils vont être anonymisés, cochez uniquement ceux que vous voulez supprimer."
                         ]
                     bouton-soumission
                         <span>

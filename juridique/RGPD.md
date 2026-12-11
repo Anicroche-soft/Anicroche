@@ -204,8 +204,8 @@ Avant d'ajouter un nouveau prestataire qui reçoit des données personnelles : v
 
 | Choix | Effet |
 |---|---|
-| Anonymisation (par défaut, et toujours après inactivité) | Le profil perd ses gérants, son identifiant, son pseudonyme et sa désactivation ; il reste l'auteur de ses anicroches, qui restent visibles sans nom |
-| Suppression (cochée à la demande d'effacement) | Le profil est supprimé et n'est plus l'auteur de ses anicroches ; une anicroche qui n'a plus d'auteur est vidée de ses sources et n'est plus visible (une page, qui n'a pas d'auteur, n'est jamais concernée) |
+| Anonymisation (par défaut, sauf pour un profil désactivé, et toujours après inactivité) | Le profil perd ses gérants, son identifiant, son pseudonyme et sa désactivation ; il reste l'auteur de ses anicroches, qui restent visibles sans nom |
+| Suppression (cochée à la demande d'effacement, d'office pour un profil désactivé, qui reste décochable) | Le profil est supprimé et n'est plus l'auteur de ses anicroches ; une anicroche qui n'a plus d'auteur est vidée de ses sources et n'est plus visible (une page, qui n'a pas d'auteur, n'est jamais concernée) |
 
 Un profil anonymisé n'est plus une donnée personnelle **à condition que ses publications ne permettent pas d'identifier leur auteur** : une personne qui le demande peut toujours obtenir le retrait d'une publication qui l'identifie (art. 17). Garder des publications après le départ de leur auteur suppose aussi une licence dans les conditions d'utilisation (non exclusive, gratuite, maintenue après la suppression du compte, publication sans nom), avec les règles ci-dessus annoncées clairement.
 

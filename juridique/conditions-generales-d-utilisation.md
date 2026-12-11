@@ -66,7 +66,7 @@ Le service est fourni gratuitement et en l'état. L'éditeur s'efforce de le mai
 **Profils.** À la suppression d'un compte, chaque profil qu'il gérait seul est :
 
 - anonymisé, par défaut : il perd son identifiant et son pseudonyme, et ses contenus restent visibles sans nom ;
-- ou supprimé, si l'utilisateur l'a choisi lors de sa demande : ses contenus ne sont plus visibles.
+- ou supprimé, si l'utilisateur l'a choisi lors de sa demande (choix proposé d'office pour un profil désactivé) : ses contenus ne sont plus visibles.
 
 Jusqu'à la suppression du compte, ces profils sont masqués aux autres utilisateurs comme un profil désactivé (article 4). Après une inactivité, les profils sont toujours anonymisés. Un profil géré avec d'autres comptes continue d'exister avec ses autres gérants. Un profil dont la fermeture était déjà demandée garde le choix fait pour lui (article 4).
 

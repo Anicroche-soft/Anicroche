@@ -141,7 +141,7 @@
         $search_all('profils',
             `#gerants.id = $id_compte`,
             { $id_compte: id_compte },
-            { select: 'id ; identifiant ; pseudonyme ; sort ; date_fermeture ; gerants.id' }
+            { select: 'id ; identifiant ; pseudonyme ; sort ; date_fermeture ; desactive ; gerants.id' }
         )
 
     const est_seul_gerant = (profil) => profil.gerants.length === 1
@@ -220,7 +220,8 @@
 
     // ─── Routes ──────────────────────────────────────────────────────────────
 
-    // Profils que le compte gère seul : ceux dont le sort est à choisir
+    // Profils que le compte gère seul : ceux dont le sort est à choisir ({ id, identifiant,
+    // pseudonyme, sort, date_fermeture, desactive })
     $consulter_effacement = async () =>
     {
         await $exiger_compte({ effacement_demande: true })
@@ -232,7 +233,8 @@
                 identifiant    : profil.identifiant,
                 pseudonyme     : profil.pseudonyme,
                 sort           : profil.sort ?? 'anonymisation',
-                date_fermeture : profil.date_fermeture ?? null
+                date_fermeture : profil.date_fermeture ?? null,
+                desactive      : !!profil.desactive
             }))
 
         return $indicate(200, "Effacement consulté", {
