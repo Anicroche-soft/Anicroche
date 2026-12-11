@@ -977,7 +977,7 @@
         window.addEventListener('pointercancel', finir)
     }
 
-    $titre_cadrage_atelier = () => $zoom_atelier === 100 ? 'Cadrer sur le contenu' : 'Revenir à 100 %'
+    $titre_cadrage_atelier = () => $zoom_atelier === 100 ? 'Cadrer sur le contenu (Ctrl + 0)' : 'Revenir à 100 % (Ctrl + 0)'
 
     // Le point du document sous le pointeur change aussi avec la vue
     const sur_vue_plan = (evenement) =>
@@ -3959,7 +3959,10 @@
     // (outils sélection, texte et boîte ; Échap revient à la sélection et abandonne un tracé ;
     // les flèches sont dans base.avec), Suppr ou Retour arrière, Ctrl + C, Ctrl + X, Ctrl + V,
     // Ctrl + D, Ctrl + Z, Ctrl + Maj + Z et Ctrl + Y. Ctrl + C et Ctrl + X sans nœud sélectionné
-    // laissent faire le navigateur (copie d un texte sélectionné ailleurs)
+    // laissent faire le navigateur (copie d un texte sélectionné ailleurs). Ctrl + 0 fait comme
+    // un clic sur le pourcentage du zoom (100 %, puis cadrage sur le contenu), même depuis un
+    // champ : reconnu par la touche (code), « à » sur un clavier AZERTY, sans Alt (AltGr + à
+    // donne @)
     const edite = (cible) => cible?.isContentEditable || [ 'INPUT', 'TEXTAREA', 'SELECT' ].includes(cible?.tagName)
 
     // Annuler et rétablir depuis un champ des réglages (valeur sélectionnée après un clic ou un
@@ -4003,7 +4006,15 @@
             oublier_frere()
         if (historique_depuis_reglage(evenement, commande, touche))
             return
-        if (edite(evenement.target) || window.document.querySelector('dialog[open]:not(.extensible)'))
+        if (window.document.querySelector('dialog[open]:not(.extensible)'))
+            return
+        if (commande && !evenement.altKey && (evenement.code === 'Digit0' || evenement.code === 'Numpad0'))
+        {
+            evenement.preventDefault()
+            $cadrer_atelier()
+            return
+        }
+        if (edite(evenement.target))
             return
         if (touche === 'escape' && (deplacement || glisser_arbre || zone))
         {
