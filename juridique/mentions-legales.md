@@ -27,7 +27,15 @@ Les contenus publiés par les utilisateurs restent la propriété de leurs auteu
 
 ## Signaler un contenu
 
-Un contenu illicite peut être signalé à l'adresse de contact ci-dessus, en indiquant son adresse sur le site et la raison du signalement. **À compléter** quand un moyen de signalement existera dans le site.
+Tout contenu publié sur Anicroche peut être signalé, sans avoir de compte, par le formulaire de signalement : lien « Signaler un contenu » en bas de chaque page, ou entrée « Signaler » du menu d'une anicroche. Un signalement peut porter sur :
+
+- un contenu illicite : il précise alors le motif, explique pourquoi le contenu serait illicite, et donne le nom et l'adresse électronique de son auteur, qui déclare de bonne foi que ces informations sont exactes et complètes (le nom et l'adresse sont facultatifs pour un contenu portant atteinte à des mineurs) ;
+- un thème qui devrait figurer parmi les étiquettes du contenu (thème qui demande un avertissement ou un âge minimum) ;
+- un contenu contraire aux conditions générales d'utilisation.
+
+Chaque signalement est examiné. Une personne qui laisse son adresse électronique reçoit un accusé de réception, puis la décision prise et ses motifs, avec les moyens de la contester. Un contenu pédopornographique, terroriste ou qui menace la vie ou la sécurité de personnes peut aussi être signalé aux autorités, sur internet-signalement.gouv.fr (PHAROS).
+
+À défaut, un signalement peut être envoyé à l'adresse de contact ci-dessus, en indiquant l'adresse du contenu sur le site et la raison du signalement.
 
 ## Données personnelles et cookies
 

@@ -45,7 +45,17 @@ L'utilisateur est responsable des contenus qu'il publie. Il s'interdit notamment
 - portant atteinte aux droits d'autrui (vie privée, droit à l'image, droit d'auteur, diffamation, harcèlement) ;
 - trompeurs, publicitaires non sollicités, ou destinés à perturber le service.
 
-Tout contenu illicite peut être signalé selon les modalités indiquées dans les mentions légales. L'éditeur peut retirer un contenu manifestement illicite ou contraire à ces conditions, et en informe son auteur sauf obstacle légal. **À compléter** : moyen de signalement et de contestation dans le site.
+**Signalement.** Tout contenu peut être signalé par quiconque, avec ou sans compte, par le formulaire de signalement du site (lien « Signaler un contenu » en bas de chaque page, ou entrée « Signaler » du menu d'une anicroche), comme illicite, comme contraire à ces conditions, ou parce qu'il lui manque un thème parmi ses étiquettes. Les modalités sont détaillées dans les mentions légales. Les signalements sont examinés par l'éditeur, au cas par cas, sans traitement automatisé ; un signalement manifestement infondé ou abusif peut être écarté sans autre suite.
+
+**Mesures.** Après examen, l'éditeur peut, selon la gravité du manquement :
+
+- ajouter à un contenu une étiquette, un avertissement ou un âge minimum ;
+- rendre un contenu invisible en attendant qu'il soit corrigé ;
+- retirer un contenu.
+
+Chaque décision est motivée. Les gérants des profils auteurs du contenu reçoivent par courriel la mesure prise, les faits et le fondement retenus (la loi ou ces conditions), et l'indication qu'elle fait suite à un signalement ou a été prise à l'initiative de l'éditeur. La personne qui a signalé le contenu, si elle a laissé son adresse, est informée de la décision, même lorsqu'aucune mesure n'est prise. Le nom et l'adresse de la personne qui signale ne sont jamais communiqués à la personne signalée.
+
+**Contestation.** Une décision peut être contestée, par la personne qui a signalé comme par les gérants des auteurs du contenu, en écrivant à l'adresse de contact indiquée dans les mentions légales : elle est alors réexaminée. Elle peut aussi être portée devant le tribunal compétent (article 11).
 
 ## 6. Licence sur les contenus
 

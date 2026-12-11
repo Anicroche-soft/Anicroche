@@ -19,3 +19,6 @@
     @for-each [$page_legale] of [$pages_legales]
         lien-ancre [/$page_legale.identifiant]
             "$page_legale.titre"
+    # Ouvert sans contenu choisi : l adresse du contenu est à saisir (voir page-signalement)
+    lien-ancre [/signalement]
+        "Signaler un contenu"

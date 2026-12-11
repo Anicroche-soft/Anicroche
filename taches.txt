@@ -1,12 +1,12 @@
 Tâches :
+- dans l'atelier, limiter la taille des noms des boîtes affichés sur la taille à la largeur de la boîte, avec les '...' pour couper
 - relire et compléter les premières versions des pages légales (juridique/conditions-generales-d-utilisation.md, juridique/politique-de-confidentialite.md, juridique/mentions-legales.md : passages « À compléter », adresse d'Infomaniak à vérifier), et les publier avant le lancement (les liens du pied de page y mènent déjà)
 - conserver les secrets et les certificats légaux
-- anicroches d'utilisateurs (cartons, publiables par leurs auteurs) :
-    - ajouter un moyen de signaler un contenu (lien dans page-anicroche.avec ou dans le pied de page), et compléter en conséquence le § « Signaler un contenu » de juridique/mentions-legales.md et l'article des contenus illicites de juridique/conditions-generales-d-utilisation.md
 - permettre de remplacer une adresse principale perdue (changement différé, avec opposition possible depuis l'adresse actuelle)
 - ajout des comptes sous contrôle parental
 
 Tâches dépendantes :
+- quand les étiquettes existeront : dans le signalement d'un thème non indiqué (section-signalement.avec), choisir le thème parmi les étiquettes qui ont une limite d'âge ou un avertissement, et non plus le saisir en texte libre
 - quand d'autres types d'anicroches en auront besoin : autres types de nœuds (nœuds 2D : Forme, Image ; références { doc?, id } ; nœuds 3D et passerelles, unités à décider à ce moment-là), avec l'éditeur complet construit au fur et à mesure (calques à venir ; en place : nœuds texte (editeurs/, ProseMirror et y-prosemirror) et boîte (fonds, tracés, angles, rotation, guides), et dans l'atelier la toile, l'arborescence, la sélection et les réglages)
 - quand le site sera traduit (tous ses textes sont aujourd'hui en français) : afficher ses textes dans la première langue de lecture disponible ($preferences_lecture de base.avec : celles du compte, sinon du localStorage, sinon du navigateur), le français à défaut, et mettre à jour lang de config dans anicroche/adn/app.adn (<html lang>) selon la langue affichée
 - quand des anicroches devront être traduites : variantes traduites d'une version terminée (sources dans d'autres langues et régions)

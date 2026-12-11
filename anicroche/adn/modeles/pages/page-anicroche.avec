@@ -170,6 +170,20 @@
             $navigate_to($lien_edition_anicroche)
     }
 
+    // Signaler (menu de la barre d informations) mène au formulaire de signalement, qui reçoit
+    // l anicroche sans qu elle paraisse dans son adresse
+    $signaler_anicroche = () =>
+    {
+        $fermer_tiroir()
+        $contenu_signale = {
+            id_anicroche : $anicroche.id,
+            version      : $anicroche.version,
+            adresse      : $path,
+            titre        : $titre_page_anicroche
+        }
+        $navigate_to('/signalement')
+    }
+
     // La page n est affichée qu une fois l anicroche chargée : le routeur montre d ici là son
     // modèle d attente
     await charger_anicroche()
@@ -213,6 +227,7 @@
                         $versions   : $versions_anicroche
                         $gestion    : [$gerant_anicroche] ? $lien_gestion_anicroche : ''
                         $editer     : [$gerant_anicroche] ? $editer_anicroche() : :o
+                        $signaler   : $signaler_anicroche()
                     ]
                     @if [$etat_anicroche = non_publiee]
                         <p>

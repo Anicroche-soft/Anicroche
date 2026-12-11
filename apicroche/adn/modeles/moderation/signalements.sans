@@ -1,0 +1,243 @@
+@name [ signalements, signalement ]
+
+# Signalement d une anicroche, envoyé par n importe qui, connecté ou non (règlement sur les
+# services numériques, art. 16) : POST /signalement. Il est traité par une décision (voir
+# decisions.sans), que voient les profils qui administrent le type de l anicroche. Le nom et
+# l adresse électronique de la personne qui signale sont effacés un an après la décision (voir
+# juridique/RGPD.md)
+@primary [ id ]
+
+@fields [
+    {
+        name    : id
+        type    : char
+        size    : 21
+        chars   : [A-Z0-9]
+        default : auto
+
+        can_search : ':)'
+    }
+
+    # Anicroche signalée, qui doit être visible de la personne qui signale. Sans clef étrangère
+    # (relation anicroche, ci-dessous) : un signalement reste après la suppression de l anicroche
+    {
+        name : id_anicroche
+        type : char
+        size : 1-48
+
+        can_create   : ':)'
+        can_search   : ':)'
+        prior_create : "$preparer_signalement($values, $body, $request)"
+    }
+
+    # Type de l anicroche, copié à la création : il désigne qui traite le signalement
+    {
+        name : type
+        type : char
+        size : 1-32
+
+        can_search : ':)'
+    }
+
+    # Version signalée, visible elle aussi ; sans version, l anicroche entière
+    {
+        name  : version
+        type  : int
+        count : 0-1
+
+        can_create : ':)'
+        can_search : ':)'
+    }
+
+    {
+        name : raison
+        type : illicite/theme/conditions
+
+        can_create : ':)'
+        can_search : ':)'
+    }
+
+    # Pour un contenu illicite seulement
+    {
+        name  : motif
+        type  : haine/violence/mineurs/vie_privee/droits/fraude/autre
+        count : 0-1
+
+        can_create : ':)'
+        can_search : ':)'
+    }
+
+    # Pour un thème non indiqué seulement : texte libre en attendant les étiquettes
+    {
+        name  : theme
+        type  : char
+        size  : 1-256
+        count : 0-1
+
+        can_create : ':)'
+        can_search : ':)'
+    }
+
+    # Obligatoire pour un contenu illicite et pour le non-respect des conditions d utilisation
+    {
+        name  : explication
+        type  : text
+        size  : 1-8000
+        count : 0-1
+
+        can_create : ':)'
+        can_search : ':)'
+    }
+
+    # Obligatoires pour un contenu illicite, sauf atteinte à des mineurs (art. 16 § 2 c) ;
+    # facultatifs sinon. L adresse reçoit l accusé de réception, puis la décision
+    {
+        name  : nom
+        type  : crypt
+        size  : 1-256
+        count : 0-1
+
+        can_create : ':)'
+        can_search : ':)'
+    }
+
+    {
+        name  : courriel
+        type  : crypt
+        size  : 1-512
+        count : 0-1
+        rule  : "$courriel ~= /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/"
+
+        can_create : ':)'
+        can_search : ':)'
+    }
+
+    {
+        name    : date_signalement
+        type    : datetime
+        default : now
+
+        can_search : ':)'
+    }
+
+    # Décision qui traite le signalement : aucune tant qu il n est pas traité
+    {
+        name       : decision
+        ref        : decisions
+        count      : 0-1
+        can_search : ':)'
+    }
+
+    {
+        name       : anicroche
+        ref        : anicroches
+        count      : 0-1
+        on         : { id : "<id_anicroche>" }
+        can_search : ':)'
+    }
+]
+
+# Les signalements ne sont lus que par les profils qui administrent le type de l anicroche
+@rules [
+    can_search      : "$context.profil"
+    restrict_search : "#type -{ $context.types_administres"
+    order           : [ [ date_signalement, decreasing ], [ id, increasing ] ]
+    post_create     : $accuser_reception_signalement($values)
+]
+
+@script [
+    // Champs propres à chaque raison : les autres sont retirés
+    const CHAMPS_RAISONS = {
+        illicite   : [ 'motif', 'explication', 'nom', 'courriel' ],
+        theme      : [ 'theme', 'explication', 'courriel' ],
+        conditions : [ 'explication', 'courriel' ]
+    }
+
+    const CHAMPS_FACULTATIFS = [ 'motif', 'theme', 'explication', 'nom', 'courriel' ]
+
+    const rempli = (valeur) => typeof valeur === 'string' ? valeur.trim() !== '' : valeur !== null && valeur !== undefined
+
+    // Anicroche telle que la voit la personne qui signale, avec ses versions visibles : les règles
+    // d accès des anicroches et des versions (restrict_search de anicroches.sans et de
+    // versions.sans) s appliquent à la relation projetée depuis l une de ses versions, l anicroche
+    // étant demandée seule (une anicroche partagée se voit par son lien)
+    const lire_anicroche_visible = async (id_anicroche, $request) =>
+    {
+        const version = await $search_one('version', `#id_anicroche = $id`,
+            {
+                $id      : id_anicroche,
+                $context,
+                $request : { ...$request, params: { id: id_anicroche } }
+            },
+            { select: 'numero ; is_version_of_anicroche.id,type,versions.numero', enforce_rules: true }
+        )
+        return version?.is_version_of_anicroche ?? null
+    }
+
+    $preparer_signalement = async ($values, $body, $request) =>
+    {
+        const champs = CHAMPS_RAISONS[$values.raison]
+
+        for (const champ of CHAMPS_FACULTATIFS)
+            if (!champs.includes(champ) || !rempli($values[champ]))
+                $values[champ] = null
+
+        if ($values.raison === 'illicite')
+        {
+            if (!$values.motif)
+                return $indicate(422, "Motif manquant")
+            if ($body.bonne_foi !== true)
+                return $indicate(422, "Déclaration de bonne foi manquante")
+            if ($values.motif !== 'mineurs' && (!$values.nom || !$values.courriel))
+                return $indicate(422, "Nom et adresse électronique requis")
+        }
+
+        if ($values.raison === 'theme' && !$values.theme)
+            return $indicate(422, "Thème manquant")
+
+        if ($values.raison !== 'theme' && !$values.explication)
+            return $indicate(422, "Explication manquante")
+
+        const anicroche = await lire_anicroche_visible($values.id_anicroche, $request)
+        if (!anicroche)
+            return $indicate(404, "Anicroche introuvable")
+
+        if ($values.version !== null && $values.version !== undefined
+            && !(anicroche.versions ?? []).some(version => version.numero === $values.version))
+            return $indicate(404, "Version introuvable")
+
+        $values.type = anicroche.type
+
+        // Gardés en clair pour l accusé de réception : $values est chiffré après l insertion
+        $context.signalement = { courriel: $values.courriel, version: $values.version ?? null }
+    }
+
+    // ─── Courriels ───────────────────────────────────────────────────────────
+
+    const RAISONS = {
+        illicite   : "contenu illicite",
+        theme      : "thème non indiqué",
+        conditions : "non-respect des conditions d'utilisation"
+    }
+
+    $accuser_reception_signalement = async ($values) =>
+    {
+        const { courriel, version } = $context.signalement ?? {}
+        if (!courriel)
+            return
+
+        try
+        {
+            await $send_email({
+                to      : courriel,
+                subject : "Votre signalement a bien été reçu",
+                content : `<p>Votre signalement de ${await $decrire_contenu_signale($values.id_anicroche, version)} pour ${RAISONS[$values.raison]} a bien été reçu.</p>`
+                        + `<p>Il sera examiné, et vous serez informé par courriel de la décision prise.</p>`
+            })
+        }
+        catch (erreur)
+        {
+            console.log(`/!\\ accusé de réception du signalement ${$values.id} non envoyé : ${erreur.message}`)
+        }
+    }
+]

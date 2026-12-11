@@ -23,6 +23,12 @@
         method : post
         limit  : 3/10m
     }
+
+    {
+        path   : /signalement
+        method : post
+        limit  : 5/1h
+    }
 ]
 
 @routes [

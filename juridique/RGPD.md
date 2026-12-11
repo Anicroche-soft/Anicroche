@@ -148,6 +148,16 @@ Les langues et régions de lecture (celles du compte, sinon du `localStorage`, s
 
 Les documents ouverts sont tenus en mémoire par l'API pendant l'édition, et enregistrés en base quelques secondes après chaque modification ; une connexion en lecture seule ne fait jamais rien enregistrer.
 
+### 2.9. Signalements et modération
+
+| | |
+|---|---|
+| Finalité | Recevoir et traiter les signalements des anicroches (contenu illicite, thème non indiqué, non-respect des conditions d'utilisation), informer les personnes qui signalent de la suite donnée, et les gérants des auteurs d'une anicroche des mesures prises (règlement (UE) 2022/2065 sur les services numériques, art. 16 et 17) |
+| Base légale | Obligation légale — art. 6.1.c (contenu illicite : mécanisme de signalement et exposé des motifs imposés par le règlement) ; intérêt légitime — art. 6.1.f (thème non indiqué, non-respect des conditions : faire respecter les conditions d'utilisation) |
+| Données | Table `signalements` (`moderation/signalements.sans`) : anicroche et version signalées, raison, motif, thème, explication, nom et adresse électronique de la personne qui signale (chiffrés ; obligatoires pour un contenu illicite, sauf atteinte à des mineurs, facultatifs sinon), date. Ni compte ni adresse IP : celle-ci n'est lue que pour limiter les envois (5 par heure). Table `decisions` (`moderation/decisions.sans`) : anicroche et version, mesure, fondement, motifs, profil qui décide, date. Courriels : accusé de réception et décision à la personne qui signale, si elle a laissé son adresse ; exposé des motifs d'une mesure aux comptes qui gèrent les profils auteurs de l'anicroche (adresses lues dans `coordonnees`, sans être copiées) |
+| Visibilité | Les profils qui administrent le type de l'anicroche (`GET /signalements`, `GET /decisions`). La personne signalée ne reçoit ni le nom ni l'adresse de la personne qui signale |
+| Durée de conservation | Nom et adresse de la personne qui signale : un an après la décision qui traite son signalement (`$purger_signalements`, `moderation/moderation.sans`, chaque jour), puis 7 jours de plus au plus dans les sauvegardes. Le reste du signalement et la décision sont gardés sans limite, comme trace de la modération (responsabilité d'hébergeur) ; ils survivent à la suppression de l'anicroche |
+
 ---
 
 ## 3. Sous-traitants
@@ -179,6 +189,8 @@ Avant d'ajouter un nouveau prestataire qui reçoit des données personnelles : v
 | Présence pendant l'édition | Le temps de la connexion, jamais enregistrée | Mémoire de l'API (`sans.js/scripts/tisserand.js`), voir § 2.8 |
 | État des documents des sources | Jusqu'à la parution ou la programmation de leur version, où il est vidé (la copie JSON reste) | `$figer_sources` (`anicroches/versions.sans`), voir § 2.8 |
 | Copie locale des documents et des réponses de l'API sur l'appareil | Jusqu'à la déconnexion ou la perte de la session | `$clear_offline` (`base.avec`), voir § 2.5 |
+| Nom et adresse de la personne qui signale | Un an après la décision qui traite le signalement, effacement quotidien | `$purger_signalements` (`moderation/moderation.sans`), voir § 2.9 |
+| Signalements (sans nom ni adresse) et décisions de modération | Sans limite : trace de la modération | Voir § 2.9 |
 | Annonces des nouvelles versions | Jusqu'à l'effacement du compte | Table `annonces`, effacée avec le compte (`effacement.sans`), voir § 11 |
 | Profil dont la fermeture est demandée | Anonymisé ou supprimé 30 jours après la demande (rappels 14, 7, 3 et 1 jours avant), restaurable d'ici là ; disparition des sauvegardes 7 jours plus tard au plus | `$traiter_fermetures_profils` (`profils/fermetures_profils.sans`), voir § 4.2 |
 | Identifiant réservé (ancien identifiant d'un profil renommé, ou d'un profil anonymisé ou supprimé) | 30 jours, suppression quotidienne après expiration | `$nettoyer_identifiants_reserves` (`profils/reservations.sans`), voir § 2.3 et § 4.1 |

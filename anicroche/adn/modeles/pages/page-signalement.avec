@@ -1,0 +1,42 @@
+@script [
+    // Contenu choisi depuis son menu (page-anicroche), transmis hors de l adresse : la page le
+    // reprend puis l oublie, pour qu une autre ouverture (lien direct, rechargement) commence
+    // par l onglet de l adresse. { id_anicroche, version, adresse, titre }
+    $contenu_signalement = $contenu_signale
+    $contenu_signale     = null
+
+    // Fixé à l ouverture : l onglet de l adresse reste en place une fois l anicroche trouvée
+    $adresse_signalement_a_saisir = !$contenu_signalement
+
+    // Raison choisie au second onglet (illicite, theme ou conditions), qui décide des champs
+    // du troisième, et motif d un contenu illicite
+    $raison_signalement = ''
+    $motif_signalement  = ''
+
+    $erreur_adresse_signalement = false
+    $erreur_signalement         = false
+]
+
+$titre = "Signalement"
+
+page [:(]
+    navigation
+        <div .gauche>
+            fleche-retour
+
+        <div .centre>
+            <span>
+                "Signalement"
+
+        <div .droite>
+            icone-horloge
+
+    @if [$adresse_signalement_a_saisir]
+        onglet
+            section-signalement [adresse]
+
+    onglet
+        section-signalement [raison]
+
+    onglet
+        section-signalement [details]

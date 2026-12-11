@@ -1,0 +1,49 @@
+# Fonctions communes aux signalements et aux décisions de modération, et effacement des données
+# des personnes qui signalent (une tâche périodique ne peut être déclarée que dans un fichier
+# générique)
+
+@actions [
+    {
+        periodically : $purger_signalements()
+        period       : 1d
+    }
+]
+
+@script [
+    $echapper_html = (texte) => String(texte)
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;')
+
+    // Lien et titre d une anicroche (d une de ses versions), pour les courriels de la modération
+    $decrire_contenu_signale = async (id_anicroche, version) =>
+    {
+        const anicroche = await $search_one('anicroche', `#id = $id`, { $id: id_anicroche })
+        const numero    = version ?? (await $search_one('version',
+            `#id_anicroche = $id & #date_parution != null & #date_parution <= now`,
+            { $id: id_anicroche },
+            { order: [[ 'numero', 'decreasing' ]] }
+        ))?.numero
+        const titre     = anicroche && numero ? await $titre_version(id_anicroche, numero) : id_anicroche
+        const lien      = `${process.env.app_url ?? ''}/${id_anicroche}${version ? `/${version}` : ''}`
+
+        return `<a href="${lien}">${$echapper_html(titre)}</a>`
+    }
+
+    // ─── Conservation ────────────────────────────────────────────────────────
+
+    // Le nom et l adresse de la personne qui signale ne servent plus un an après la décision
+    $purger_signalements = async () =>
+    {
+        const ids = (await $search_all('signalements', `#decision.date_decision < now-365d`, {}, { select: 'id ; nom ; courriel' }))
+            .filter(signalement => signalement.nom !== null || signalement.courriel !== null)
+            .map(signalement => signalement.id)
+
+        if (!ids.length)
+            return
+
+        await $update_all('signalements', `#id -{ $ids`, { nom: null, courriel: null }, { $ids: ids })
+        console.log(`${ids.length} signalement(s) traité(s) depuis un an : nom et adresse effacés`)
+    }
+]

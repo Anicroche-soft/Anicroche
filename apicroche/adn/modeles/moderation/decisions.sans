@@ -1,0 +1,220 @@
+@name [ decisions, decision ]
+
+# Décision de modération sur une anicroche, prise par un profil qui administre son type, à la
+# suite de signalements ou de sa propre initiative : POST /decision { id_anicroche, version,
+# mesure, fondement, motifs, signalements }, où signalements liste les identifiants des
+# signalements non traités de l anicroche qu elle traite. Chaque personne qui a signalé et laissé
+# son adresse en est informée (art. 16 § 5 du règlement sur les services numériques) ; pour une
+# mesure prise, les gérants des auteurs de l anicroche reçoivent l exposé de ses motifs (art. 17).
+# La décision ne fait que se consigner : la mesure s applique par ailleurs (gestion de
+# l anicroche). Elle est gardée, sans donnée sur la personne qui signale, comme trace de la
+# modération
+@primary [ id ]
+
+@fields [
+    {
+        name    : id
+        type    : char
+        size    : 21
+        chars   : [A-Z0-9]
+        default : auto
+
+        can_search : ':)'
+    }
+
+    # Sans clef étrangère (relation anicroche, ci-dessous) : la décision reste après la
+    # suppression de l anicroche
+    {
+        name : id_anicroche
+        type : char
+        size : 1-48
+
+        can_create   : "$context.profil"
+        can_search   : ':)'
+        prior_create : "$preparer_decision($values, $body)"
+    }
+
+    # Type de l anicroche, copié à la création, comme pour les signalements
+    {
+        name : type
+        type : char
+        size : 1-32
+
+        can_search : ':)'
+    }
+
+    {
+        name  : version
+        type  : int
+        count : 0-1
+
+        can_create : "$context.profil"
+        can_search : ':)'
+    }
+
+    # aucune : signalements rejetés ; retrait : anicroche ou version retirée ; masquage : rendue
+    # invisible en attendant une correction ; etiquette : étiquette ajoutée ; avertissement :
+    # avertissement ou limite d âge ajouté
+    {
+        name : mesure
+        type : aucune/retrait/masquage/etiquette/avertissement
+
+        can_create : "$context.profil"
+        can_search : ':)'
+    }
+
+    # Ce que la mesure applique : la loi (contenu illicite) ou les conditions d utilisation ;
+    # aucun fondement sans mesure
+    {
+        name  : fondement
+        type  : loi/conditions
+        count : 0-1
+
+        can_create : "$context.profil"
+        can_search : ':)'
+    }
+
+    # Faits et raisons retenus, envoyés tels quels aux personnes qui ont signalé et aux gérants
+    {
+        name : motifs
+        type : text
+        size : 1-8000
+
+        can_create : "$context.profil"
+        can_search : ':)'
+    }
+
+    # Profil qui décide, sans clef étrangère : la trace reste après sa suppression
+    {
+        name : id_profil
+        type : char
+        size : 1-48
+
+        can_search : ':)'
+    }
+
+    {
+        name    : date_decision
+        type    : datetime
+        default : now
+
+        can_search : ':)'
+    }
+
+    {
+        name       : anicroche
+        ref        : anicroches
+        count      : 0-1
+        on         : { id : "<id_anicroche>" }
+        can_search : ':)'
+    }
+]
+
+@rules [
+    can_search      : "$context.profil"
+    restrict_search : "#type -{ $context.types_administres"
+    order           : [ [ date_decision, decreasing ], [ id, increasing ] ]
+    post_create     : $annoncer_decision($values)
+]
+
+@script [
+    const MESURES = {
+        aucune        : "Après examen, aucune mesure n'a été prise : le contenu n'a pas été jugé contraire à la loi ni aux conditions d'utilisation.",
+        retrait       : "Le contenu a été retiré.",
+        masquage      : "Le contenu a été rendu invisible.",
+        etiquette     : "Une étiquette a été ajoutée au contenu.",
+        avertissement : "Un avertissement ou une limite d'âge a été ajouté au contenu."
+    }
+
+    const FONDEMENTS = {
+        loi        : "Il a été jugé illicite.",
+        conditions : "Il a été jugé contraire aux conditions d'utilisation d'Anicroche."
+    }
+
+    const RECOURS = `<p>Cette décision peut être contestée en écrivant à l'adresse de contact indiquée dans les `
+                  + `<a href="${process.env.app_url ?? ''}/mentions-legales">mentions légales</a>, `
+                  + `ou devant le tribunal compétent.</p>`
+
+    $preparer_decision = async ($values, $body) =>
+    {
+        await $exiger_compte()
+
+        const anicroche = await $search_one('anicroche', `#id = $id`, { $id: $values.id_anicroche })
+        if (!anicroche)
+            return $indicate(404, "Anicroche introuvable")
+        if (!$administre_type(anicroche.type))
+            return $indicate(403, 'Accès refusé')
+
+        if ($values.version !== null && $values.version !== undefined
+            && !await $search_one('version', `#id_anicroche = $id & #numero = $numero`, { $id: anicroche.id, $numero: $values.version }))
+            return $indicate(404, "Version introuvable")
+
+        if (($values.mesure === 'aucune') !== !$values.fondement)
+            return $indicate(422, $values.mesure === 'aucune' ? "Aucun fondement sans mesure" : "Fondement manquant")
+
+        // Signalements traités : non traités, et de la même anicroche
+        const ids = Array.isArray($body.signalements) ? [ ...new Set($body.signalements.map(String)) ] : []
+        const signalements = ids.length
+            ? await $search_all('signalements', `#id -{ $ids & #id_anicroche = $id & #id_decision = null`, { $ids: ids, $id: anicroche.id })
+            : []
+        if (signalements.length !== ids.length)
+            return $indicate(422, "Signalement introuvable ou déjà traité")
+
+        $values.type      = anicroche.type
+        $values.id_profil = $context.profil.id
+
+        $context.decision = { signalements: ids, version: $values.version ?? null }
+    }
+
+    // ─── Courriels ───────────────────────────────────────────────────────────
+
+    // Adresses des comptes qui gèrent les profils auteurs de l anicroche
+    const lire_adresses_gerants = async (id_anicroche) =>
+    {
+        const adresses = new Set()
+        for (const auteur of await $search_all('auteur_anicroche', `#id_anicroche = $id`, { $id: id_anicroche }))
+            for (const gerant of await $search_all('gerants_profils', `#id_profil = $id`, { $id: auteur.id_profil }))
+                for (const adresse of await $lire_courriels(gerant.id_compte))
+                    adresses.add(adresse)
+        return [ ...adresses ]
+    }
+
+    const ecrire = async (adresse, sujet, contenu) =>
+    {
+        try
+        {
+            await $send_email({ to: adresse, subject: sujet, content: contenu })
+        }
+        catch (erreur)
+        {
+            console.log(`/!\\ courriel de décision de modération non envoyé : ${erreur.message}`)
+        }
+    }
+
+    $annoncer_decision = async ($values) =>
+    {
+        const { signalements = [], version = null } = $context.decision ?? {}
+        const contenu = await $decrire_contenu_signale($values.id_anicroche, version)
+        const mesure  = `<p>${MESURES[$values.mesure]}${$values.fondement ? ` ${FONDEMENTS[$values.fondement]}` : ''}</p>`
+        const motifs  = `<p>Motifs :</p><blockquote>${$echapper_html($values.motifs).replaceAll('\n', '<br>')}</blockquote>`
+
+        await $update_all('signalements', `#id -{ $ids`, { id_decision: $values.id }, { $ids: signalements })
+
+        const adresses_signalements = new Set((await $search_all('signalements', `#id -{ $ids`, { $ids: signalements }))
+            .map(signalement => signalement.courriel)
+            .filter(courriel => courriel))
+
+        for (const adresse of adresses_signalements)
+            await ecrire(adresse, "Suite donnée à votre signalement",
+                `<p>Votre signalement de ${contenu} a été examiné.</p>` + mesure + motifs + RECOURS)
+
+        if ($values.mesure === 'aucune')
+            return
+
+        for (const adresse of await lire_adresses_gerants($values.id_anicroche))
+            await ecrire(adresse, "Mesure de modération sur votre anicroche",
+                `<p>Une mesure de modération a été prise sur ${contenu}, `
+              + (signalements.length ? `à la suite d'un signalement.</p>` : `à l'initiative d'Anicroche.</p>`)
+              + mesure + motifs + RECOURS)
+    }
+]

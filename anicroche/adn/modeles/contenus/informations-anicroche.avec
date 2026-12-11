@@ -130,7 +130,8 @@
 # $lien et $texte_lien, lien vers une autre version, $date, date de parution de la version
 # affichée, $versions, versions listées dans le sous-menu Versions du menu (page-anicroche),
 # $gestion, adresse de la page de gestion, vide pour qui n'est pas gérant de l'anicroche, et
-# $editer, fonction du bouton Éditer, :o pour qui n'est pas gérant
+# $editer, fonction du bouton Éditer, :o pour qui n'est pas gérant, et $signaler, fonction du
+# bouton Signaler
 @args [
     $auteurs    : []
     $lien       : ''
@@ -139,6 +140,7 @@
     $versions   : []
     $gestion    : ''
     $editer     : :o
+    $signaler   : :o
 ]
 
 <div .informations-anicroche>
@@ -203,3 +205,9 @@
                                 icone-pochette
                             <span>
                                 "$version.texte"
+
+            @if [$signaler]
+                boite-action [$signaler]
+                    icone-drapeau
+                    <span>
+                        "Signaler"

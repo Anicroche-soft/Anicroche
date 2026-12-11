@@ -1,0 +1,264 @@
+@script [
+    // Raisons d un signalement, chacune avec ses propres champs. L invite ne peut pas être
+    // choisie
+    $choix_raisons_signalement = [
+        { nom : '',           etiquette : "Choisir une raison", desactive : true },
+        { nom : 'illicite',   etiquette : "Contenu illicite" },
+        { nom : 'theme',      etiquette : "Thème non indiqué" },
+        { nom : 'conditions', etiquette : "Non-respect des conditions d'utilisation" }
+    ]
+
+    // Motifs d un contenu illicite
+    $choix_motifs_signalement = [
+        { nom : '',           etiquette : "Choisir un motif", desactive : true },
+        { nom : 'haine',      etiquette : "Haine, harcèlement ou discrimination" },
+        { nom : 'violence',   etiquette : "Violence, terrorisme ou apologie de crimes" },
+        { nom : 'mineurs',    etiquette : "Atteinte à des mineurs" },
+        { nom : 'vie_privee', etiquette : "Atteinte à la vie privée ou aux données personnelles" },
+        { nom : 'droits',     etiquette : "Atteinte au droit d'auteur ou à une marque" },
+        { nom : 'fraude',     etiquette : "Escroquerie ou tromperie" },
+        { nom : 'autre',      etiquette : "Autre" }
+    ]
+
+    // Adresse principale du compte connecté, proposée pour la réponse
+    $courriel_signalement = ($compte?.coordonnees ?? [])
+        .find(adresse => adresse.est_principale)?.coordonnee ?? ''
+
+    // ─── Adresse ─────────────────────────────────────────────────────────────
+
+    // Identifiants possibles d une saisie, avec la version visée : l adresse complète d une page
+    // (https://…/AB1-C2D/3, avec ou sans protocole), son chemin, ou l identifiant seul, avec ou
+    // sans tirets, quelle que soit sa casse. Un identifiant en minuscules peut être un nom
+    // (conditions-generales-…) ou un code saisi en minuscules : les deux sont essayés
+    const lire_saisie = (saisie) =>
+    {
+        const texte    = saisie.trim().split(/\s+/).find(mot => mot.includes('/')) ?? saisie.trim()
+        const chemin   = texte.replace(/^[a-z]+:\/\/[^/]*/i, '').replace(/^[^/]*\.[^/]*(?=\/)/, '').replace(/[?#].*$/, '')
+        const segments = chemin.split('/').filter(segment => segment !== '')
+        const segment  = segments[0] ?? ''
+        const version  = /^[1-9][0-9]*$/.test(segments[1] ?? '') ? Number(segments[1]) : null
+
+        const candidats = [
+            $lire_identifiant_anicroche(segment),
+            /^[a-z0-9-]+$/i.test(segment) ? segment.replaceAll('-', '').toUpperCase() : null
+        ].filter(id => id)
+
+        return { candidats: [ ...new Set(candidats) ], version }
+    }
+
+    $chercher_anicroche_signalement = async () =>
+    {
+        const { candidats, version } = lire_saisie(String(new FormData($node).get('adresse') ?? ''))
+        const noeud = $node
+
+        for (const id of candidats)
+        {
+            const reponse = await $charger_anicroche(id, version)
+            if (reponse.code !== 200)
+                continue
+
+            $contenu_signalement = {
+                id_anicroche : reponse.data.id,
+                version      : reponse.data.version,
+                adresse      : $chemin_anicroche(reponse.data.id) + (version === null ? '' : `/${version}`),
+                titre        : reponse.data.titre
+            }
+            $erreur_adresse_signalement = false
+            $basculer_vers_onglet_suivant(noeud)
+            return
+        }
+
+        $erreur_adresse_signalement = "Aucune anicroche trouvée à cette adresse"
+    }
+
+    // ─── Raison ──────────────────────────────────────────────────────────────
+
+    // Le choix est requis : le navigateur demande d en faire un avant l envoi
+    $choisir_raison_signalement = () =>
+    {
+        $raison_signalement = new FormData($node).get('raison')
+        $erreur_signalement = false
+        $basculer_vers_onglet_suivant()
+    }
+
+    $revenir_adresse_signalement = () =>
+    {
+        $basculer_vers_onglet_precedant()
+    }
+
+    // ─── Détails ─────────────────────────────────────────────────────────────
+
+    $mettre_a_jour_motif_signalement = () =>
+    {
+        $motif_signalement = $node.value
+    }
+
+    // Messages de l API, tels qu affichés
+    const MESSAGES_ENVOI = {
+        'Anicroche introuvable'             : "Ce contenu n'est plus disponible",
+        'Version introuvable'               : "Cette version n'est plus disponible",
+        'Trop de requêtes'                  : "Trop de signalements : veuillez réessayer dans une heure",
+        'Nom et adresse électronique requis' : "Indiquez votre nom et votre adresse électronique"
+    }
+
+    // POST /signalement (voir moderation/signalements.sans dans l API) : seuls les champs remplis
+    // sont envoyés, l API ne gardant que ceux de la raison choisie. Une fois le signalement
+    // envoyé, la page laisse place au contenu signalé
+    $envoyer_signalement = async () =>
+    {
+        const donnees = new FormData($node)
+        const champ   = (nom) => String(donnees.get(nom) ?? '').trim()
+        const corps   = {
+            id_anicroche : $contenu_signalement.id_anicroche,
+            raison       : $raison_signalement
+        }
+
+        if ($contenu_signalement.version !== null)
+            corps.version = $contenu_signalement.version
+
+        for (const nom of [ 'motif', 'theme', 'explication', 'nom', 'courriel' ])
+            if (champ(nom))
+                corps[nom] = champ(nom)
+
+        if ($raison_signalement === 'illicite')
+            corps.bonne_foi = donnees.get('bonne_foi') === 'oui'
+
+        const reponse = await $create('signalement', corps)
+
+        if (reponse.error)
+        {
+            $erreur_signalement = MESSAGES_ENVOI[reponse.error] ?? reponse.error ?? "Erreur serveur"
+            return
+        }
+
+        $erreur_signalement = false
+        $notifier("Signalement envoyé")
+        $navigate_to($contenu_signalement.adresse, true)
+    }
+
+    $revenir_raison_signalement = () =>
+    {
+        $erreur_signalement = false
+        $basculer_vers_onglet_precedant()
+    }
+]
+
+# Signalement d'une anicroche, en trois onglets ($etape) :
+# - adresse : adresse ou identifiant de l'anicroche, cherchée parmi celles que voit le visiteur
+#   (onglet absent quand la page est ouverte depuis le menu d'une anicroche) ;
+# - raison : illicite, theme ou conditions ;
+# - details : champs de la raison choisie, puis envoi :
+#   - illicite (règlement sur les services numériques, art. 16) : motif, explication, nom et
+#     adresse électronique de la personne qui signale (facultatifs pour une atteinte à des
+#     mineurs) et déclaration de bonne foi ;
+#   - theme : thème que les étiquettes de l'anicroche n'indiquent pas (un thème qui peut porter
+#     une limite d'âge ou un avertissement), précisions et adresse électronique facultatives ;
+#   - conditions : explication, adresse électronique facultative
+@args [$etape]
+
+@if [$etape = adresse]
+    section [signalement-adresse, centree]
+        titre [centre]
+            "Signaler un contenu"
+        carte
+            formulaire [$chercher_anicroche_signalement]
+                @if [$erreur_adresse_signalement]
+                    erreur-formulaire
+                        "$erreur_adresse_signalement"
+                information-formulaire
+                    "Indiquez l'adresse de la page à signaler, ou son identifiant."
+                champ-texte ["Adresse ou identifiant", adresse]
+                bouton-soumission
+                    <span>
+                        "Continuer"
+                    icone-fleche-droite
+
+@else-if [$etape = raison]
+    section [signalement-raison, centree]
+        titre [centre]
+            "Signaler un contenu"
+        carte
+            formulaire [$choisir_raison_signalement]
+                @if [$contenu_signalement]
+                    <p>
+                        "Contenu signalé : « "
+                        lien-ancre [$contenu_signalement.adresse]
+                            "$contenu_signalement.titre"
+                        " »"
+                choix-option [
+                    "Raison", raison
+                    $choix  : $choix_raisons_signalement
+                    $valeur : $raison_signalement
+                    $requis : :)
+                ]
+                ligne
+                    @if [$adresse_signalement_a_saisir]
+                        bouton-action [$revenir_adresse_signalement]
+                            icone-fleche-gauche
+                            alt
+                                "Retour"
+                    bouton-soumission
+                        <span>
+                            "Continuer"
+                        icone-fleche-droite
+
+@else-if [$etape = details & $raison_signalement != '']
+    section [signalement-details, centree]
+        titre [centre]
+            @if [$raison_signalement = illicite]
+                "Contenu illicite"
+            @else-if [$raison_signalement = theme]
+                "Thème non indiqué"
+            @else-if [$raison_signalement = conditions]
+                "Non-respect des conditions d'utilisation"
+        carte
+            formulaire [$envoyer_signalement]
+                @if [$erreur_signalement]
+                    erreur-formulaire
+                        "$erreur_signalement"
+
+                @if [$raison_signalement = illicite]
+                    information-formulaire
+                        "Le contenu sera examiné, et vous serez informé de la décision prise."
+                    choix-option [
+                        "Motif", motif
+                        $choix  : $choix_motifs_signalement
+                        $valeur : $motif_signalement
+                        $action : $mettre_a_jour_motif_signalement()
+                        $requis : :)
+                    ]
+                    champ-texte-long ["Explication", explication, $requis : :)]
+                    @if [$motif_signalement = mineurs]
+                        information-formulaire
+                            "Votre nom et votre adresse électronique sont facultatifs pour ce motif. Un tel contenu peut aussi être signalé aux autorités sur internet-signalement.gouv.fr."
+                    champ-texte ["Nom", nom, $requis : [$motif_signalement = mineurs] ? :( : :)]
+                    champ-courriel [
+                        "Adresse électronique", courriel
+                        $requis : [$motif_signalement = mineurs] ? :( : :)
+                        $valeur : $courriel_signalement
+                    ]
+                    case-a-cocher [$nom : bonne_foi, $requis : :)]
+                        "Je déclare de bonne foi que les informations de ce signalement sont exactes et complètes."
+
+                @else-if [$raison_signalement = theme]
+                    information-formulaire
+                        "Certains thèmes doivent figurer parmi les étiquettes d'une anicroche, notamment ceux qui demandent un avertissement ou un âge minimum. Indiquez celui qui manque."
+                    champ-texte ["Thème", theme]
+                    champ-texte-long ["Précisions (facultatives)", explication]
+                    champ-courriel ["Adresse électronique (facultative)", courriel, $requis : :(, $valeur : $courriel_signalement]
+
+                @else-if [$raison_signalement = conditions]
+                    information-formulaire
+                        "Le contenu sera examiné au regard des conditions d'utilisation. Laissez votre adresse électronique pour être informé de la décision prise."
+                    champ-texte-long ["Explication", explication, $requis : :)]
+                    champ-courriel ["Adresse électronique (facultative)", courriel, $requis : :(, $valeur : $courriel_signalement]
+
+                ligne
+                    bouton-action [$revenir_raison_signalement]
+                        icone-fleche-gauche
+                        alt
+                            "Retour"
+                    bouton-soumission
+                        <span>
+                            "Envoyer"
+                        icone-fleche-droite

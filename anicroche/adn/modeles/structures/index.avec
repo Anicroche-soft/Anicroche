@@ -153,6 +153,10 @@
 
     $oublier_onglets()
 
+    // Contenu à signaler, choisi depuis son menu et transmis à page-signalement sans passer par
+    // son adresse : { id_anicroche, version, adresse, titre }, oublié par la page qui le reprend
+    $contenu_signale = null
+
     const actualiser_format = () =>
     {
         const w = window.innerWidth

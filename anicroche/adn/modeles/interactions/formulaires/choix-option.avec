@@ -31,6 +31,10 @@
         --c-flux: var(--c-vif);
     }
 
+    .choix-option > div:has(> select:invalid) {
+        border-style: dashed solid;
+    }
+
     .choix-option > div:focus-within {
         outline-color: var(--c-focus);
     }
@@ -77,8 +81,10 @@
     }
 ]
 
-# $action, appelée à chaque changement de choix
-@args [$etiquette, $nom, $choix, $desactive : :(, $prefixe : :(, $valeur : :o, $action : :(]
+# $action, appelée à chaque changement de choix. Un choix desactive ne peut pas être choisi
+# (invite affichée tant que rien n'est choisi : { nom: '', etiquette, desactive: true }) ;
+# $requis : avec une invite en premier choix, le navigateur demande d'en choisir un autre
+@args [$etiquette, $nom, $choix, $desactive : :(, $prefixe : :(, $valeur : :o, $action : :(, $requis : :(]
 
 <label
     .champ
@@ -95,12 +101,14 @@
             #choix-$nom
             name="$nom"
             [$desactive] ? disabled
+            [$requis] ? required
             [$action] ? @change="$action()"
         >
             @for-each [$i, $ch] of [$choix]
                 <option
                     value="$ch.nom"
                     [$ch.nom = $valeur] ? selected
+                    [$ch.desactive] ? disabled
                 >
                     "$ch.etiquette"
         <div .fleche>
