@@ -1692,6 +1692,60 @@
         $selectionner_noeud($document_atelier, 'root')
     }
 
+    // Outils de la barre : nom, icône et infobulle ; titre_interdit, l infobulle d un outil
+    // qui n est pas permis (voir outil_permis)
+    const OUTILS = {
+        boite  : {
+            nom   : 'Boîte',
+            icone : 'icone-boite',
+            titre : 'Boîte (B) : cliquer pour placer une boîte, glisser pour tracer sa zone'
+        },
+        apercu : {
+            nom            : 'Aperçu',
+            icone          : 'icone-apercu',
+            titre          : "Aperçu (A) : cliquer pour placer l'aperçu d'une autre toile, glisser pour tracer sa zone",
+            titre_interdit : 'Aperçu : aucune autre toile à montrer (une toile ne se montre pas elle-même, ni une toile qui la montre)'
+        }
+    }
+
+    // Outils à variantes : un bouton par groupe, qui montre la variante en cours quand c est
+    // l outil choisi, et sinon la première du groupe (l outil par défaut, réaffiché une fois le
+    // nœud placé), et une flèche à sa droite qui ouvre le menu des variantes ; le raccourci d une
+    // variante la choisit directement
+    const VARIANTES_OUTILS = {
+        boite : [ 'boite', 'apercu' ]
+    }
+
+    const outil_permis = (outil) => outil !== 'apercu' || $sources_permises().length > 0
+
+    $variante_outil = (groupe) => VARIANTES_OUTILS[groupe].includes($outil_atelier) ? $outil_atelier : VARIANTES_OUTILS[groupe][0]
+
+    $icone_variante = (groupe) => OUTILS[$variante_outil(groupe)].icone
+    $titre_variante = (groupe) => OUTILS[$variante_outil(groupe)].titre
+    $nom_variante   = (groupe) => OUTILS[$variante_outil(groupe)].nom
+
+    // Le bouton d un groupe est pressé quand l une de ses variantes est l outil choisi
+    $groupe_presse = (groupe) => String(VARIANTES_OUTILS[groupe].includes($outil_atelier))
+
+    // Le bouton d un groupe choisit la variante qu il montre
+    $choisir_groupe = (groupe) => $choisir_outil($variante_outil(groupe))
+
+    // Menu des variantes d un groupe, au-dessus de son bouton (la barre est en bas de l écran) :
+    // la variante montrée y est active, celles qui ne sont pas permises désactivées
+    $ouvrir_variantes = (evenement, groupe) =>
+    {
+        const bouton = evenement.currentTarget.closest('.groupe-outil').getBoundingClientRect()
+        const montre = $variante_outil(groupe)
+        $ouvrir_menu_contextuel(bouton.left, bouton.top - 4, VARIANTES_OUTILS[groupe].map(outil => ({
+            etiquette  : OUTILS[outil].nom,
+            icone      : OUTILS[outil].icone,
+            actif      : outil === montre,
+            desactivee : !outil_permis(outil),
+            titre      : outil_permis(outil) ? null : OUTILS[outil].titre_interdit,
+            action     : () => $choisir_outil(outil)
+        })))
+    }
+
     // Au-delà de ce déplacement (en pixels de l écran), un appui devient un glisser
     const SEUIL_GLISSER = 4
 
@@ -4499,8 +4553,8 @@
     $annuler_atelier  = () => faire_historique('can_undo', 'undo')
     $retablir_atelier = () => faire_historique('can_redo', 'redo')
 
-    // Raccourcis hors d un texte en cours d édition (où ProseMirror garde les siens) : V, T et B
-    // (outils sélection, texte et boîte ; Échap revient à la sélection et abandonne un tracé ;
+    // Raccourcis hors d un texte en cours d édition (où ProseMirror garde les siens) : V, T, B et
+    // A (outils sélection, texte, boîte et aperçu ; Échap revient à la sélection et abandonne un tracé ;
     // les flèches sont dans base.avec), Suppr ou Retour arrière, Ctrl + C, Ctrl + X, Ctrl + V,
     // Ctrl + D, Ctrl + Z, Ctrl + Maj + Z et Ctrl + Y. Ctrl + C et Ctrl + X sans nœud sélectionné
     // laissent faire le navigateur (copie d un texte sélectionné ailleurs). Ctrl + 0 fait comme
@@ -5101,6 +5155,9 @@
 ]
 
 $titre = [$titre_atelier] ? "Atelier : $titre_atelier" : "Atelier"
+
+# Icônes que des noms calculés affichent (variantes des outils, dans la barre et leur menu)
+@preload [icone-boite, icone-apercu]
 $puce  = creer
 
 # Atelier d'une anicroche (/<id>/atelier, mise en page atelier) : ses toiles (sources de format
@@ -5161,20 +5218,14 @@ $puce  = creer
                 barre-outils ["Outils de l'atelier"]
                     <button .bouton-outil type="button" title="Sélection (V)" aria-label="Sélection" aria-pressed="$outil_presse('selection')" @click="$choisir_outil('selection')">
                         icone-curseur
-                    <button .bouton-outil type="button" title="Boîte (B) : cliquer pour placer une boîte, glisser pour tracer sa zone" aria-label="Boîte" aria-pressed="$outil_presse('boite')" @click="$choisir_outil('boite')">
-                        icone-boite
+                    # Boîte et aperçu : un seul bouton, à la dernière variante choisie
+                    <span .groupe-outil>
+                        <button .bouton-outil type="button" title="$titre_variante('boite')" aria-label="$nom_variante('boite')" aria-pressed="$groupe_presse('boite')" @click="$choisir_groupe('boite')">
+                            @model ["-$icone_variante('boite')"]
+                        <button .bouton-variantes type="button" title="Variantes de l'outil boîte" aria-label="Variantes de l'outil boîte" aria-haspopup="menu" @click="$ouvrir_variantes($event, 'boite')">
+                            icone-petite-fleche-depliable
                     <button .bouton-outil type="button" title="Texte (T) : cliquer pour placer un texte, glisser pour tracer sa zone" aria-label="Texte" aria-pressed="$outil_presse('texte')" @click="$choisir_outil('texte')">
                         icone-texte
-                    <button
-                        .bouton-outil
-                        type="button"
-                        [_ $sources_permises() > 0] ? title="Aperçu (A) : cliquer pour placer l'aperçu d'une autre toile, glisser pour tracer sa zone" : title="Aperçu : aucune autre toile à montrer (une toile ne se montre pas elle-même, ni une toile qui la montre)"
-                        aria-label="Aperçu"
-                        aria-pressed="$outil_presse('apercu')"
-                        [_ $sources_permises() = 0] ? disabled
-                        @click="$choisir_outil('apercu')"
-                    >
-                        icone-apercu
                     @if [$format != grand]
                         <span .separateur-outils>
                         <button .bouton-outil type="button" title="Toiles" aria-label="Toiles" aria-pressed="$tiroir_presse('toiles')" @click="$basculer_tiroir_atelier('toiles')">

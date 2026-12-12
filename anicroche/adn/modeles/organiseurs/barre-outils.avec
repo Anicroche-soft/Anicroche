@@ -165,6 +165,38 @@
         cursor: var(--curseur-fleche, default);
     }
 
+    /* Outil à variantes : son bouton, puis une flèche étroite, collée à sa droite, qui ouvre le
+       menu des variantes (de la hauteur des boutons, sans fond sauf au survol) */
+    .groupe-outil {
+        display: flex;
+        flex-shrink: 0;
+        flex-direction: row;
+        align-items: center;
+        gap: 0;
+    }
+
+    .bouton-variantes {
+        display: flex;
+        flex-shrink: 0;
+        justify-content: center;
+        align-items: center;
+
+        width: 1rem;
+        height: 2rem;
+        border-radius: 0.5rem;
+        padding: 0;
+
+        transition: outline-color var(--d-animation), background var(--d-animation);
+
+        --c-focus: var(--c-vif);
+    }
+
+    @media (hover: hover) {
+        .bouton-variantes:hover {
+            --f-fond: var(--c-analogue);
+        }
+    }
+
     /* Un trait sépare les groupes de boutons */
     .separateur-outils {
         flex-shrink: 0;
@@ -178,8 +210,9 @@
     }
 ]
 
-# Barre d'outils (role toolbar) : ses boutons (.bouton-outil, aria-pressed pour l'outil choisi)
-# et ses séparateurs (.separateur-outils) en @stud ; $etiquette la nomme pour les lecteurs
+# Barre d'outils (role toolbar) : ses boutons (.bouton-outil, aria-pressed pour l'outil choisi),
+# ses outils à variantes (.groupe-outil : le bouton de l'outil, puis un .bouton-variantes qui ouvre
+# leur menu) et ses séparateurs (.separateur-outils) en @stud ; $etiquette la nomme pour les lecteurs
 # d'écran. Un seul de ses boutons est atteint par Tab, les flèches passent aux autres
 @args [$etiquette]
 
