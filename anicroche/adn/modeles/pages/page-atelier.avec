@@ -2725,7 +2725,7 @@
     // un trait ({ trait, t, factice }, sa clef et le paramètre du point visé, factice quand il
     // vise un point factice, montré au survol avec le sous-outil de sélection, à
     // RAYON_POINT_FORME pixels : celui de son milieu, ou, avec croisement, celui d un de ses
-    // croisements avec un autre trait) ; null. Le groupe tenu à part passe devant le reste : ses points,
+    // croisements avec un autre trait ; aucun sur un trait choisi, voir factices_trait) ; null. Le groupe tenu à part passe devant le reste : ses points,
     // puis les autres, puis ses traits, puis les autres
     const cible_forme = (x, y) =>
     {
@@ -2770,12 +2770,12 @@
             if (proche)
                 break
         }
-        if (proche && $sous_outil_forme === 'selection')
+        if (proche && $sous_outil_forme === 'selection' && !edition.traits.has(proche.trait))
         {
             const segment    = segments.find(segment => segment.clef === proche.trait)
             const t          = milieu_segment(segment)
             const milieu     = point_segment(segment, t)
-            const croisement = croisements_trait(segments, segment)
+            const croisement = factices_trait(segments, segment)
                 .map(croisement => ({ ...croisement, ecart: Math.hypot(croisement.point.x - x, croisement.point.y - y) }))
                 .filter(croisement => croisement.ecart <= RAYON_POINT_FORME)
                 .sort((a, b) => a.ecart - b.ecart)[0]
@@ -2786,6 +2786,11 @@
         }
         return proche
     }
+
+    // Croisements d un trait non choisi qui donnent des points factices : pas avec un trait
+    // choisi, sur lequel ils seraient aussi
+    const factices_trait = (segments, segment) => croisements_trait(segments, segment)
+        .filter(croisement => !croisement.traits.some(trait => edition.traits.has(trait.clef)))
 
     // Point aligné sur le départ par pas de 45° : la projection du point sur la direction permise
     // la plus proche
@@ -4133,16 +4138,17 @@
                 bras.push({ point: ecran.get(poignee.cle), controle: sortie, survole: false })
             dessin.bras     = bras.map(({ point, controle }) => ligne(point, controle)).join('')
             dessin.poignees = bras.map(({ controle, survole }) => ({ ...controle, classe: survole ? 'poignee-forme survole' : 'poignee-forme' }))
-            // Point factice au milieu du trait survolé, avec le sous-outil de sélection
-            // Points factices du trait survolé, avec le sous-outil de sélection : son milieu et ses
-            // croisements avec les autres traits
-            const survole = survol?.trait && $sous_outil_forme === 'selection' ? segments.find(segment => segment.clef === survol.trait) : null
+            // Points factices du trait survolé, avec le sous-outil de sélection, s il n est pas
+            // choisi : son milieu et ses croisements avec les autres traits (voir factices_trait)
+            const survole = survol?.trait && $sous_outil_forme === 'selection' && !edition.traits.has(survol.trait)
+                ? segments.find(segment => segment.clef === survol.trait)
+                : null
             if (survole)
             {
                 const vise = survol.factice && !survol.croisement ? 'milieu' : survol.croisement ? survol.croisement.map(trait => trait.clef).join('|') : null
                 dessin.factices = [
                     { ...point_segment(survole, milieu_segment(survole)), clef: 'milieu' },
-                    ...croisements_trait(segments, survole).map(croisement => ({ ...croisement.point, clef: croisement.traits.map(trait => trait.clef).join('|') }))
+                    ...factices_trait(segments, survole).map(croisement => ({ ...croisement.point, clef: croisement.traits.map(trait => trait.clef).join('|') }))
                 ].map(({ x, y, clef }) => ({ x, y, classe: clef === vise ? 'point-forme factice survole' : 'point-forme factice' }))
             }
             if (apercu && edition.dernier && ecran.has(edition.dernier))
