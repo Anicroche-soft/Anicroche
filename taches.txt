@@ -11,7 +11,6 @@ Tâches :
 - ajouter une touche à enfoncer pour ignorer la grille lors des placements et dépacements
 - le cadre des formes n'a pas de transition d'apparition
 - la suppression d'un noeud tourné laisse apparaître son cadre sans la rotation pendant son temps de disparition
-- plutôt qu'une icône pour les formes dans l'arborescence, la forme pourrait être utilisée
 
 Tâches dépendantes :
 - quand les étiquettes existeront : dans le signalement d'un thème non indiqué (section-signalement.avec), choisir le thème parmi les étiquettes qui ont une limite d'âge ou un avertissement, et non plus le saisir en texte libre

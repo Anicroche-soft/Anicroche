@@ -857,6 +857,12 @@
         flex-shrink: 0;
     }
 
+    /* Icône d une forme : son propre tracé (voir $dessin_icone_forme) */
+    .page-atelier .choix-arbre > .dessin-arbre {
+        width: 1rem;
+        height: 1rem;
+    }
+
     /* Choisi ou survolé (pointeur précis), il prend la couleur marquée du thème */
     .page-atelier .choix-arbre[aria-pressed="true"],
     .precis .page-atelier .choix-arbre:hover {

@@ -54,6 +54,9 @@
                                 icone-texte
                             @else-if [$entree.type = apercu]
                                 @model ["-$icone_entree_apercu($entree)"]
+                            @else-if [$entree.dessin]
+                                <svg .icone .dessin-arbre viewBox="0 0 16 16">
+                                    <path d="$entree.dessin">
                             @else-if [$entree.type = forme]
                                 icone-forme
                             @else

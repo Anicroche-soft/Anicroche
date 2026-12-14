@@ -71,7 +71,8 @@
             enfants : (noeud.children?.length ?? 0) > 0,
             libelle : $nom_noeud(noeud, etiquette),
             nomme   : !!nom_donne(noeud),
-            source  : noeud.type === 'apercu' ? noeud.source ?? '' : null
+            source  : noeud.type === 'apercu' ? noeud.source ?? '' : null,
+            dessin  : noeud.type === 'forme' ? $dessin_icone_forme(noeud) : null
         })
         for (const enfant of noeud.children ?? [])
             lister_noeuds(enfant, etiquette, profondeur + 1, liste)

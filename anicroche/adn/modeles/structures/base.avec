@@ -1079,6 +1079,37 @@
             })
     }
 
+    // Chemin d une forme, tournée comme elle, ramené au centre d un carré de taille de côté
+    // (l icône de son entrée dans l arborescence, voir toiles-atelier), à marge des bords pour
+    // l épaisseur de son trait ; vide sans trait ou réduite à un point
+    $dessin_icone_forme = (noeud, taille = 16, marge = 1) =>
+    {
+        const { largeur, hauteur } = taille_forme(noeud)
+        const radians = (Number(noeud?.rotation) || 0) * Math.PI / 180
+        const [ cos, sin ] = [ Math.cos(radians), Math.sin(radians) ]
+        const tourner  = (point) =>
+        {
+            const dx = point.x - largeur / 2
+            const dy = point.y - hauteur / 2
+            return { x: dx * cos - dy * sin, y: dx * sin + dy * cos }
+        }
+        const etendues = $segments_forme(noeud, tourner).map($etendue_segment)
+        if (!etendues.length)
+            return ''
+        const min   = { x: Math.min(...etendues.map(e => e.gauche)), y: Math.min(...etendues.map(e => e.haut)) }
+        const max   = { x: Math.max(...etendues.map(e => e.droite)), y: Math.max(...etendues.map(e => e.bas)) }
+        const cote  = Math.max(max.x - min.x, max.y - min.y)
+        if (cote < 1e-6)
+            return ''
+        const echelle = (taille - 2 * marge) / cote
+        const centre  = { x: (min.x + max.x) / 2, y: (min.y + max.y) / 2 }
+        return lignes_forme($segments_forme(noeud, (point) =>
+        {
+            const tourne = tourner(point)
+            return { x: taille / 2 + (tourne.x - centre.x) * echelle, y: taille / 2 + (tourne.y - centre.y) * echelle }
+        })).d
+    }
+
     // Le dessin d une forme (voir noeud-document) déborde de sa boîte d un pixel du document de
     // chaque côté : une forme plate (une ligne droite, sans hauteur) garde un repère non vide
     const taille_forme = (noeud) => ({ largeur: Math.max(0, Number(noeud?.largeur) || 0), hauteur: Math.max(0, Number(noeud?.hauteur) || 0) })
