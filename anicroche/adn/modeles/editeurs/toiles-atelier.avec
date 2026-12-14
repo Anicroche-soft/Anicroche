@@ -54,6 +54,8 @@
                                 icone-texte
                             @else-if [$entree.type = apercu]
                                 @model ["-$icone_entree_apercu($entree)"]
+                            @else-if [$entree.type = forme]
+                                icone-forme
                             @else
                                 icone-boite
                             <span .nom-arbre>

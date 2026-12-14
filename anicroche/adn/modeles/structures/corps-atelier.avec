@@ -23,6 +23,7 @@
         --curseur-main              : var(--image-curseur-main);
         --curseur-texte             : var(--image-curseur-texte);
         --curseur-croix             : var(--image-curseur-croix);
+        --curseur-plume             : var(--image-curseur-plume);
         --curseur-saisie            : var(--image-curseur-saisie);
         --curseur-prise             : var(--image-curseur-prise);
         --curseur-redimensionnement : var(--image-curseur-redimensionnement);

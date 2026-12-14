@@ -738,6 +738,8 @@
             suppression : elements.length > (propriete.min_items ?? 0),
             opacite     : propriete.fields.opacite?.fixed === null,
             extremites  : propriete.fields.extremites?.fixed === null,
+            // La position d un tracé de forme est imposée (centré sur ses traits)
+            position    : propriete.fields.position?.fixed === null,
             visible     : propriete.fields.visible?.fixed === null
         } : {}
         return { elements, regles }
@@ -872,6 +874,8 @@
                     ajout       : melees || regles.every(regle => regle.ajout),
                     suppression : !melees && regles.every(regle => regle.suppression),
                     opacite     : regles.every(regle => regle.opacite),
+                    extremites  : regles.every(regle => regle.extremites),
+                    position    : regles.every(regle => regle.position),
                     visible     : regles.every(regle => regle.visible)
                 }
             }
@@ -1093,6 +1097,20 @@
         })
     }
 
+    // Valeur saisie dans la rubrique Sélection (voir $groupe_forme) : les points choisis s y
+    // placent ou s y étirent ; un champ vidé reprend la valeur affichée
+    $regler_selection = () =>
+    {
+        const nom    = nom_reglage().replace(/_selection$/, '')
+        const valeur = nombre()
+        if (valeur === null)
+        {
+            $event.target.value = $groupe_forme?.[nom] ?? ''
+            return
+        }
+        $placer_groupe_forme(nom, valeur)
+    }
+
     // Largeur ou hauteur saisie dans la rubrique Nœud (W et H) : la taille de cet axe devient
     // fixe ; un champ vidé reprend la valeur affichée
     $regler_taille = () =>
@@ -1105,9 +1123,19 @@
             return
         }
         $event.target.value = String(Math.max(0, valeur))
-        regler_chacun((id, document) => document.trame.read(document.doc, id, `${axe}_mode`) === 'fixe'
-            ? { [axe]: Math.max(0, valeur) }
-            : $taille_fixe(axe, Math.max(0, valeur)))
+        // Une forme étire ses points (voir $etirer_forme)
+        const { document, ids } = selectionnes()
+        document?.doc.transact(() =>
+        {
+            for (const id of ids.filter(id => document.resolve().nodes.get(id)?.type === 'forme'))
+                $etirer_forme(document, id,
+                    axe === 'largeur' ? Math.max(0, valeur) : document.trame.read(document.doc, id, 'largeur'),
+                    axe === 'hauteur' ? Math.max(0, valeur) : document.trame.read(document.doc, id, 'hauteur'))
+            regler_chacun((id, document) => document.resolve().nodes.get(id)?.type === 'forme' ? {}
+                : document.trame.read(document.doc, id, `${axe}_mode`) === 'fixe'
+                ? { [axe]: Math.max(0, valeur) }
+                : $taille_fixe(axe, Math.max(0, valeur)))
+        })
     }
 
     // Rotation en degrés, ramenée entre 0 et 360 (exclu)
@@ -2248,7 +2276,7 @@ $rangs_guides     = $rangs_de($reglages_panneau, 'guides')
                                 <button .bouton-peinture type="button" title="Supprimer" @click="$supprimer_element('traces', $rang)">
                                     icone-moins
                         <div .grille-reglages>
-                            champ-reglage-nombre ["Épaisseur", "epaisseur_trace_$rang", $reglages_panneau.traces[$rang].icone_position, $valeur : $reglages_panneau.traces[$rang].epaisseur, $action : $regler_epaisseur_trace, $min : 0, $bouton : $ouvrir_menu_position_trace, $icone_bouton : icone-petite-fleche-depliable, $titre_bouton : "Position du tracé", $menu : :)]
+                            champ-reglage-nombre ["Épaisseur", "epaisseur_trace_$rang", $reglages_panneau.traces[$rang].icone_position, $valeur : $reglages_panneau.traces[$rang].epaisseur, $action : $regler_epaisseur_trace, $min : 0, $bouton : [$reglages_panneau.regles_traces.position] ? $ouvrir_menu_position_trace : :(, $icone_bouton : icone-petite-fleche-depliable, $titre_bouton : "Position du tracé", $menu : :)]
                             @if [$reglages_panneau.regles_traces.extremites]
                                 choix-unique ["Extrémités et angles", "extremites_trace_$rang", $choix_reglages.extremites, $action : $regler_extremites_trace, $valeur : $reglages_panneau.traces[$rang].extremites, $compact : :)]
 
@@ -2297,3 +2325,40 @@ $rangs_guides     = $rangs_de($reglages_panneau, 'guides')
                                 @click="$basculer_devant_guide($rang, $reglages_panneau.guides[$rang].devant)"
                             >
                                 icone-guide-devant
+
+        # Dans le mode d édition d une forme, le rectangle des points choisis (voir $groupe_forme),
+        # après les réglages de la forme : son coin en haut à gauche, puis sa largeur et sa hauteur
+        # si elles ne sont pas nulles (côte à côte, ou une seule sur toute la ligne)
+        @if [$groupe_forme]
+            rubrique ["Sélection"]
+                <div .ligne-reglage>
+                    <label .champ-reglage title="Abscisse de la sélection" @pointerdown="$entrer_valeur($event)">
+                        <span .repere-reglage aria-hidden="true">
+                            "X"
+                        <input
+                            name="reglage-x_selection"
+                            type="number"
+                            step="any"
+                            inputmode="decimal"
+                            aria-label="Abscisse de la sélection"
+                            value="$groupe_forme.x"
+                            @change="$regler_selection()"
+                        >
+                    <label .champ-reglage title="Ordonnée de la sélection" @pointerdown="$entrer_valeur($event)">
+                        <span .repere-reglage aria-hidden="true">
+                            "Y"
+                        <input
+                            name="reglage-y_selection"
+                            type="number"
+                            step="any"
+                            inputmode="decimal"
+                            aria-label="Ordonnée de la sélection"
+                            value="$groupe_forme.y"
+                            @change="$regler_selection()"
+                        >
+                @if [$groupe_forme.largeur > 0 | $groupe_forme.hauteur > 0]
+                    <div .ligne-reglage>
+                        @if [$groupe_forme.largeur > 0]
+                            champ-reglage-nombre ["Largeur de la sélection", largeur_selection, icone-largeur-fixe, $valeur : $groupe_forme.largeur, $action : $regler_selection, $min : 0]
+                        @if [$groupe_forme.hauteur > 0]
+                            champ-reglage-nombre ["Hauteur de la sélection", hauteur_selection, icone-hauteur-fixe, $valeur : $groupe_forme.hauteur, $action : $regler_selection, $min : 0]

@@ -1,0 +1,10 @@
+@style [
+    .icone-coche {
+        width: 1rem;
+        height: 1rem;
+    }
+]
+
+# Coche : une action terminée (sortie du mode d édition d une forme)
+<svg .icone .icone-coche viewBox="0 0 16 16">
+    <path d="M1 8.61499L4.08579 11.7008C4.86684 12.4818 6.13316 12.4818 6.91421 11.7008L15 3.61499">

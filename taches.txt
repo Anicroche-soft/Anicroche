@@ -3,10 +3,19 @@ Tâches :
 - conserver les secrets et les certificats légaux
 - permettre de remplacer une adresse principale perdue (changement différé, avec opposition possible depuis l'adresse actuelle)
 - ajout des comptes sous contrôle parental
+- nœuds figure (« Figure », forme contrainte) construits à partir de formes de construction (ne pas les appeler « guides », déjà pris) reliées par des contraintes (parallèle, égal, perpendiculaire…), dont certains traits sont choisis pour former la figure
+- formes : vérifier le comportement tactile du mode d'édition (glisser au doigt trace une zone au lieu de déplacer la vue, double appui, pincement, poignées et plume au doigt ou au stylet)
+- formes : remplissage des formes fermées (peintures, comme les boîtes)
+- ajouter aux nœuds la transform origin
+- ajouter aux nœuds les inversions
+- ajouter une touche à enfoncer pour ignorer la grille lors des placements et dépacements
+- le cadre des formes n'a pas de transition d'apparition
+- la suppression d'un noeud tourné laisse apparaître son cadre sans la rotation pendant son temps de disparition
+- plutôt qu'une icône pour les formes dans l'arborescence, la forme pourrait être utilisée
 
 Tâches dépendantes :
 - quand les étiquettes existeront : dans le signalement d'un thème non indiqué (section-signalement.avec), choisir le thème parmi les étiquettes qui ont une limite d'âge ou un avertissement, et non plus le saisir en texte libre
-- quand d'autres types d'anicroches en auront besoin : autres types de nœuds (nœuds 2D : Forme, Image ; références { doc?, id } ; nœuds 3D et passerelles, unités à décider à ce moment-là), avec l'éditeur complet construit au fur et à mesure (calques à venir ; en place : nœuds texte (editeurs/, ProseMirror et y-prosemirror) et boîte (fonds, tracés, angles, rotation, guides), et dans l'atelier la toile, l'arborescence, la sélection et les réglages)
+- quand d'autres types d'anicroches en auront besoin : autres types de nœuds (nœuds 2D : Image ; références { doc?, id } ; nœuds 3D et passerelles, unités à décider à ce moment-là), avec l'éditeur complet construit au fur et à mesure (calques à venir ; en place : nœuds texte (editeurs/, ProseMirror et y-prosemirror) et boîte (fonds, tracés, angles, rotation, guides), et dans l'atelier la toile, l'arborescence, la sélection et les réglages)
 - quand le site sera traduit (tous ses textes sont aujourd'hui en français) : afficher ses textes dans la première langue de lecture disponible ($preferences_lecture de base.avec : celles du compte, sinon du localStorage, sinon du navigateur), le français à défaut, et mettre à jour lang de config dans anicroche/adn/app.adn (<html lang>) selon la langue affichée
 - quand des anicroches devront être traduites : variantes traduites d'une version terminée (sources dans d'autres langues et régions)
 - quand des anicroches seront écrites dans plusieurs langues : choisir la langue et la région d'origine d'une anicroche à sa création (la page /creation prend aujourd'hui celles d'écriture du profil), et peut-être permettre de les modifier ; les sources ajoutées dans l'édition prennent déjà cette langue

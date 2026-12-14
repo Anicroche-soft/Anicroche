@@ -36,6 +36,90 @@
         cursor: var(--curseur-croix, crosshair);
     }
 
+    /* Outil plume, et sous-outil plume du mode d édition d une forme : la plume */
+    .page-atelier .toile-atelier.outil-plume .plan-infini:not(.espace, .deplacement),
+    .page-atelier .toile-atelier.outil-plume .plan-infini:not(.espace, .deplacement) * {
+        cursor: var(--curseur-plume, crosshair);
+    }
+
+    /* Mode d édition d une forme (voir placer_edition_forme) : ses traits, ses points et le trait
+       qui suit la plume, à l échelle de l écran, au-dessus de la toile, aux couleurs des cadres ;
+       ni poignées, ni cadres de sélection ou de survol */
+    .page-atelier .toile-atelier > .edition-forme {
+        display: none;
+        position: absolute;
+        inset: 0;
+        z-index: 1;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        pointer-events: none;
+    }
+
+    .page-atelier .toile-atelier > .edition-forme.visible {
+        display: block;
+    }
+
+    .page-atelier .edition-forme path {
+        fill: none;
+        stroke: var(--c-cadre, var(--c-vif));
+        stroke-width: 0.0625rem;
+        stroke-linecap: round;
+    }
+
+    .page-atelier .edition-forme path.choisis {
+        stroke-width: 0.1875rem;
+    }
+
+    .page-atelier .edition-forme path.trait-suivant {
+        stroke-dasharray: 0.25rem 0.25rem;
+        stroke-linecap: butt;
+    }
+
+    .page-atelier .edition-forme .point-forme {
+        fill: var(--f-poignee, var(--c-theme));
+        stroke: var(--c-cadre, var(--c-vif));
+        stroke-width: 0.09375rem;
+    }
+
+    .page-atelier .edition-forme .point-forme.survole {
+        stroke-width: 0.1875rem;
+    }
+
+    .page-atelier .edition-forme .point-forme.choisi {
+        fill: var(--c-cadre, var(--c-vif));
+    }
+
+    /* Point d aperçu de la plume, où irait le prochain point : un cercle vide */
+    .page-atelier .edition-forme .point-forme.apercu {
+        fill: none;
+    }
+
+    /* Point factice au milieu du trait survolé, qui le coupe : un cercle vide, comme l aperçu */
+    .page-atelier .edition-forme .point-forme.factice {
+        fill: none;
+    }
+
+    /* Poignées d un trait courbe : un bras fin jusqu à un petit rond plein */
+    .page-atelier .edition-forme .poignee-forme {
+        fill: var(--c-cadre, var(--c-vif));
+        stroke: var(--c-cadre, var(--c-vif));
+        stroke-width: 0;
+    }
+
+    .page-atelier .edition-forme .poignee-forme.survole {
+        stroke-width: 0.1875rem;
+    }
+
+    /* Ce que font les autres dans la même forme, dans leur teinte (voir dessin_autres_forme) */
+    .page-atelier .edition-forme .forme-autre {
+        --c-cadre: var(--c-vif);
+    }
+
+    .page-atelier .toile-atelier.mode-forme > :is(.poignees-atelier, .cadre-selection, .cadre-survol) {
+        visibility: hidden;
+    }
+
     /* Poignées du nœud sélectionné, à l échelle de l écran (placées à chaque image, voir
        placer_poignees) : un carré à chaque coin pour la taille, et autour de chacun, à
        l extérieur, une zone pour la rotation ; chaque côté, sans poignée visible, change la
@@ -213,6 +297,36 @@
         stroke-linecap: butt;
     }
 
+    /* Tracé d une forme dans son cadre (voir tracer_forme_cadre) : au survol, il remplace le
+       cadre en tirets ; à la sélection, il s y ajoute, plein. De sa couleur et de l épaisseur de
+       son contour, avec sa transition */
+    .page-atelier .cadre-survol.forme {
+        box-shadow: none;
+        mask-image: none;
+    }
+
+    .page-atelier .cadre-atelier > .trace-forme {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        overflow: visible;
+        color: inherit;
+    }
+
+    .page-atelier .cadre-atelier > .trace-forme > path {
+        color: inherit;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: var(--l-contour);
+        stroke-linecap: round;
+        stroke-linejoin: round;
+    }
+
+    .page-atelier .cadre-survol > .trace-forme > path {
+        stroke-linecap: butt;
+    }
+
     /* La racine d une toile n a pas de taille : la bande de son bord, à cheval sur lui, n en
        ferait qu un point à l origine */
     .page-atelier .toile-atelier .noeud.en-edition[data-id="root"] > .bord-noeud {
@@ -287,7 +401,7 @@
         --f-fond: transparent;
     }
 
-    .page-atelier :is(.curseur-autre, .cadre-autre, .zone-autre) {
+    .page-atelier :is(.curseur-autre, .cadre-autre, .zone-autre, .forme-autre) {
         --c-creme: oklch(0.95 calc(var(--s-theme) / 20) var(--t-theme));
         --c-vif:   oklch(0.65 var(--s-theme) var(--t-theme));
     }
@@ -1094,7 +1208,8 @@
             montrer_selection()
     }
 
-    // Sur petit écran, un double clic (ou double toucher) sur un nœud (sauf un aperçu) ouvre le
+    // Sur petit écran, un double clic (ou double toucher) sur un nœud (sauf un aperçu ou une
+    // forme) ouvre le
     // tiroir de ses réglages : deux clics rapprochés, dans le temps et l espace, qui laissent ce même nœud
     // seul sélectionné (pas la toile). Le second clic sur un texte y entre (voir
     // sur_appui_deplacement) : il en ressort ; mais un double clic dans un texte déjà en cours
@@ -1108,8 +1223,9 @@
         const precedent = dernier_clic
         const ids       = $selection_edition?.document === $document_atelier ? $selection_edition.ids : []
         const seul      = ids.length === 1 && ids[0] !== 'root' ? ids[0] : null
-        // Un double clic sur un aperçu ouvre sa toile (voir sur_double_clic_apercu)
-        const id        = seul && element_toile(seul)?.dataset.type !== 'apercu' ? seul : null
+        // Un double clic sur un aperçu ouvre sa toile (voir sur_double_clic_apercu), sur une
+        // forme son mode d édition (voir sur_double_clic_forme)
+        const id        = seul && ![ 'apercu', 'forme' ].includes(element_toile(seul)?.dataset.type) ? seul : null
         dernier_clic    = id && $outil_atelier === 'selection'
             ? { id, temps: performance.now(), x: evenement.clientX, y: evenement.clientY, edition: edition_appui }
             : null
@@ -1338,7 +1454,8 @@
     const sur_double_clic_apercu = (evenement) =>
     {
         const element = evenement.target.closest?.('.toile-atelier .noeud.en-edition[data-type="apercu"]')
-        if ($outil_atelier !== 'selection' || !element || evenement.button !== 0)
+        if ($outil_atelier !== 'selection' || edition || !element || evenement.button !== 0
+            || performance.now() - fin_edition < DELAI_DOUBLE_FORME)
             return
         evenement.preventDefault()
         $ouvrir_apercu(element.dataset.id)
@@ -1664,8 +1781,8 @@
         }
     }
 
-    // Outil de la toile : selection (clics et sélection des nœuds), texte, boite ou apercu (s il
-    // reste une toile à montrer, voir $sources_permises). Avec un outil de tracé, un clic place
+    // Outil de la toile : selection (clics et sélection des nœuds), texte, boite, apercu (s il
+    // reste une toile à montrer, voir $sources_permises) ou plume (voir Formes, plus bas). Avec un outil de tracé, un clic place
     // le nœud (en haut à gauche, à sa taille par défaut), un glisser trace sa zone (taille fixe),
     // puis l outil revient à la sélection. Le nœud s ajoute à la fin de la
     // boîte la plus profonde sous le point de départ, sinon de la racine ; il n est positionné
@@ -1685,6 +1802,7 @@
     {
         if (outil === 'apercu' && !$sources_permises().length)
             return
+        quitter_edition_forme()
         $outil_atelier = outil
         if (outil === 'selection' || !$document_atelier)
             return
@@ -1765,7 +1883,7 @@
     const sur_appui_trace = (evenement) =>
     {
         const plan = evenement.target.closest?.('.plan-infini')
-        if ($outil_atelier === 'selection' || !$document_atelier || !plan || plan.classList.contains('espace')
+        if ([ 'selection', 'plume' ].includes($outil_atelier) || !$document_atelier || !plan || plan.classList.contains('espace')
             || evenement.button !== 0 || !evenement.isPrimary || trace || evenement.target.closest('.renommage'))
             return
         evenement.preventDefault()
@@ -1911,6 +2029,1733 @@
         selectionner_apres_affichage(document, id)
     }
 
+    // ─── Formes : outil plume et mode d édition ──────────────────────────────
+
+    // Outil plume (P) : un clic crée une forme d un seul point, positionnée dans la boîte la plus
+    // profonde sous le pointeur (sinon à la racine ; par exception dans le flux d une boîte), et
+    // ouvre son mode d édition, sous-outil plume. Ce mode ($forme_editee, ouvert aussi par un
+    // double clic sur une forme) a ses sous-outils ($sous_outil_forme), à la place des outils
+    // dans la barre :
+    // - selection (V) : un clic choisit un point ou un trait (Maj l ajoute ou le retire), glisser
+    //   déplace les points choisis (et ceux des traits choisis ; Maj : par pas de 45°), Suppr les
+    //   supprime (un point supprimé laisse choisi celui qui le précède), les flèches les
+    //   déplacent, Tab et Maj + Tab passent de point en trait dans l ordre du chemin ; les
+    //   poignées des bouts choisis se montrent et se glissent, et le trait survolé montre des
+    //   points factices : en son milieu (à mi-longueur), qui le coupe, et à ses croisements avec
+    //   d autres traits, qui les relient ;
+    // - plume (P) : un clic dans le vide pose un point, relié au dernier posé (Maj : par pas de
+    //   45° dans la toile) ; un clic sur un trait le coupe et y pose le point (au croisement de
+    //   deux traits, il les coupe tous deux et les relie par ce point) ; un clic sur un
+    //   point y relie le dernier, ce qui termine le tracé, ou, sans tracé en cours, le reprend
+    //   depuis lui. Glisser avant de relâcher tire les poignées du point : la courbe du trait
+    //   qui y arrive et celle du suivant (voir tirer_poignee). Prise avec un seul point choisi,
+    //   elle part de lui.
+    // La plume (outil ou sous-outil) cale ses points sur la demi-unité de la toile (0, 0,5,
+    // 1…), sauf sur un point existant, et sur un trait là où il passe par une coordonnée ronde
+    // (voir ronde_segment) : un point d aperçu (un cercle vide) montre où il irait, et glisse en
+    // douceur vers sa nouvelle place quand elle change (voir placer_apercu_plume).
+    // Un double clic (deux clics proches, dans le temps et l espace) quitte le mode : celui de la
+    // plume, après avoir posé ou relié son dernier point. Échap détache d abord le trait qui suit
+    // le pointeur (le clic suivant commence un nouveau tracé ailleurs), puis revient au
+    // sous-outil de sélection, puis quitte le mode ; Entrée et le bouton Terminer le quittent.
+    // Après chaque modification, la boîte de la forme épouse son dessin, et ses points reliés à
+    // aucun trait sont retirés, sauf ceux d où partent les tracés (voir ajuster_edition) ; une
+    // forme quittée sans trait est supprimée. Le mode prend fin si la forme disparaît ou n est
+    // plus la seule sélectionnée, ou avec un autre outil. Les autres voient la forme changer ;
+    // ceux qui éditent la même forme voient aussi les choix et la plume de chacun (voir
+    // forme_publiee)
+    $forme_editee     = null
+    $sous_outil_forme = 'selection'
+
+    // Rectangle des points choisis, avec le sous-outil de sélection : { x, y, largeur, hauteur }
+    // dans le parent de la forme, en pixels du document, comme les coordonnées d un nœud (le
+    // rectangle qui les contient, selon les axes du parent), au centième ; null sans point
+    // choisi. Montré et réglé dans la rubrique Sélection des réglages (voir $placer_groupe_forme)
+    $groupe_forme     = null
+
+    // État du mode : { document, id, dernier (clef du point d où part le tracé, null sans tracé
+    // en cours), points et traits (clefs des choisis), clic (le précédent, pour le double clic),
+    // glisser (points saisis), prete (la forme a été sélectionnée) }
+    let edition     = null
+    // Pointeur dans l atelier : { x, y (à l écran), plan (le plan infini sous lui, sinon null),
+    // maj (Maj enfoncée) }
+    let pointeur_plume = null
+    // Point d aperçu de la plume : { cible (sa place dans la toile), affiche (sa place à l écran,
+    // à la dernière image), x et y (glissement sur chaque axe : écart à l écran avec la cible
+    // quand elle a changé, debut et duree) }
+    let apercu_plume   = null
+    // Fin du dernier mode d édition : le double clic qui le quitte ne le rouvre pas
+    let fin_edition = -Infinity
+    // Calque des points et des traits de la forme éditée, au-dessus de la toile
+    let calque_forme     = null
+    let signature_calque = ''
+
+    // Distances (en pixels de l écran) où un point ou un trait est visé
+    const RAYON_POINT_FORME = 6
+    const RAYON_TRAIT_FORME = 5
+
+    const arrondi_forme = (valeur) => Math.round(valeur * 100) / 100
+
+    // Glissement du point d aperçu vers sa nouvelle place, sur chaque axe : au plus un quart de
+    // --d-animation, pour un saut d au moins ECART_CALAGE pixels de l écran, moins pour un plus
+    // petit
+    const ECART_CALAGE = 16
+
+    const duree_calage = () =>
+    {
+        const valeur = getComputedStyle(window.document.documentElement).getPropertyValue('--d-animation').trim()
+        const duree  = parseFloat(valeur) * (valeur.endsWith('ms') ? 1 : 1000)
+        return (Number.isFinite(duree) ? duree : 0) / 4
+    }
+
+    const caler = (valeur) => Math.round(valeur * 2) / 2
+
+    // Point de la toile (en pixels du document, voir point_plan) à l écran
+    const ecran_plan = (plan, point) =>
+    {
+        const calque = plan.querySelector(':scope > .calque-plan')
+        const boite  = plan.getBoundingClientRect()
+        const zoom   = Number(calque?.dataset.zoom) || 1
+        return {
+            x : boite.left + (Number(calque?.dataset.x) || 0) + point.x * zoom,
+            y : boite.top + (Number(calque?.dataset.y) || 0) + point.y * zoom
+        }
+    }
+
+    // Valeur d aria-pressed du bouton d un sous-outil
+    $sous_outil_presse = (sous_outil) => String($sous_outil_forme === sous_outil)
+
+    // Points (par clef) et traits d une forme ; noeud, ses listes telles quelles (voir
+    // $segments_forme)
+    const lire_forme = (document, id) =>
+    {
+        const noeud  = { points: lire_noeud(document, id, 'points') ?? [], traits: lire_noeud(document, id, 'traits') ?? [] }
+        const points = $points_forme(noeud)
+        return { points, traits: $traits_forme(noeud, points), noeud }
+    }
+
+    // Traits de la forme éditée à l écran (voir $segments_forme), ou []
+    const segments_ecran = (element) =>
+        element && edition ? $segments_forme(lire_forme(edition.document, edition.id).noeud, (point) => ecran_forme(element, point)) : []
+
+    // Point d une forme (en pixels du document, depuis son coin sans rotation) à l écran : le
+    // contraire de point_boite
+    const ecran_forme = (element, point) =>
+    {
+        const rect    = element.getBoundingClientRect()
+        const zoom    = $echelle_ecran(element)
+        const taille  = $taille_noeud(element)
+        const radians = angle_ecran($document_atelier, element) * Math.PI / 180
+        const decale  = tourner((point.x - taille.largeur / 2) * zoom, (point.y - taille.hauteur / 2) * zoom, radians)
+        return { x: rect.left + rect.width / 2 + decale.x, y: rect.top + rect.height / 2 + decale.y }
+    }
+
+    // Point d un trait (segment de $segments_forme) au paramètre t
+    const point_segment = (segment, t) => $point_bezier(segment.a, segment.c1, segment.c2, segment.b, t)
+
+    // Point d un trait le plus proche d un point : { t, distance }, cherché sur ECHANTILLONS
+    // points du trait, puis affiné autour du plus proche
+    const ECHANTILLONS = 64
+
+    const proche_segment = (segment, point) =>
+    {
+        const distance = (t) => Math.hypot(point_segment(segment, t).x - point.x, point_segment(segment, t).y - point.y)
+        let   meilleur = 0
+        for (let rang = 1; rang <= ECHANTILLONS; rang++)
+            if (distance(rang / ECHANTILLONS) < distance(meilleur))
+                meilleur = rang / ECHANTILLONS
+        let pas = 1 / ECHANTILLONS
+        for (let tour = 0; tour < 12; tour++, pas /= 2)
+            for (const t of [ meilleur - pas, meilleur + pas ])
+                if (t >= 0 && t <= 1 && distance(t) < distance(meilleur))
+                    meilleur = t
+        return { t: meilleur, distance: distance(meilleur) }
+    }
+
+    // Où un trait passe par une coordonnée ronde de la toile (un multiple de 0,5 en x ou en y)
+    // le plus près de son point de paramètre t0 : { t, point }, segment et point dans la toile.
+    // Cherché de part et d autre de t0, pas à pas, puis par dichotomie ; sans coordonnée ronde
+    // sur le trait, son point de t0
+    const ronde_segment = (segment, t0) =>
+    {
+        const depart  = point_segment(segment, t0)
+        let   trouve  = null
+        for (const axe of [ 'x', 'y' ])
+            for (const cible of [ Math.floor(depart[axe] * 2) / 2, Math.ceil(depart[axe] * 2) / 2 ])
+                for (const sens of [ -1, 1 ])
+                {
+                    let avant = t0
+                    for (let t = t0; sens < 0 ? t >= 0 : t <= 1; t += sens / 512)
+                    {
+                        const borne = Math.max(0, Math.min(1, t))
+                        if (Math.sign(point_segment(segment, borne)[axe] - cible) !== Math.sign(point_segment(segment, avant)[axe] - cible)
+                            || point_segment(segment, borne)[axe] === cible)
+                        {
+                            let [ bas, haut ] = [ avant, borne ]
+                            for (let tour = 0; tour < 30; tour++)
+                            {
+                                const milieu = (bas + haut) / 2
+                                if (Math.sign(point_segment(segment, milieu)[axe] - cible) === Math.sign(point_segment(segment, bas)[axe] - cible))
+                                    bas = milieu
+                                else
+                                    haut = milieu
+                            }
+                            const t     = point_segment(segment, borne)[axe] === cible ? borne : (bas + haut) / 2
+                            const point = { ...point_segment(segment, t), [axe]: cible }
+                            const ecart = Math.hypot(point.x - depart.x, point.y - depart.y)
+                            if (!trouve || ecart < trouve.ecart)
+                                trouve = { t, point, ecart }
+                            break
+                        }
+                        avant = borne
+                    }
+                }
+        return trouve ? { t: trouve.t, point: trouve.point } : { t: t0, point: depart }
+    }
+
+    // Paramètre du milieu d un trait, à mi-longueur en suivant sa courbe (mesurée sur
+    // 2 × ECHANTILLONS morceaux) ; 0,5 pour un trait droit
+    const milieu_segment = (segment) =>
+    {
+        if (!segment.courbe)
+            return 0.5
+        const nombre    = 2 * ECHANTILLONS
+        const longueurs = [ 0 ]
+        for (let rang = 1, avant = segment.a; rang <= nombre; rang++)
+        {
+            const point = point_segment(segment, rang / nombre)
+            longueurs.push(longueurs.at(-1) + Math.hypot(point.x - avant.x, point.y - avant.y))
+            avant = point
+        }
+        const moitie = longueurs.at(-1) / 2
+        const rang   = longueurs.findIndex(longueur => longueur >= moitie)
+        if (rang <= 0)
+            return 0.5
+        const part = (moitie - longueurs[rang - 1]) / ((longueurs[rang] - longueurs[rang - 1]) || 1)
+        return (rang - 1 + part) / nombre
+    }
+
+    // Croisements de deux traits : [ { point, t1, t2 } ], cherchés sur leurs lignes brisées
+    // (ECHANTILLONS / 2 morceaux), puis affinés par la méthode de Newton ; pas tout près d un
+    // bout (là où deux traits voisins se rejoignent)
+    const croiser = (un, deux) =>
+    {
+        const nombre = ECHANTILLONS / 2
+        const ligne  = (segment) => Array.from({ length: nombre + 1 }, (_, rang) => point_segment(segment, rang / nombre))
+        const [ l1, l2 ] = [ ligne(un), ligne(deux) ]
+        const trouves = []
+        for (let k = 0; k < nombre; k++)
+            for (let l = 0; l < nombre; l++)
+            {
+                const [ p, p2 ] = [ l1[k], l1[k + 1] ]
+                const [ q, q2 ] = [ l2[l], l2[l + 1] ]
+                const r   = { x: p2.x - p.x, y: p2.y - p.y }
+                const d   = { x: q2.x - q.x, y: q2.y - q.y }
+                const det = r.x * d.y - r.y * d.x
+                if (Math.abs(det) < 1e-9)
+                    continue
+                const u = ((q.x - p.x) * d.y - (q.y - p.y) * d.x) / det
+                const v = ((q.x - p.x) * r.y - (q.y - p.y) * r.x) / det
+                if (u < 0 || u > 1 || v < 0 || v > 1)
+                    continue
+                let t1 = (k + u) / nombre
+                let t2 = (l + v) / nombre
+                // Newton sur B1(t1) - B2(t2) = 0
+                for (let tour = 0; tour < 6; tour++)
+                {
+                    const h  = 1e-5
+                    const f  = (a, b) => ({ x: point_segment(un, a).x - point_segment(deux, b).x, y: point_segment(un, a).y - point_segment(deux, b).y })
+                    const f0 = f(t1, t2)
+                    const a1 = f(t1 + h, t2)
+                    const a2 = f(t1, t2 + h)
+                    const m  = [ (a1.x - f0.x) / h, (a2.x - f0.x) / h, (a1.y - f0.y) / h, (a2.y - f0.y) / h ]
+                    const dm = m[0] * m[3] - m[1] * m[2]
+                    if (Math.abs(dm) < 1e-12)
+                        break
+                    t1 = Math.max(0, Math.min(1, t1 - (m[3] * f0.x - m[1] * f0.y) / dm))
+                    t2 = Math.max(0, Math.min(1, t2 - (m[0] * f0.y - m[2] * f0.x) / dm))
+                }
+                const bord = (t) => t < 0.01 || t > 0.99
+                if (!bord(t1) && !bord(t2) && !trouves.some(trouve => Math.abs(trouve.t1 - t1) < 1e-4))
+                    trouves.push({ point: point_segment(un, t1), t1, t2 })
+            }
+        return trouves
+    }
+
+    // Croisements d un trait avec les autres : [ { point, traits : [ { clef, t }, { clef, t } ] } ]
+    const croisements_trait = (segments, segment) => segments
+        .filter(autre => autre.clef !== segment.clef)
+        .flatMap(autre => croiser(segment, autre).map(({ point, t1, t2 }) => ({ point, traits: [ { clef: segment.clef, t: t1 }, { clef: autre.clef, t: t2 } ] })))
+
+    // Croisement de deux traits à portée d un point (à RAYON_POINT_FORME pixels, à l écran) : le
+    // plus proche, { point, traits }, ou null ; entre les traits qui passent près du point
+    const croisement_proche = (segments, vise) =>
+    {
+        const proches = segments.filter(segment => proche_segment(segment, vise).distance <= 2 * RAYON_POINT_FORME)
+        let   trouve  = null
+        for (const segment of proches)
+            for (const croisement of croisements_trait(proches, segment))
+            {
+                const ecart = Math.hypot(croisement.point.x - vise.x, croisement.point.y - vise.y)
+                if (ecart <= RAYON_POINT_FORME && (!trouve || ecart < trouve.ecart))
+                    trouve = { ...croisement, ecart }
+            }
+        return trouve && { point: trouve.point, traits: trouve.traits }
+    }
+
+    // Poignées montrées avec le sous-outil de sélection : celles, non nulles, des bouts choisis
+    // (points choisis et bouts des traits choisis) : { clef (du trait), bout (debut ou fin) }
+    const poignees_visibles = (segments) =>
+    {
+        if ($sous_outil_forme !== 'selection' || !edition)
+            return []
+        const choisis = points_choisis()
+        return segments.flatMap(segment => [ [ 'debut', segment.a, segment.c1 ], [ 'fin', segment.b, segment.c2 ] ]
+            .filter(([ bout, point, controle ]) => segment.courbe && choisis.has(segment[bout]) && Math.hypot(controle.x - point.x, controle.y - point.y) > 0.01)
+            .map(([ bout ]) => ({ clef: segment.clef, bout, segment })))
+    }
+
+    // Ce que vise ce point de l écran dans la forme éditée, le plus proche à chaque rang, dans
+    // l ordre : un point ({ point }, sa clef), une poignée montrée ({ poignee: { clef, bout } }),
+    // un trait ({ trait, t, factice }, sa clef et le paramètre du point visé, factice quand il
+    // vise un point factice, montré au survol avec le sous-outil de sélection, à
+    // RAYON_POINT_FORME pixels : celui de son milieu, ou, avec croisement, celui d un de ses
+    // croisements avec un autre trait) ; null. Le groupe tenu à part passe devant le reste : ses points,
+    // puis les autres, puis ses traits, puis les autres
+    const cible_forme = (x, y) =>
+    {
+        const element = edition && element_toile(edition.id)
+        if (!element)
+            return null
+        const { points } = lire_forme(edition.document, edition.id)
+        const segments = segments_ecran(element)
+        const colle    = (cle) => !!edition.a_part?.has(cle)
+        let   proche   = null
+        for (const premier of [ true, false ])
+        {
+            for (const [ cle, point ] of points)
+            {
+                const ecran    = ecran_forme(element, point)
+                const distance = Math.hypot(ecran.x - x, ecran.y - y)
+                if (colle(cle) === premier && distance <= RAYON_POINT_FORME && (!proche || distance < proche.distance))
+                    proche = { point: cle, distance }
+            }
+            if (proche)
+                return proche
+        }
+        for (const { clef, bout, segment } of poignees_visibles(segments))
+        {
+            const controle = bout === 'debut' ? segment.c1 : segment.c2
+            const distance = Math.hypot(controle.x - x, controle.y - y)
+            if (distance <= RAYON_POINT_FORME && (!proche || distance < proche.distance))
+                proche = { poignee: { clef, bout }, distance }
+        }
+        if (proche)
+            return proche
+        for (const premier of [ true, false ])
+        {
+            for (const segment of segments)
+            {
+                if ((colle(segment.debut) && colle(segment.fin)) !== premier)
+                    continue
+                const { t, distance } = proche_segment(segment, { x, y })
+                if (distance <= RAYON_TRAIT_FORME && (!proche || distance < proche.distance))
+                    proche = { trait: segment.clef, t, distance }
+            }
+            if (proche)
+                break
+        }
+        if (proche && $sous_outil_forme === 'selection')
+        {
+            const segment    = segments.find(segment => segment.clef === proche.trait)
+            const t          = milieu_segment(segment)
+            const milieu     = point_segment(segment, t)
+            const croisement = croisements_trait(segments, segment)
+                .map(croisement => ({ ...croisement, ecart: Math.hypot(croisement.point.x - x, croisement.point.y - y) }))
+                .filter(croisement => croisement.ecart <= RAYON_POINT_FORME)
+                .sort((a, b) => a.ecart - b.ecart)[0]
+            if (croisement && croisement.ecart <= Math.hypot(milieu.x - x, milieu.y - y))
+                return { ...proche, croisement: croisement.traits, factice: true }
+            if (Math.hypot(milieu.x - x, milieu.y - y) <= RAYON_POINT_FORME)
+                return { ...proche, t, factice: true }
+        }
+        return proche
+    }
+
+    // Point aligné sur le départ par pas de 45° : la projection du point sur la direction permise
+    // la plus proche
+    const aligner_forme = (depart, point) =>
+    {
+        const dx     = point.x - depart.x
+        const dy     = point.y - depart.y
+        const angle  = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) * Math.PI / 4
+        const projete = dx * Math.cos(angle) + dy * Math.sin(angle)
+        return { x: depart.x + projete * Math.cos(angle), y: depart.y + projete * Math.sin(angle) }
+    }
+
+    // Points que déplacent les choix : les points choisis et ceux des traits choisis
+    const points_choisis = () => new Set([ ...edition.points, ...[ ...edition.traits ].flatMap(clef => clef.split(' ')) ])
+
+    const oublier_choix = () =>
+    {
+        edition.points.clear()
+        edition.traits.clear()
+    }
+
+    const entrer_edition_forme = (document, id, sous_outil = 'selection', dernier = null) =>
+    {
+        quitter_edition_forme()
+        finir_trace()
+        $quitter_texte(window.document.querySelector('.toile-atelier') ?? undefined)
+        $outil_atelier    = 'selection'
+        $forme_editee     = id
+        $sous_outil_forme = sous_outil
+        edition = { document, id, dernier, points: new Set(), traits: new Set(), clic: null, glisser: null, zone: null, tirage: null, poignee: null, a_part: null, prete: false }
+        selectionner_apres_affichage(document, id, false)
+    }
+
+    const quitter_edition_forme = () =>
+    {
+        if (!edition)
+            return
+        finir_glisser_forme()
+        finir_zone_forme()
+        finir_tirage()
+        fixer_a_part()
+        const { document, id } = edition
+        const autres_ici  = editeurs_forme()
+        edition           = null
+        $forme_editee     = null
+        $sous_outil_forme = 'selection'
+        fin_edition       = performance.now()
+        if (document.closed || !document.resolve().nodes.has(id))
+            return
+        // Si d autres l éditent encore, ils l ajusteront ; sans eux, une forme sans trait est
+        // supprimée
+        if (autres_ici.length)
+            return $nettoyer_forme(document, id, autres_ici.map(autre => autre.edition.dernier))
+        $ajuster_forme(document, id)
+        if (!lire_forme(document, id).traits.length)
+            document.remove(id)
+    }
+
+    const suivre_pointeur_plume = (evenement) =>
+    {
+        if (!evenement.isPrimary)
+            return
+        const plan = evenement.target.closest?.('.toile-atelier .plan-infini') ?? null
+        pointeur_plume = { x: evenement.clientX, y: evenement.clientY, plan, maj: evenement.shiftKey }
+    }
+
+    // Hors de la fenêtre, plus de point d aperçu
+    const oublier_pointeur_plume = (evenement) =>
+    {
+        if (!evenement.relatedTarget)
+            pointeur_plume = null
+    }
+
+    // Maj enfoncée ou relâchée sans bouger : l alignement de la plume suit
+    const suivre_maj_plume = (evenement) =>
+    {
+        if (pointeur_plume && evenement.key === 'Shift')
+            pointeur_plume.maj = evenement.type === 'keydown'
+    }
+
+    // Place d un point de la forme éditée dans la toile
+    const toile_forme = (element, plan, point) =>
+    {
+        const ecran = ecran_forme(element, point)
+        return point_plan(plan, ecran.x, ecran.y)
+    }
+
+    // Où la plume poserait un point, pour ce point de l écran : { toile } (sa place dans la
+    // toile), avec point (la clef du point existant visé, sinon null). Calée sur la demi-unité ;
+    // avec Maj et un tracé en cours, alignée sur son départ par pas de 45° (calée sur l axe
+    // libre, ou d un même pas sur les deux en diagonale)
+    const cible_plume = (plan, x, y, maj) =>
+    {
+        const element = edition && element_toile(edition.id)
+        const visee   = element ? cible_forme(x, y) : null
+        if (visee?.point)
+            return { point: visee.point, toile: toile_forme(element, plan, lire_forme(edition.document, edition.id).points.get(visee.point)) }
+        // Au croisement de deux traits, pour les relier
+        const croisement = element ? croisement_proche(segments_ecran(element), { x, y }) : null
+        if (croisement)
+            return { point: null, croisement: croisement.traits, toile: point_plan(plan, croisement.point.x, croisement.point.y) }
+        // Sur un trait, au plus près, là où il passe par une coordonnée ronde de la toile
+        if (visee?.trait)
+        {
+            const segment = traits_toile(element, plan).find(segment => segment.clef === visee.trait)
+            const { t, point } = ronde_segment(segment, visee.t)
+            return { point: null, trait: { clef: visee.trait, t }, toile: point }
+        }
+        const brut    = point_plan(plan, x, y)
+        const dernier = element && edition.dernier ? lire_forme(edition.document, edition.id).points.get(edition.dernier) : null
+        if (!maj || !dernier)
+            return { point: null, toile: { x: caler(brut.x), y: caler(brut.y) } }
+        return { point: null, toile: aligner_cale(toile_forme(element, plan, dernier), brut) }
+    }
+
+    // Traits de la forme éditée dans la toile (voir $segments_forme)
+    const traits_toile = (element, plan) =>
+        $segments_forme(lire_forme(edition.document, edition.id).noeud, (point) => toile_forme(element, plan, point))
+
+    // Point de la toile aligné sur un départ par pas de 45° (voir aligner_forme), calé sur la
+    // demi-unité sur l axe libre, ou d un même pas sur les deux en diagonale
+    const aligner_cale = (depart, brut) =>
+    {
+        const aligne = aligner_forme(depart, brut)
+        const dx     = aligne.x - depart.x
+        const dy     = aligne.y - depart.y
+        if (Math.abs(dy) < 1e-6)
+            return { x: caler(aligne.x), y: depart.y }
+        if (Math.abs(dx) < 1e-6)
+            return { x: depart.x, y: caler(aligne.y) }
+        const pas = caler(Math.abs(dx))
+        return { x: depart.x + Math.sign(dx) * pas, y: depart.y + Math.sign(dy) * pas }
+    }
+
+    // Une modification de la forme éditée, puis sa boîte ajustée, en une transaction ; les choix
+    // qui ont disparu sont oubliés
+    const modifier_forme = (modifier) =>
+    {
+        const { document, id } = edition
+        document.doc.transact(() =>
+        {
+            modifier(document, id)
+            ajuster_edition(document, id)
+        })
+        const { points, traits } = lire_forme(document, id)
+        const clefs = new Set(traits.map(trait => $clef_trait(trait.debut, trait.fin)))
+        for (const cle of edition.points)
+            if (!points.has(cle))
+                edition.points.delete(cle)
+        for (const clef of edition.traits)
+            if (!clefs.has(clef))
+                edition.traits.delete(clef)
+        if (edition.dernier && !points.has(edition.dernier))
+            edition.dernier = null
+    }
+
+    // Après une modification de la forme éditée : sa boîte s ajuste (voir $ajuster_forme), sauf
+    // si d autres l éditent aussi, pour que leurs modifications et les siennes ne se croisent
+    // pas (chacun réécrirait tous les points) : ses points reliés à rien sont alors seulement
+    // retirés (voir $nettoyer_forme), et le dernier à quitter le mode l ajuste. Les points d où
+    // partent les tracés de chacun restent
+    const ajuster_edition = (document, id) =>
+    {
+        const autres_ici = editeurs_forme()
+        const gardes     = [ edition?.dernier, ...autres_ici.map(autre => autre.edition.dernier) ]
+        if (autres_ici.length)
+            $nettoyer_forme(document, id, gardes)
+        else
+            $ajuster_forme(document, id, gardes)
+    }
+
+    $choisir_sous_outil_forme = (sous_outil) =>
+    {
+        if (!edition)
+            return
+        finir_zone_forme()
+        // Hors de la plume, plus de tracé en cours : son point de départ seul disparaît
+        if (sous_outil !== 'plume' && edition.dernier)
+        {
+            edition.dernier = null
+            modifier_forme(() => {})
+        }
+        // La plume prise avec un seul point choisi (sans trait) part de lui
+        if (sous_outil === 'plume' && $sous_outil_forme !== 'plume' && edition.points.size === 1 && !edition.traits.size)
+        {
+            edition.dernier = [ ...edition.points ][0]
+            oublier_choix()
+        }
+        $sous_outil_forme = sous_outil
+    }
+
+    $terminer_forme = () => quitter_edition_forme()
+
+    // Premier clic de l outil plume : la forme, puis son mode d édition
+    const creer_forme = (evenement, plan) =>
+    {
+        const document  = $document_atelier
+        const conteneur = evenement.target.closest('.noeud.en-edition[data-type="boite"]')
+        const parent    = conteneur && document.resolve().nodes.get(conteneur.dataset.id) ? conteneur.dataset.id : 'root'
+        const ecran     = ecran_plan(plan, cible_plume(plan, evenement.clientX, evenement.clientY, false).toile)
+        const point     = parent === 'root' ? point_plan(plan, ecran.x, ecran.y) : point_boite(conteneur, ecran.x, ecran.y)
+        const cle       = $nouvelle_clef()
+        const proprietes = { x: arrondi_forme(point.x), y: arrondi_forme(point.y), points: [ { cle, x: 0, y: 0 } ] }
+        if (parent !== 'root' && lire_noeud(document, parent, 'direction') !== 'libre')
+            proprietes.positionne = true
+        const geste = commencer_geste_forme(document)
+        const id    = document.add({ type: 'forme', parent, properties: proprietes })
+        entrer_edition_forme(document, id, 'plume', cle)
+        edition.clic = { temps: performance.now(), x: evenement.clientX, y: evenement.clientY }
+        // Glisser tire la poignée du premier trait (la forme s affiche à l image suivante)
+        tirer_poignee(evenement, null, geste, { cle, entrante: null, sortante: null, plume: true })
+    }
+
+    // Coupe un trait de la forme éditée au paramètre t, dans une modification de la forme : un
+    // nouveau point, dont la clef est renvoyée (null sans ce trait), et deux traits qui gardent
+    // sa courbe (voir $couper_segment)
+    const couper_trait = (document, id, clef, t) =>
+    {
+        const lus     = lire_noeud(document, id, 'traits') ?? []
+        const rang    = lus.findIndex(trait => $clef_trait(trait.debut, trait.fin) === clef)
+        const segment = $segments_forme(lire_forme(document, id).noeud).find(segment => segment.clef === clef)
+        if (rang < 0 || !segment)
+            return null
+        const { point, avant, apres } = $couper_segment(segment, t)
+        const cle = $nouvelle_clef()
+        document.list_insert(id, 'points', null, { cle, x: arrondi_forme(point.x), y: arrondi_forme(point.y) })
+        document.list_update(id, 'traits', rang, { fin: cle, ...$champs_poignees(avant) })
+        document.list_insert(id, 'traits', rang + 1, { debut: cle, fin: segment.fin, ...$champs_poignees(apres) })
+        return cle
+    }
+
+    // Relie deux traits à leur croisement, dans une modification de la forme : tous deux coupés
+    // (voir couper_trait), leurs nouveaux points réunis en un, dont la clef est renvoyée
+    const relier_croisement = (document, id, [ un, deux ]) =>
+    {
+        const premier = couper_trait(document, id, un.clef, un.t)
+        const second  = premier && couper_trait(document, id, deux.clef, deux.t)
+        if (second)
+        {
+            const lus   = lire_noeud(document, id, 'points') ?? []
+            const place = lus.find(point => point.cle === premier)
+            document.list_update(id, 'points', lus.findIndex(point => point.cle === second), { x: place.x, y: place.y })
+            fusionner_points_forme(document, id, new Set([ second ]))
+        }
+        return premier
+    }
+
+    // Clic de la plume dans le mode d édition : sur un point, le tracé en cours le rejoint et
+    // s arrête, ou, sans tracé, repart de lui ; sur un trait, il le coupe (voir couper_trait) ;
+    // ailleurs, il pose un point. Le nouveau point est relié au précédent (avec la poignée tirée
+    // depuis lui, voir tirer_poignee) et le tracé continue depuis lui. Glisser avant de
+    // relâcher tire ses poignées (voir tirer_poignee)
+    const poser_point_forme = (evenement, element) =>
+    {
+        const plan     = element.closest('.plan-infini')
+        const cible    = cible_plume(plan, evenement.clientX, evenement.clientY, evenement.shiftKey)
+        const dernier  = edition.dernier
+        const sortante = edition.poignee?.cle === dernier ? edition.poignee : null
+        const nul      = { x: 0, y: 0 }
+        const geste    = commencer_geste_forme()
+        let   cle      = cible.point
+        let   cree     = false
+        let   suivre   = (clef) => clef
+        modifier_forme((document, id) =>
+        {
+            if (!cle && cible.croisement)
+                cle = relier_croisement(document, id, cible.croisement)
+            else if (!cle && cible.trait)
+                cle = couper_trait(document, id, cible.trait.clef, cible.trait.t)
+            else if (!cle)
+            {
+                const ecran = ecran_plan(plan, cible.toile)
+                const point = point_boite(element, ecran.x, ecran.y)
+                cle = $nouvelle_clef()
+                document.list_insert(id, 'points', null, { cle, x: arrondi_forme(point.x), y: arrondi_forme(point.y) })
+            }
+            if (!cle)
+                return
+            if (dernier && dernier !== cle && !lire_forme(document, id).traits.some(trait => $clef_trait(trait.debut, trait.fin) === $clef_trait(dernier, cle)))
+            {
+                document.list_insert(id, 'traits', null, { debut: dernier, fin: cle, ...$champs_poignees({ debut: sortante ?? nul, fin: nul }) })
+                cree = true
+            }
+            edition.dernier = cible.point && dernier && dernier !== cle ? null : cle
+            edition.poignee = null
+            if (!cible.point && !cible.trait)
+                suivre = fusionner_points_forme(document, id, new Set([ cle ]))
+        })
+        if (!cle)
+            return finir_geste_forme(geste)
+        cle = suivre(cle)
+        tirer_poignee(evenement, element, geste, {
+            cle,
+            entrante : cree && cle !== dernier ? $clef_trait(dernier, cle) : null,
+            sortante : null,
+            plume    : true
+        })
+    }
+
+    // Un geste dans la forme éditée (un point posé et ses poignées tirées, une poignée glissée) :
+    // une seule modification annulable (voir suivre_changements)
+    const commencer_geste_forme = (document = edition.document) =>
+    {
+        const geste = { document, capture: document.undo_manager.captureTimeout, suivi: suivre_changements(document) }
+        document.undo_manager.captureTimeout = Infinity
+        return geste
+    }
+
+    const finir_geste_forme = (geste) =>
+    {
+        if (!geste.document.closed)
+            geste.document.undo_manager.captureTimeout = geste.capture
+        conclure_changements(geste.suivi)
+    }
+
+    // Tirer une poignée : du point cle vers le pointeur (avec Maj, par pas de 45°), une fois le
+    // pointeur parti de SEUIL_GLISSER pixels. sortante ({ clef, bout } d un trait) la reçoit
+    // telle quelle, entrante (la clef du trait qui arrive au point) en miroir ; avec la plume,
+    // elle est aussi celle du prochain trait du tracé, s il part de ce point (edition.poignee :
+    // { cle, x, y }). La boîte de la forme s ajuste au relâchement
+    const tirer_poignee = (evenement, element, geste, { cle, entrante, sortante, plume }) =>
+    {
+        edition.tirage = { pointeur: evenement.pointerId, ecran: { x: evenement.clientX, y: evenement.clientY }, element, geste, cle, entrante, sortante, plume, demarre: false }
+        window.addEventListener('pointermove', sur_mouvement_poignee_forme)
+        window.addEventListener('pointerup', finir_tirage)
+        window.addEventListener('pointercancel', finir_tirage)
+    }
+
+    const sur_mouvement_poignee_forme = (evenement) =>
+    {
+        const tirage = edition?.tirage
+        if (!tirage || evenement.pointerId !== tirage.pointeur)
+            return
+        if (!tirage.demarre && Math.hypot(evenement.clientX - tirage.ecran.x, evenement.clientY - tirage.ecran.y) <= SEUIL_GLISSER)
+            return
+        tirage.element ??= element_toile(edition.id)
+        if (!tirage.element)
+            return
+        tirage.demarre = true
+        // La fin du geste ne compte pas comme le premier clic d un double clic
+        edition.clic = null
+        const { document, id } = edition
+        const point = lire_forme(document, id).points.get(tirage.cle)
+        if (!point)
+            return
+        const centre = ecran_forme(tirage.element, point)
+        const pointe = evenement.shiftKey ? aligner_forme(centre, { x: evenement.clientX, y: evenement.clientY }) : { x: evenement.clientX, y: evenement.clientY }
+        const local  = point_boite(tirage.element, pointe.x, pointe.y)
+        const v      = { x: local.x - point.x, y: local.y - point.y }
+        if (tirage.plume)
+            edition.poignee = edition.dernier === tirage.cle ? { cle: tirage.cle, ...v } : null
+        const lus = lire_noeud(document, id, 'traits') ?? []
+        document.doc.transact(() =>
+        {
+            for (const [ clef, sens ] of [ [ tirage.sortante?.clef, 1 ], [ tirage.entrante, -1 ] ])
+            {
+                const rang = clef ? lus.findIndex(trait => $clef_trait(trait.debut, trait.fin) === clef) : -1
+                if (rang < 0)
+                    continue
+                const bout = lus[rang].debut === tirage.cle ? 'debut' : 'fin'
+                document.list_update(id, 'traits', rang, {
+                    [`poignee_${bout}_x`] : arrondi_forme(sens * v.x) || 0,
+                    [`poignee_${bout}_y`] : arrondi_forme(sens * v.y) || 0
+                })
+            }
+        })
+    }
+
+    const finir_tirage = (evenement) =>
+    {
+        const tirage = edition?.tirage
+        if (!tirage || (evenement?.pointerId !== undefined && evenement.pointerId !== tirage.pointeur))
+            return
+        window.removeEventListener('pointermove', sur_mouvement_poignee_forme)
+        window.removeEventListener('pointerup', finir_tirage)
+        window.removeEventListener('pointercancel', finir_tirage)
+        edition.tirage = null
+        const { document, id } = edition
+        if (tirage.demarre && !document.closed && document.resolve().nodes.has(id))
+            modifier_forme(() => {})
+        finir_geste_forme(tirage.geste)
+    }
+
+    // Clic du sous-outil de sélection : choisit, puis saisit les points choisis ; à côté de la
+    // forme, trace une zone de sélection
+    const choisir_dans_forme = (evenement, element, plan) =>
+    {
+        const cible = cible_forme(evenement.clientX, evenement.clientY)
+        if (!cible)
+            return tracer_zone_forme(evenement, plan)
+        // Une poignée montrée se glisse
+        if (cible.poignee)
+        {
+            const segment = segments_ecran(element).find(segment => segment.clef === cible.poignee.clef)
+            return tirer_poignee(evenement, element, commencer_geste_forme(), {
+                cle      : segment?.[cible.poignee.bout],
+                entrante : null,
+                sortante : cible.poignee,
+                plume    : false
+            })
+        }
+        // Le point factice coupe son trait en son milieu, ou relie deux traits à leur croisement :
+        // le nouveau point est choisi (ajouté aux choix avec Maj), et saisi
+        if (cible.factice)
+        {
+            let cle = null
+            modifier_forme((document, id) => cle = cible.croisement
+                ? relier_croisement(document, id, cible.croisement)
+                : couper_trait(document, id, cible.trait, cible.t))
+            if (!cle)
+                return
+            if (!evenement.shiftKey)
+                oublier_choix()
+            edition.points.add(cle)
+            return saisir_points_forme(evenement, element)
+        }
+        const choix = cible.point ? edition.points : edition.traits
+        const clef  = cible.point ?? cible.trait
+        if (evenement.shiftKey)
+            return choix.has(clef) ? retirer_choix_forme(cible) : ajouter_choix_forme(cible)
+        if (!choix.has(clef))
+        {
+            oublier_choix()
+            ajouter_choix_forme(cible)
+        }
+        saisir_points_forme(evenement, element)
+    }
+
+    // Un trait choisi l est avec ses points ; retiré, il les laisse s ils sont les bouts d un
+    // autre trait choisi. Un point retiré emporte les traits choisis dont il est un bout
+    const ajouter_choix_forme = ({ point, trait }) =>
+    {
+        if (point)
+            return edition.points.add(point)
+        edition.traits.add(trait)
+        trait.split(' ').forEach(cle => edition.points.add(cle))
+    }
+
+    const retirer_choix_forme = ({ point, trait }) =>
+    {
+        if (point)
+        {
+            edition.points.delete(point)
+            for (const clef of [ ...edition.traits ])
+                if (clef.split(' ').includes(point))
+                    edition.traits.delete(clef)
+            return
+        }
+        edition.traits.delete(trait)
+        const gardes = new Set([ ...edition.traits ].flatMap(clef => clef.split(' ')))
+        trait.split(' ').forEach(cle => gardes.has(cle) || edition.points.delete(cle))
+    }
+
+    // Glisser des points : ils suivent le pointeur, dans le repère de la forme (sa boîte ne
+    // s ajuste qu au relâchement), en une seule modification annulable. Le point saisi le plus
+    // proche du pointeur se cale sur la demi-unité de la toile, comme ceux de la plume, ou se
+    // pose sur un point immobile à portée ; les autres le suivent, sans se caler
+    const saisir_points_forme = (evenement, element) =>
+    {
+        const { document, id } = edition
+        const { points } = lire_forme(document, id)
+        const saisis = [ ...points_choisis() ].filter(cle => points.has(cle))
+        const ecran  = (cle) => ecran_forme(element, points.get(cle))
+        const meneur = saisis.reduce((proche, cle) => !proche
+            || Math.hypot(ecran(cle).x - evenement.clientX, ecran(cle).y - evenement.clientY)
+             < Math.hypot(ecran(proche).x - evenement.clientX, ecran(proche).y - evenement.clientY) ? cle : proche, null)
+        edition.glisser = {
+            meneur   : meneur ? { cle: meneur, ecran: ecran(meneur), local: points.get(meneur) } : null,
+            pointeur : evenement.pointerId,
+            ecran    : { x: evenement.clientX, y: evenement.clientY },
+            depart   : point_boite(element, evenement.clientX, evenement.clientY),
+            element,
+            points   : new Map(saisis.map(cle => [ cle, points.get(cle) ])),
+            demarre  : false,
+            capture  : document.undo_manager.captureTimeout,
+            suivi    : suivre_changements(document)
+        }
+        document.undo_manager.captureTimeout = Infinity
+        window.addEventListener('pointermove', sur_mouvement_points)
+        window.addEventListener('pointerup', finir_glisser_forme)
+        window.addEventListener('pointercancel', finir_glisser_forme)
+    }
+
+    const sur_mouvement_points = (evenement) =>
+    {
+        const glisser = edition?.glisser
+        if (!glisser || evenement.pointerId !== glisser.pointeur)
+            return
+        if (!glisser.demarre && Math.hypot(evenement.clientX - glisser.ecran.x, evenement.clientY - glisser.ecran.y) <= SEUIL_GLISSER)
+            return
+        glisser.demarre = true
+        let   actuel = point_boite(glisser.element, evenement.clientX, evenement.clientY)
+        let   dx     = actuel.x - glisser.depart.x
+        let   dy     = actuel.y - glisser.depart.y
+        // Le meneur, à sa place dans la toile, calé, puis ramené dans le repère de la forme. Avec
+        // Maj, il ne s écarte de son départ que par pas de 45° (voir aligner_cale) ; sinon, à
+        // portée d un point qui ne bouge pas (RAYON_POINT_FORME pixels de l écran), il se pose
+        // sur lui, même hors de la grille, et à portée d un trait qui ne bouge pas
+        // (RAYON_TRAIT_FORME), sur lui, là où il passe par une coordonnée ronde de la toile
+        // (voir ronde_segment), sans le couper
+        const plan   = glisser.element.closest('.plan-infini')
+        const { document, id } = edition
+        if (glisser.meneur && plan)
+        {
+            const { ecran, local } = glisser.meneur
+            const vise   = { x: ecran.x + evenement.clientX - glisser.ecran.x, y: ecran.y + evenement.clientY - glisser.ecran.y }
+            let   toile  = null
+            let   proche = null
+            if (evenement.shiftKey)
+                toile = aligner_cale(point_plan(plan, ecran.x, ecran.y), point_plan(plan, vise.x, vise.y))
+            else
+            {
+                for (const [ cle, point ] of lire_forme(document, id).points)
+                {
+                    if (glisser.points.has(cle))
+                        continue
+                    const place    = ecran_forme(glisser.element, point)
+                    const distance = Math.hypot(place.x - vise.x, place.y - vise.y)
+                    if (distance <= RAYON_POINT_FORME && (!proche || distance < proche.distance))
+                        proche = { point, distance }
+                }
+                if (!proche)
+                {
+                    let trait = null
+                    for (const segment of segments_ecran(glisser.element))
+                    {
+                        if (glisser.points.has(segment.debut) || glisser.points.has(segment.fin))
+                            continue
+                        const { t, distance } = proche_segment(segment, vise)
+                        if (distance <= RAYON_TRAIT_FORME && (!trait || distance < trait.distance))
+                            trait = { clef: segment.clef, t, distance }
+                    }
+                    const segment = trait && traits_toile(glisser.element, plan).find(segment => segment.clef === trait.clef)
+                    const brut    = point_plan(plan, vise.x, vise.y)
+                    toile = segment ? ronde_segment(segment, trait.t).point : { x: caler(brut.x), y: caler(brut.y) }
+                }
+            }
+            if (proche)
+                actuel = proche.point
+            else
+            {
+                const calee = ecran_plan(plan, toile)
+                actuel = point_boite(glisser.element, calee.x, calee.y)
+            }
+            dx = actuel.x - local.x
+            dy = actuel.y - local.y
+        }
+        document.doc.transact(() => (lire_noeud(document, id, 'points') ?? []).forEach((point, rang) =>
+        {
+            const depart = glisser.points.get(point.cle)
+            if (depart)
+                document.list_update(id, 'points', rang, { x: arrondi_forme(depart.x + dx), y: arrondi_forme(depart.y + dy) })
+        }))
+    }
+
+    // Chaque point qui bouge (lâché après un glisser, posé par la plume, ou d un groupe tenu à
+    // part qui cesse de l être, voir fixer_a_part) et se pose sur un autre point (aux mêmes coordonnées) ne fait plus qu un avec lui : il disparaît et ses traits partent de l autre, sans trait d un point
+    // à lui-même ni trait en double. Celui qui reste est de préférence un point immobile ; les
+    // choix et le dernier point de la plume le suivent. Renvoie la correspondance des clefs
+    const fusionner_points_forme = (document, id, bougent) =>
+    {
+        const lus   = lire_noeud(document, id, 'points') ?? []
+        // Le groupe tenu à part ne s assemble pas au reste (voir fixer_a_part)
+        const place = (point) => `${arrondi_forme(point.x)} ${arrondi_forme(point.y)}${edition.a_part?.has(point.cle) ? ' a_part' : ''}`
+        const rangs = [ ...lus.keys() ].sort((a, b) => bougent.has(lus[a].cle) - bougent.has(lus[b].cle))
+        const tenus = new Map()
+        const vers  = new Map()
+        for (const rang of rangs)
+        {
+            const point = lus[rang]
+            const autre = tenus.get(place(point))
+            if (autre && bougent.has(point.cle))
+                vers.set(point.cle, autre)
+            else if (!autre)
+                tenus.set(place(point), point.cle)
+        }
+        const suivre = (cle) => vers.get(cle) ?? cle
+        if (!vers.size)
+            return suivre
+        const traits = lire_noeud(document, id, 'traits') ?? []
+        const vus    = new Set()
+        for (let rang = 0, reste = 0; rang < traits.length; rang++)
+        {
+            const debut = suivre(traits[rang].debut)
+            const fin   = suivre(traits[rang].fin)
+            const clef  = $clef_trait(debut, fin)
+            if (debut === fin || vus.has(clef))
+            {
+                document.list_remove(id, 'traits', reste)
+                continue
+            }
+            vus.add(clef)
+            if (debut !== traits[rang].debut || fin !== traits[rang].fin)
+                document.list_update(id, 'traits', reste, { debut, fin })
+            reste++
+        }
+        for (let rang = lus.length - 1; rang >= 0; rang--)
+            if (vers.has(lus[rang].cle))
+                document.list_remove(id, 'points', rang)
+        edition.points = new Set([ ...edition.points ].map(suivre))
+        edition.traits = new Set([ ...edition.traits ].map(clef => $clef_trait(...clef.split(' ').map(suivre))).filter(clef => vus.has(clef)))
+        if (edition.dernier)
+            edition.dernier = suivre(edition.dernier)
+        return suivre
+    }
+
+    const finir_glisser_forme = (evenement) =>
+    {
+        const glisser = edition?.glisser
+        if (!glisser || (evenement?.pointerId !== undefined && evenement.pointerId !== glisser.pointeur))
+            return
+        window.removeEventListener('pointermove', sur_mouvement_points)
+        window.removeEventListener('pointerup', finir_glisser_forme)
+        window.removeEventListener('pointercancel', finir_glisser_forme)
+        edition.glisser = null
+        const { document, id } = edition
+        if (glisser.demarre && !document.closed && document.resolve().nodes.has(id))
+            document.doc.transact(() =>
+            {
+                const a_part = edition.a_part ?? new Set()
+                edition.a_part = null
+                fusionner_points_forme(document, id, new Set([ ...glisser.points.keys(), ...a_part ]))
+                ajuster_edition(document, id)
+            })
+        document.undo_manager.captureTimeout = glisser.capture
+        conclure_changements(glisser.suivi)
+    }
+
+    // Zone de sélection des points : glisser à côté de la forme trace une zone (comme celle des
+    // nœuds) dont les points, et les traits aux deux bouts dedans, sont choisis à mesure qu elle
+    // change, à la place des choix d avant ou, avec Maj, en plus d eux ; un clic sans glisser
+    // oublie les choix (sauf avec Maj). Échap l abandonne et rétablit les choix d avant
+    const tracer_zone_forme = (evenement, plan) =>
+    {
+        const depart = { x: evenement.clientX, y: evenement.clientY }
+        edition.zone = {
+            plan,
+            pointeur : evenement.pointerId,
+            depart,
+            actuel   : depart,
+            avant    : { points: new Set(edition.points), traits: new Set(edition.traits) },
+            maj      : evenement.shiftKey,
+            cadre    : null
+        }
+        if (!evenement.shiftKey)
+            oublier_choix()
+        window.addEventListener('pointermove', sur_mouvement_zone_forme)
+        window.addEventListener('pointerup', finir_zone_forme)
+        window.addEventListener('pointercancel', finir_zone_forme)
+    }
+
+    const sur_mouvement_zone_forme = (evenement) =>
+    {
+        const zone = edition?.zone
+        if (!zone || evenement.pointerId !== zone.pointeur)
+            return
+        const { depart } = zone
+        const actuel = zone.actuel = { x: evenement.clientX, y: evenement.clientY }
+        if (!zone.cadre && Math.hypot(actuel.x - depart.x, actuel.y - depart.y) <= SEUIL_GLISSER)
+            return
+        if (!zone.cadre)
+        {
+            zone.cadre = window.document.createElement('div')
+            zone.cadre.className = 'zone-selection'
+            zone.plan.parentElement.append(zone.cadre)
+            // La fin du glisser ne compte pas comme le premier clic d un double clic
+            edition.clic = null
+        }
+        const boite  = zone.plan.parentElement.getBoundingClientRect()
+        const gauche = Math.min(depart.x, actuel.x)
+        const haut   = Math.min(depart.y, actuel.y)
+        const droite = Math.max(depart.x, actuel.x)
+        const bas    = Math.max(depart.y, actuel.y)
+        Object.assign(zone.cadre.style, {
+            left   : `${gauche - boite.left}px`,
+            top    : `${haut - boite.top}px`,
+            width  : `${droite - gauche}px`,
+            height : `${bas - haut}px`
+        })
+        const element = element_toile(edition.id)
+        if (!element)
+            return
+        const { points, traits } = lire_forme(edition.document, edition.id)
+        edition.points = new Set(zone.maj ? zone.avant.points : [])
+        edition.traits = new Set(zone.maj ? zone.avant.traits : [])
+        const dedans = new Set()
+        for (const [ cle, point ] of points)
+        {
+            const ecran = ecran_forme(element, point)
+            if (ecran.x >= gauche && ecran.x <= droite && ecran.y >= haut && ecran.y <= bas)
+                dedans.add(cle)
+        }
+        for (const cle of dedans)
+            edition.points.add(cle)
+        for (const trait of traits)
+            if (dedans.has(trait.debut) && dedans.has(trait.fin))
+                edition.traits.add($clef_trait(trait.debut, trait.fin))
+    }
+
+    // annuler : Échap, les choix d avant reviennent
+    const finir_zone_forme = (evenement, annuler = false) =>
+    {
+        const zone = edition?.zone
+        if (!zone || (evenement?.pointerId !== undefined && evenement.pointerId !== zone.pointeur))
+            return
+        window.removeEventListener('pointermove', sur_mouvement_zone_forme)
+        window.removeEventListener('pointerup', finir_zone_forme)
+        window.removeEventListener('pointercancel', finir_zone_forme)
+        zone.cadre?.remove()
+        edition.zone = null
+        if (!annuler)
+            return
+        edition.points = zone.avant.points
+        edition.traits = zone.avant.traits
+    }
+
+    // Suppr (et Ctrl + X) : les traits choisis s il y en a, leurs points restant (sauf ceux
+    // qui ne sont plus reliés à rien, que $ajuster_forme retire) ; sinon les points choisis, avec
+    // leurs traits
+    const supprimer_choix_forme = () =>
+    {
+        const traits = new Set(edition.traits)
+        const points = traits.size ? new Set() : new Set(edition.points)
+        if (!points.size && !traits.size)
+            return
+        // Points supprimés : celui qui les précède dans l ordre du chemin (voir $parcours_forme),
+        // sinon celui qui les suit, est choisi, s il reste
+        const ordre    = $parcours_forme(lire_forme(edition.document, edition.id).noeud).filter(element => element.point).map(element => element.point)
+        const premier  = ordre.findIndex(cle => points.has(cle))
+        const suivants = premier < 0 ? [] : [ ...ordre.slice(0, premier).reverse(), ...ordre.slice(premier + 1) ].filter(cle => !points.has(cle))
+        modifier_forme((document, id) =>
+        {
+            const lus = lire_noeud(document, id, 'traits') ?? []
+            for (let rang = lus.length - 1; rang >= 0; rang--)
+                if (traits.has($clef_trait(lus[rang].debut, lus[rang].fin)) || points.has(lus[rang].debut) || points.has(lus[rang].fin))
+                    document.list_remove(id, 'traits', rang)
+            const lus_points = lire_noeud(document, id, 'points') ?? []
+            for (let rang = lus_points.length - 1; rang >= 0; rang--)
+                if (points.has(lus_points[rang].cle))
+                    document.list_remove(id, 'points', rang)
+            if (points.has(edition.dernier))
+                edition.dernier = null
+        })
+        oublier_choix()
+        const restants = lire_forme(edition.document, edition.id).points
+        const choisi   = suivants.find(cle => restants.has(cle))
+        if (choisi)
+            edition.points.add(choisi)
+    }
+
+    // Tab et Maj + Tab : le point ou le trait suivant, ou précédent, dans l ordre du chemin (voir
+    // $parcours_forme), à la place des choix ; depuis le point ou le trait choisi seul, sinon
+    // depuis le début, ou la fin
+    const parcourir_forme = (sens) =>
+    {
+        const parcours = $parcours_forme(lire_forme(edition.document, edition.id).noeud)
+        if (!parcours.length)
+            return
+        const trait  = edition.traits.size === 1 ? [ ...edition.traits ][0] : null
+        const point  = !edition.traits.size && edition.points.size === 1 ? [ ...edition.points ][0] : null
+        const seul   = trait && [ ...edition.points ].every(cle => trait.split(' ').includes(cle)) ? { trait } : point ? { point } : null
+        const rang   = seul ? parcours.findIndex(element => element.point === seul.point && element.trait === seul.trait) : -1
+        const suivant = rang < 0 ? (sens > 0 ? 0 : parcours.length - 1) : (rang + sens + parcours.length) % parcours.length
+        oublier_choix()
+        ajouter_choix_forme(parcours[suivant])
+    }
+
+    // Ctrl + A : tous les points et tous les traits de la forme
+    const tout_choisir_forme = () =>
+    {
+        const { points, traits } = lire_forme(edition.document, edition.id)
+        edition.points = new Set(points.keys())
+        edition.traits = new Set(traits.map(trait => $clef_trait(trait.debut, trait.fin)))
+    }
+
+    // Traits que touchent les choix : les traits choisis s il y en a, sinon ceux dont les deux
+    // bouts sont des points choisis
+    const traits_choisis = (traits) =>
+    {
+        const clef = (trait) => $clef_trait(trait.debut, trait.fin)
+        return edition.traits.size
+            ? traits.filter(trait => edition.traits.has(clef(trait)))
+            : traits.filter(trait => edition.points.has(trait.debut) && edition.points.has(trait.fin))
+    }
+
+    // Presse-papiers des formes (Ctrl + C, Ctrl + X, Ctrl + V), gardé d une forme à l autre et
+    // à part de celui des nœuds : les traits que touchent les choix (voir traits_choisis), avec
+    // leurs points, à leur place dans la toile (des points sans trait ne seraient pas gardés :
+    // sans trait, rien n est copié). Chaque collage les recrée sous de nouvelles clefs, à cette
+    // même place dans la toile (quelles que soient la place et la rotation de la forme qui les
+    // reçoit), et les choisit à la place des choix d avant
+    let presse_papiers_forme = null
+
+    const copier_forme = () =>
+    {
+        const element = element_toile(edition.id)
+        const plan    = element?.closest('.plan-infini')
+        if (!plan)
+            return false
+        const { points, traits } = lire_forme(edition.document, edition.id)
+        const toile  = (point) =>
+        {
+            const ecran = ecran_forme(element, point)
+            return point_plan(plan, ecran.x, ecran.y)
+        }
+        // Les points de contrôle aussi, à leur place dans la toile
+        const copies = traits_choisis(traits).map(trait =>
+        {
+            const debut = $poignee_trait(trait, 'debut')
+            const fin   = $poignee_trait(trait, 'fin')
+            const a     = points.get(trait.debut)
+            const b     = points.get(trait.fin)
+            return {
+                debut : trait.debut,
+                fin   : trait.fin,
+                c1    : debut.x || debut.y ? toile({ x: a.x + debut.x, y: a.y + debut.y }) : null,
+                c2    : fin.x || fin.y ? toile({ x: b.x + fin.x, y: b.y + fin.y }) : null
+            }
+        })
+        if (!copies.length)
+            return false
+        const gardes = new Set(copies.flatMap(trait => [ trait.debut, trait.fin ]))
+        presse_papiers_forme = {
+            points : [ ...gardes ].map(cle => ({ cle, ...toile(points.get(cle)) })),
+            traits : copies,
+            source : { document: edition.document, id: edition.id }
+        }
+        dernier_presse_papiers = 'forme'
+        return true
+    }
+
+    // Presse-papiers copié en dernier (noeuds ou forme) : celui que Ctrl + V colle hors du mode
+    // d édition d une forme
+    let dernier_presse_papiers = null
+
+    // Hors du mode d édition, le presse-papiers des formes colle une nouvelle forme à côté de
+    // la forme d où vient la copie, si elle est encore dans la toile affichée (dans son parent, à
+    // la place d une copie de nœud, voir rang_copie, et positionnée comme elle), sinon en premier
+    // à la racine (au-dessus des autres nœuds), ses points et ses poignées à leur place dans la
+    // toile ; elle est sélectionnée
+    const coller_nouvelle_forme = () =>
+    {
+        const document = $document_atelier
+        const copie    = presse_papiers_forme
+        if (!document || !copie?.points.length)
+            return
+        const source  = copie.source?.document === document ? document.resolve().nodes.get(copie.source.id) : null
+        const parent  = source?.parent ?? document.resolve().nodes.get('root')
+        const element = parent && element_toile(parent.id)
+        const plan    = element?.closest('.plan-infini') ?? window.document.querySelector('.toile-atelier .plan-infini')
+        if (!parent || !plan || (parent.id !== 'root' && !element))
+            return
+        // Point de la toile dans le parent (la nouvelle forme n est pas tournée : ses axes sont
+        // ceux de son parent)
+        const local = (point) =>
+        {
+            if (parent.id === 'root')
+                return point
+            const ecran = ecran_plan(plan, point)
+            return point_boite(element, ecran.x, ecran.y)
+        }
+        const places  = new Map(copie.points.map(point => [ point.cle, local(point) ]))
+        const coin    = { x: Math.min(...[ ...places.values() ].map(point => point.x)), y: Math.min(...[ ...places.values() ].map(point => point.y)) }
+        const clefs   = new Map(copie.points.map(point => [ point.cle, $nouvelle_clef() ]))
+        const poignee = (controle, cle) =>
+        {
+            if (!controle)
+                return { x: 0, y: 0 }
+            const point = local(controle)
+            return { x: point.x - places.get(cle).x, y: point.y - places.get(cle).y }
+        }
+        const proprietes = {
+            x      : arrondi_forme(coin.x),
+            y      : arrondi_forme(coin.y),
+            points : copie.points.map(point => ({ cle: clefs.get(point.cle), x: arrondi_forme(places.get(point.cle).x - coin.x), y: arrondi_forme(places.get(point.cle).y - coin.y) })),
+            traits : copie.traits.map(trait => ({
+                debut : clefs.get(trait.debut),
+                fin   : clefs.get(trait.fin),
+                ...$champs_poignees({ debut: poignee(trait.c1, trait.debut), fin: poignee(trait.c2, trait.fin) })
+            }))
+        }
+        if (source && parent.id !== 'root' && !parent_libre(document, parent) && lire_noeud(document, source.id, 'positionne'))
+            proprietes.positionne = true
+        let id = null
+        document.doc.transact(() =>
+        {
+            id = document.add({ type: 'forme', parent: parent.id, index: source ? rang_copie(document, source) : 0, properties: proprietes })
+            $ajuster_forme(document, id)
+        })
+        selectionner_apres_affichage(document, id, false)
+    }
+
+    // Une fois copiés, les traits que touchent les choix (voir supprimer_choix_forme)
+    const couper_forme = () =>
+    {
+        if (copier_forme())
+            supprimer_choix_forme()
+    }
+
+    const coller_forme = () =>
+    {
+        const copie   = presse_papiers_forme
+        const element = element_toile(edition.id)
+        const plan    = element?.closest('.plan-infini')
+        if (!copie || !plan)
+            return
+        const clefs  = new Map(copie.points.map(point => [ point.cle, $nouvelle_clef() ]))
+        const local  = (point) =>
+        {
+            const ecran = ecran_plan(plan, point)
+            return point_boite(element, ecran.x, ecran.y)
+        }
+        const locaux = new Map(copie.points.map(point => [ point.cle, local(point) ]))
+        const poignee = (controle, cle) => controle
+            ? { x: local(controle).x - locaux.get(cle).x, y: local(controle).y - locaux.get(cle).y }
+            : { x: 0, y: 0 }
+        // Le collage est tenu à part tant qu il est choisi (voir fixer_a_part)
+        fixer_a_part()
+        oublier_choix()
+        edition.a_part = new Set(clefs.values())
+        modifier_forme((document, id) =>
+        {
+            for (const point of copie.points)
+                document.list_insert(id, 'points', null, { cle: clefs.get(point.cle), x: arrondi_forme(locaux.get(point.cle).x), y: arrondi_forme(locaux.get(point.cle).y) })
+            for (const trait of copie.traits)
+                document.list_insert(id, 'traits', null, {
+                    debut : clefs.get(trait.debut),
+                    fin   : clefs.get(trait.fin),
+                    ...$champs_poignees({ debut: poignee(trait.c1, trait.debut), fin: poignee(trait.c2, trait.fin) })
+                })
+        })
+        const { points, traits } = lire_forme(edition.document, edition.id)
+        for (const cle of clefs.values())
+            if (points.has(cle))
+                edition.points.add(cle)
+        for (const trait of copie.traits)
+        {
+            const clef = $clef_trait(clefs.get(trait.debut), clefs.get(trait.fin))
+            if (traits.some(lu => $clef_trait(lu.debut, lu.fin) === clef))
+                edition.traits.add(clef)
+        }
+    }
+
+    // Groupe tenu à part (edition.a_part, les clefs de ses points) : le collage en cours, ou
+    // les points décalés aux flèches. Tant que tous ses points sont choisis, il se déplace aux
+    // flèches sans s assembler aux autres points de la forme (voir fusionner_points_forme) ;
+    // au lâcher d un glisser, dès que l un de ses points n est plus choisi (hors d un glisser ou
+    // d une zone en cours), au collage suivant ou à la sortie du mode, ses points posés sur
+    // d autres ne font plus qu un avec eux, en une modification à part (celle du glisser, pour
+    // un glisser)
+    const fixer_a_part = () =>
+    {
+        const a_part = edition?.a_part
+        if (!a_part)
+            return
+        edition.a_part = null
+        const { document, id } = edition
+        if (document.closed || !document.resolve().nodes.has(id))
+            return
+        const { points } = lire_forme(document, id)
+        const restants = [ ...a_part ].filter(cle => points.has(cle))
+        if (restants.length)
+            modifier_forme((document, id) => fusionner_points_forme(document, id, new Set(restants)))
+    }
+
+    const suivre_a_part = () =>
+    {
+        if (!edition?.a_part || edition.zone || edition.glisser)
+            return
+        const { points } = lire_forme(edition.document, edition.id)
+        const restants = [ ...edition.a_part ].filter(cle => points.has(cle))
+        if (!restants.length)
+            return void (edition.a_part = null)
+        const choisis = points_choisis()
+        if (restants.some(cle => !choisis.has(cle)))
+            fixer_a_part()
+    }
+
+    // Flèches : les points choisis, comme un nœud positionné, selon les axes du parent de la
+    // forme (ramenés dans son repère, qu elle soit tournée ou non) : d un pixel, ou avec Maj de
+    // l écart d un guide de son parent (voir $pas_guides)
+    const decaler_choix_forme = (fleche, grand_pas) =>
+    {
+        if (!edition)
+            return
+        const { document, id } = edition
+        const parent = document.resolve().nodes.get(id)?.parent
+        const pas    = grand_pas && parent ? $pas_guides(document, parent.id) : { x: 1, y: 1 }
+        decaler_points_forme(fleche[0] * pas.x, fleche[1] * pas.y)
+    }
+
+    // Décale les points choisis de dx, dy selon les axes du parent de la forme
+    const decaler_points_forme = (dx_parent, dy_parent) =>
+    {
+        const bougent = points_choisis()
+        if (!bougent.size || (!dx_parent && !dy_parent))
+            return
+        const { document, id } = edition
+        const radians = -(lire_noeud(document, id, 'rotation') ?? 0) * Math.PI / 180
+        const decale  = tourner(dx_parent, dy_parent, radians)
+        const dx      = decale.x
+        const dy      = decale.y
+        modifier_forme((document, id) =>
+        {
+            (lire_noeud(document, id, 'points') ?? []).forEach((point, rang) =>
+            {
+                if (bougent.has(point.cle))
+                    document.list_update(id, 'points', rang, { x: arrondi_forme(point.x + dx), y: arrondi_forme(point.y + dy) })
+            })
+        })
+        // Tenus à part jusqu à ce qu ils ne soient plus choisis (voir fixer_a_part)
+        edition.a_part = new Set([ ...(edition.a_part ?? []), ...bougent ])
+    }
+
+    // Points choisis dans le parent de la forme (en pixels du document, sans arrondi) : une
+    // carte clef → { x, y }, ou null
+    const points_parent = (element) =>
+    {
+        if (!element || $sous_outil_forme !== 'selection')
+            return null
+        const { points } = lire_forme(edition.document, edition.id)
+        const choisis = [ ...points_choisis() ].filter(cle => points.has(cle))
+        const parent  = element.parentElement?.closest('.noeud')
+        if (!choisis.length || !parent)
+            return null
+        const boite   = parent.getBoundingClientRect()
+        const echelle = $echelle_ecran(element)
+        return new Map(choisis.map(cle =>
+        {
+            const ecran = ecran_forme(element, points.get(cle))
+            return [ cle, { x: (ecran.x - boite.left) / echelle, y: (ecran.y - boite.top) / echelle } ]
+        }))
+    }
+
+    const rectangle_points = (places) =>
+    {
+        const xs = [ ...places.values() ].map(point => point.x)
+        const ys = [ ...places.values() ].map(point => point.y)
+        return { x: Math.min(...xs), y: Math.min(...ys), largeur: Math.max(...xs) - Math.min(...xs), hauteur: Math.max(...ys) - Math.min(...ys) }
+    }
+
+    // Rectangle des points choisis (voir $groupe_forme), ou null
+    const lire_groupe_forme = (element) =>
+    {
+        const places = points_parent(element)
+        if (!places)
+            return null
+        const rect = rectangle_points(places)
+        return { x: arrondi_forme(rect.x), y: arrondi_forme(rect.y), largeur: arrondi_forme(rect.largeur), hauteur: arrondi_forme(rect.hauteur) }
+    }
+
+    // Valeur saisie dans la rubrique Sélection des réglages (nom : x, y, largeur ou hauteur) :
+    // les points choisis se décalent (x, y) ou s étirent depuis le coin en haut à gauche de leur
+    // rectangle (largeur, hauteur, sur l axe du parent), tenus à part comme aux flèches
+    $placer_groupe_forme = (nom, valeur) =>
+    {
+        const element = edition && element_toile(edition.id)
+        const places  = points_parent(element)
+        if (!places || !Number.isFinite(valeur))
+            return
+        const rect = rectangle_points(places)
+        if (nom === 'x' || nom === 'y')
+        {
+            const ecart = valeur - lire_groupe_forme(element)[nom]
+            return decaler_points_forme(nom === 'x' ? ecart : 0, nom === 'y' ? ecart : 0)
+        }
+        const axe = nom === 'largeur' ? 'x' : 'y'
+        if (!(rect[nom] > 0) || valeur < 0)
+            return
+        const rapport = valeur / rect[nom]
+        const { document, id } = edition
+        const radians = -(lire_noeud(document, id, 'rotation') ?? 0) * Math.PI / 180
+        const decales = new Map([ ...places ].map(([ cle, point ]) =>
+        {
+            const ecart = (point[axe] - rect[axe]) * (rapport - 1)
+            return [ cle, tourner(axe === 'x' ? ecart : 0, axe === 'y' ? ecart : 0, radians) ]
+        }))
+        // Les poignées des traits dont les deux bouts s étirent s étirent aussi, sur l axe du parent
+        const etirer = (poignee) =>
+        {
+            const parent = tourner(poignee.x, poignee.y, -radians)
+            parent[axe] *= rapport
+            return tourner(parent.x, parent.y, radians)
+        }
+        modifier_forme((document, id) =>
+        {
+            (lire_noeud(document, id, 'points') ?? []).forEach((point, rang) =>
+            {
+                const decale = decales.get(point.cle)
+                if (decale)
+                    document.list_update(id, 'points', rang, { x: arrondi_forme(point.x + decale.x), y: arrondi_forme(point.y + decale.y) })
+            })
+            ;(lire_noeud(document, id, 'traits') ?? []).forEach((trait, rang) =>
+            {
+                const debut = $poignee_trait(trait, 'debut')
+                const fin   = $poignee_trait(trait, 'fin')
+                if (decales.has(trait.debut) && decales.has(trait.fin) && (debut.x || debut.y || fin.x || fin.y))
+                    document.list_update(id, 'traits', rang, $champs_poignees({ debut: etirer(debut), fin: etirer(fin) }))
+            })
+        })
+        edition.a_part = new Set([ ...(edition.a_part ?? []), ...decales.keys() ])
+    }
+
+    const echap_forme = () =>
+    {
+        if (edition.zone)
+            return finir_zone_forme(undefined, true)
+        if ($sous_outil_forme === 'plume' && edition.dernier)
+        {
+            edition.dernier = null
+            edition.poignee = null
+            return modifier_forme(() => {})
+        }
+        if ($sous_outil_forme !== 'selection')
+            return $choisir_sous_outil_forme('selection')
+        quitter_edition_forme()
+    }
+
+    // En phase de capture, avant tout le reste (le plan, les nœuds, la sélection de base.avec) :
+    // avec l outil plume ou dans le mode d édition, la toile ne reçoit que les clics de la forme
+    // (le clic du milieu et Espace enfoncé déplacent toujours la vue)
+    const DELAI_DOUBLE_FORME = 400
+    const ECART_DOUBLE_FORME = 6
+
+    const sur_appui_forme = (evenement) =>
+    {
+        const plan = evenement.target.closest?.('.plan-infini')
+        if ((!edition && $outil_atelier !== 'plume') || !$document_atelier || !plan || plan.classList.contains('espace')
+            || evenement.button !== 0 || !evenement.isPrimary || evenement.target.closest('.renommage'))
+            return
+        evenement.preventDefault()
+        evenement.stopImmediatePropagation()
+        $quitter_texte(plan)
+        // Le clic qui suit ne sélectionne aucun nœud
+        window.addEventListener('pointerup', () => bloquer_clic(), { once: true })
+        if (!edition)
+            return creer_forme(evenement, plan)
+
+        const element = element_toile(edition.id)
+        if (!element || edition.glisser || edition.zone || edition.tirage)
+            return
+        const precedent = edition.clic
+        const maintenant = performance.now()
+        edition.clic = { temps: maintenant, x: evenement.clientX, y: evenement.clientY }
+        if (precedent && maintenant - precedent.temps <= DELAI_DOUBLE_FORME
+            && Math.hypot(evenement.clientX - precedent.x, evenement.clientY - precedent.y) <= ECART_DOUBLE_FORME)
+            return quitter_edition_forme()
+        if ($sous_outil_forme === 'plume')
+            poser_point_forme(evenement, element)
+        else
+            choisir_dans_forme(evenement, element, plan)
+    }
+
+    // Double clic sur une forme, avec l outil de sélection : son mode d édition
+    const sur_double_clic_forme = (evenement) =>
+    {
+        const element = evenement.target.closest?.('.toile-atelier .noeud.en-edition[data-type="forme"]')
+        if ($outil_atelier !== 'selection' || edition || !element || evenement.button !== 0
+            || performance.now() - fin_edition < DELAI_DOUBLE_FORME || !$document_atelier?.resolve().nodes.has(element.dataset.id))
+            return
+        evenement.preventDefault()
+        entrer_edition_forme($document_atelier, element.dataset.id)
+    }
+
+    // Touches du mode d édition, en phase de capture : avant celles de l atelier et de la
+    // sélection (Échap, Suppr, les flèches et Ctrl + A, C, X ou V y agiraient sur les nœuds)
+    const sur_touche_forme = (evenement) =>
+    {
+        if (!edition || edite(evenement.target) || window.document.querySelector('dialog[open]:not(.extensible)'))
+            return
+        const touche   = evenement.key.toLowerCase()
+        const commande = evenement.ctrlKey || evenement.metaKey
+        const modifiee = commande || evenement.altKey
+        const fleche   = { arrowleft: [ -1, 0 ], arrowright: [ 1, 0 ], arrowup: [ 0, -1 ], arrowdown: [ 0, 1 ] }[touche]
+        const action   =
+              touche === 'escape'                             ? echap_forme
+            : commande && !evenement.altKey && touche === 'a' ? tout_choisir_forme
+            : commande && !evenement.altKey && touche === 'c' ? copier_forme
+            : commande && !evenement.altKey && touche === 'x' ? couper_forme
+            : commande && !evenement.altKey && touche === 'v' ? coller_forme
+            : modifiee                                        ? null
+            : touche === 'tab'                                ? () => parcourir_forme(evenement.shiftKey ? -1 : 1)
+            : touche === 'enter'                              ? quitter_edition_forme
+            : touche === 'v'                                  ? () => $choisir_sous_outil_forme('selection')
+            : touche === 'p'                                  ? () => $choisir_sous_outil_forme('plume')
+            : touche === 'delete' || touche === 'backspace'   ? supprimer_choix_forme
+            : fleche                                          ? () => decaler_choix_forme(fleche, evenement.shiftKey)
+            : null
+        if (!action)
+            return
+        evenement.preventDefault()
+        evenement.stopImmediatePropagation()
+        action()
+    }
+
+    // Point d aperçu de la plume, à l écran, à chaque image : sur sa cible dans la toile, qu il
+    // suit sans délai (la vue qui bouge, le pointeur qui reste dans la même demi-unité). Quand sa
+    // cible change, il part de là où il était et la rejoint sur chaque axe séparément, d autant
+    // plus vite que son saut sur cet axe est court (voir duree_calage) ; null quand la plume
+    // n est pas prise, ou hors de la toile
+    const placer_apercu_plume = (element) =>
+    {
+        const plume = $outil_atelier === 'plume' || (!!element && $sous_outil_forme === 'plume')
+        const plan  = pointeur_plume?.plan
+        if (!plume || !plan?.isConnected || plan.classList.contains('espace') || plan.classList.contains('deplacement') || edition?.glisser || edition?.tirage)
+            return apercu_plume = null
+        const { toile, point } = cible_plume(plan, pointeur_plume.x, pointeur_plume.y, pointeur_plume.maj)
+        const ecran      = ecran_plan(plan, toile)
+        const maintenant = performance.now()
+        const reste      = (axe) =>
+        {
+            const glissement = apercu_plume?.[axe]
+            const avance     = glissement?.duree ? Math.min(1, (maintenant - glissement.debut) / glissement.duree) : 1
+            return glissement ? glissement.ecart * (1 - avance) ** 3 : 0
+        }
+        if (!apercu_plume)
+            apercu_plume = { cible: toile, affiche: ecran, x: null, y: null }
+        else
+            for (const axe of [ 'x', 'y' ])
+            {
+                if (apercu_plume.cible[axe] === toile[axe])
+                    continue
+                const ecart = apercu_plume.affiche[axe] - ecran[axe]
+                apercu_plume[axe] = { ecart, debut: maintenant, duree: duree_calage() * Math.min(1, Math.abs(ecart) / ECART_CALAGE) }
+            }
+        apercu_plume.cible   = toile
+        apercu_plume.affiche = { x: ecran.x + reste('x'), y: ecran.y + reste('y') }
+        apercu_plume.point   = point
+        return apercu_plume
+    }
+
+    // À chaque image : le mode prend fin si la forme disparaît, si une autre toile s affiche ou
+    // si la forme n est plus la seule sélectionnée (une fois qu elle l a été). Sont dessinés à
+    // l échelle de l écran ses points (ronds, pleins s ils sont choisis), ses traits (épais s ils
+    // sont choisis ou survolés) et, avec la plume (outil ou sous-outil), le point d aperçu et le
+    // trait qui le rejoint depuis le dernier point ; redessinés seulement s ils changent
+    const placer_edition_forme = () =>
+    {
+        if (edition)
+        {
+            const { document, id } = edition
+            const seule = $selection_edition?.document === document && $selection_edition.id === id && $selection_edition.ids.length === 1
+            edition.prete ||= seule
+            if ($document_atelier !== document || document.closed || !document.resolve().nodes.has(id) || (edition.prete && !seule))
+                quitter_edition_forme()
+            else
+                suivre_a_part()
+        }
+        const groupe = edition ? lire_groupe_forme(element_toile(edition.id)) : null
+        if ([ 'x', 'y', 'largeur', 'hauteur' ].some(nom => groupe?.[nom] !== $groupe_forme?.[nom]))
+            $groupe_forme = groupe
+        if (!calque_forme)
+            return
+        const element = edition && element_toile(edition.id)
+        const apercu  = placer_apercu_plume(element)
+        calque_forme.classList.toggle('visible', !!element || !!apercu)
+        if (!element && !apercu)
+        {
+            signature_calque = ''
+            return calque_forme.replaceChildren()
+        }
+
+        const base     = calque_forme.getBoundingClientRect()
+        const ici      = (ecran) => ({ x: Math.round((ecran.x - base.left) * 10) / 10, y: Math.round((ecran.y - base.top) * 10) / 10 })
+        const ligne    = (a, b) => `M${a.x} ${a.y}L${b.x} ${b.y}`
+        const courbe   = (segment) => segment.courbe
+            ? `M${segment.a.x} ${segment.a.y}C${segment.c1.x} ${segment.c1.y} ${segment.c2.x} ${segment.c2.y} ${segment.b.x} ${segment.b.y}`
+            : ligne(segment.a, segment.b)
+        const dessin   = { traits: '', choisis: '', suivant: '', bras: '', poignees: [], points: [], factices: [], autres: [], apercu: apercu && !apercu.point ? ici(apercu.affiche) : null }
+        if (element)
+        {
+            const { points, noeud } = lire_forme(edition.document, edition.id)
+            const sur_ecran = (point) => ici(ecran_forme(element, point))
+            const ecran     = new Map([ ...points ].map(([ cle, point ]) => [ cle, sur_ecran(point) ]))
+            const segments  = $segments_forme(noeud, sur_ecran)
+            const pointeur  = pointeur_plume
+            const survol    = pointeur && !edition.glisser && !edition.zone && !edition.tirage ? cible_forme(pointeur.x, pointeur.y) : null
+            const choisis   = points_choisis()
+            dessin.traits   = segments.map(courbe).join('')
+            dessin.choisis  = segments.filter(segment => edition.traits.has(segment.clef) || survol?.trait === segment.clef).map(courbe).join('')
+            dessin.points   = [ ...ecran ].map(([ cle, point ]) => ({
+                ...point,
+                classe : [ 'point-forme', choisis.has(cle) ? 'choisi' : '', survol?.point === cle ? 'survole' : '' ].filter(Boolean).join(' ')
+            }))
+            // Poignées : celles des bouts choisis (sélection), ou du point d où part le tracé et de
+            // celui dont on tire les poignées (plume), avec la poignée du prochain trait
+            const bouts = $sous_outil_forme === 'plume' ? new Set([ edition.dernier, edition.tirage?.cle ].filter(Boolean)) : null
+            const montrees = bouts
+                ? segments.flatMap(segment => [ [ 'debut', segment.a, segment.c1 ], [ 'fin', segment.b, segment.c2 ] ]
+                    .filter(([ bout, point, controle ]) => bouts.has(segment[bout]) && (point.x !== controle.x || point.y !== controle.y))
+                    .map(([ bout ]) => ({ clef: segment.clef, bout, segment })))
+                : poignees_visibles(segments)
+            const bras = montrees.map(({ clef, bout, segment }) => ({
+                point    : bout === 'debut' ? segment.a : segment.b,
+                controle : bout === 'debut' ? segment.c1 : segment.c2,
+                survole  : survol?.poignee?.clef === clef && survol.poignee.bout === bout
+            }))
+            const poignee = edition.poignee?.cle === edition.dernier && $sous_outil_forme === 'plume' ? edition.poignee : null
+            const depart  = poignee && points.get(poignee.cle)
+            const sortie  = depart && (poignee.x || poignee.y) ? sur_ecran({ x: depart.x + poignee.x, y: depart.y + poignee.y }) : null
+            if (sortie)
+                bras.push({ point: ecran.get(poignee.cle), controle: sortie, survole: false })
+            dessin.bras     = bras.map(({ point, controle }) => ligne(point, controle)).join('')
+            dessin.poignees = bras.map(({ controle, survole }) => ({ ...controle, classe: survole ? 'poignee-forme survole' : 'poignee-forme' }))
+            // Point factice au milieu du trait survolé, avec le sous-outil de sélection
+            // Points factices du trait survolé, avec le sous-outil de sélection : son milieu et ses
+            // croisements avec les autres traits
+            const survole = survol?.trait && $sous_outil_forme === 'selection' ? segments.find(segment => segment.clef === survol.trait) : null
+            if (survole)
+            {
+                const vise = survol.factice && !survol.croisement ? 'milieu' : survol.croisement ? survol.croisement.map(trait => trait.clef).join('|') : null
+                dessin.factices = [
+                    { ...point_segment(survole, milieu_segment(survole)), clef: 'milieu' },
+                    ...croisements_trait(segments, survole).map(croisement => ({ ...croisement.point, clef: croisement.traits.map(trait => trait.clef).join('|') }))
+                ].map(({ x, y, clef }) => ({ x, y, classe: clef === vise ? 'point-forme factice survole' : 'point-forme factice' }))
+            }
+            if (apercu && edition.dernier && ecran.has(edition.dernier))
+            {
+                const fin = ici(apercu.affiche)
+                dessin.suivant = sortie
+                    ? `M${ecran.get(edition.dernier).x} ${ecran.get(edition.dernier).y}C${sortie.x} ${sortie.y} ${fin.x} ${fin.y} ${fin.x} ${fin.y}`
+                    : ligne(ecran.get(edition.dernier), fin)
+            }
+            dessin.autres = dessin_autres_forme(element, ecran, segments, ici)
+        }
+
+        poser_variable(calque_forme, '--c-cadre', element ? contraste_cadre(element)['--c-cadre'] ?? null : null)
+        const signature = JSON.stringify(dessin)
+        if (signature === signature_calque)
+            return
+        signature_calque = signature
+        const SVG    = 'http://www.w3.org/2000/svg'
+        const chemin = (classe, d) =>
+        {
+            const trace = window.document.createElementNS(SVG, 'path')
+            trace.setAttribute('class', classe)
+            trace.setAttribute('d', d)
+            return trace
+        }
+        const rond   = (classe, point, rayon = 3.5) =>
+        {
+            const cercle = window.document.createElementNS(SVG, 'circle')
+            cercle.setAttribute('class', classe)
+            cercle.setAttribute('cx', point.x)
+            cercle.setAttribute('cy', point.y)
+            cercle.setAttribute('r', rayon)
+            return cercle
+        }
+        // Ce que font les autres dans la même forme, chacun dans sa teinte (voir
+        // dessin_autres_forme), sous ses propres choix
+        const autres = dessin.autres.map(autre =>
+        {
+            const groupe = window.document.createElementNS(SVG, 'g')
+            groupe.setAttribute('class', 'forme-autre')
+            if (autre.teinte !== null)
+                groupe.setAttribute('style', `--t-theme: ${autre.teinte}`)
+            groupe.append(
+                chemin('traits-forme choisis', autre.traits),
+                chemin('trait-suivant', autre.suivant),
+                ...autre.points.map(point => rond('point-forme choisi', point)),
+                ...(autre.apercu ? [ rond('point-forme apercu', autre.apercu) ] : []))
+            return groupe
+        })
+        calque_forme.replaceChildren(
+            ...autres,
+            chemin('traits-forme', dessin.traits),
+            chemin('traits-forme choisis', dessin.choisis),
+            chemin('trait-suivant', dessin.suivant),
+            chemin('bras-poignee', dessin.bras),
+            ...dessin.points.map(point => rond(point.classe, point)),
+            ...dessin.poignees.map(poignee => rond(poignee.classe, poignee, 2.5)),
+            ...dessin.factices.map(factice => rond(factice.classe, factice)),
+            ...(dessin.apercu ? [ rond('point-forme apercu', dessin.apercu) ] : []))
+    }
+
     // ─── Déplacement dans un autre nœud ──────────────────────────────────────
 
     // Un nœud peut-il aller dans ce parent : pas en lui-même ni dans ses descendants, d un type
@@ -1991,8 +3836,8 @@
                 carte.delete('positionne')
             if (libre && coords)
             {
-                carte.set('x', Math.round(coords.x))
-                carte.set('y', Math.round(coords.y))
+                carte.set('x', centieme(coords.x))
+                carte.set('y', centieme(coords.y))
                 if (coords.rotation !== undefined && coords.rotation !== (lire_noeud(document, id, 'rotation') ?? 0))
                     carte.set('rotation', coords.rotation)
             }
@@ -2009,7 +3854,8 @@
     // lâché ; dans le flux d une boîte, il s insère près du pointeur. Dans son propre parent, un
     // nœud du flux prend au fil du glisser la place du frère sous le pointeur (une boîte sœur
     // par ses bords : son milieu fait entrer dedans). Les coordonnées ne s écrivent qu au
-    // relâchement ; Échap abandonne le déplacement (sauf les changements de place déjà faits).
+    // relâchement, le coin du nœud le plus proche du pointeur calé sur la grille des pixels de
+    // la toile, les autres le suivant (voir calage_deplacement) ; Échap abandonne le déplacement (sauf les changements de place déjà faits).
     // Au doigt, glisser ne fait que déplacer la vue (voir plan-infini) : un nœud se saisit par un
     // appui long, sans bouger (voir armer_appui_long), puis suit le doigt ; relâché sans avoir
     // bougé, il reste où il est. L appui long dans le nœud sélectionné (sur un de ses
@@ -2318,6 +4164,42 @@
         }
     }
 
+    // Calage d un déplacement : décalage à l écran, ajouté à celui du pointeur, qui pose le coin
+    // en haut à gauche (avant rotation) du nœud déplacé le plus proche du pointeur (son centre)
+    // sur la grille des pixels de la toile, quel que soit son parent ; les autres le suivent,
+    // sans se caler. Nul si ce nœud ne serait
+    // pas positionné à l arrivée. etat : celui du déplacement (déjà fini au relâchement)
+    const centieme = (valeur) => Math.round(valeur * 100) / 100
+
+    const calage_deplacement = (document, plan, conteneur, x, y, etat = deplacement) =>
+    {
+        const nul = { x: 0, y: 0 }
+        if (!conteneur || !etat)
+            return nul
+        const { depart } = etat
+        const membres = [ { id: etat.id, element: etat.element, rect: etat.rect }, ...etat.suiveurs ]
+        const centre  = (membre) => ({
+            x : membre.rect.left + membre.rect.width / 2 + x - depart.x,
+            y : membre.rect.top + membre.rect.height / 2 + y - depart.y
+        })
+        const meneur  = membres.reduce((proche, membre) =>
+            Math.hypot(centre(membre).x - x, centre(membre).y - y) < Math.hypot(centre(proche).x - x, centre(proche).y - y) ? membre : proche)
+        const noeud   = document.resolve().nodes.get(meneur.id)
+        const accueil = document.resolve().nodes.get(conteneur.id)
+        if (!noeud || !accueil || !(parent_libre(document, accueil) || (noeud.parent?.id === conteneur.id && $noeud_positionne(document, meneur.id))))
+            return nul
+
+        // Coin du nœud à l écran, depuis son centre : sa rotation à l écran ne change pas en
+        // chemin (celle d un nouveau parent s y ajoute seulement à l arrivée)
+        const element = element_toile(meneur.id) ?? meneur.element
+        const taille  = $taille_noeud(element)
+        const zoom    = zoom_plan(plan)
+        const c       = centre(meneur)
+        const decale  = tourner(-taille.largeur / 2 * zoom, -taille.hauteur / 2 * zoom, angle_ecran(document, element) * Math.PI / 180)
+        const coin    = point_plan(plan, c.x + decale.x, c.y + decale.y)
+        return { x: (Math.round(coin.x) - coin.x) * zoom, y: (Math.round(coin.y) - coin.y) * zoom }
+    }
+
     const demarrer_deplacement = () =>
     {
         const { plan, document } = deplacement
@@ -2358,8 +4240,7 @@
         if (evenement.pointerId !== deplacement?.pointeur)
             return
         const { document, depart } = deplacement
-        const x = evenement.clientX
-        const y = evenement.clientY
+        const { x, y } = contraindre_glisser(evenement, depart)
         const loin = Math.hypot(x - depart.x, y - depart.y) > SEUIL_GLISSER
         if (!deplacement.demarre)
         {
@@ -2402,7 +4283,29 @@
                 suivre_pointeur(x, y)
             }))
         }
-        suivre_pointeur(x, y)
+        // Les nœuds suivent le pointeur, calés (voir calage_deplacement)
+        const calage = cible ? { x: 0, y: 0 } : calage_contraint(evenement, calage_deplacement(document, deplacement.plan, conteneur, x, y), depart, x, y)
+        suivre_pointeur(x + calage.x, y + calage.y)
+    }
+
+    // Avec Maj, un glisser ne s écarte de son départ que par pas de 45° (voir aligner_forme)
+    const contraindre_glisser = (evenement, depart) => evenement?.shiftKey
+        ? aligner_forme(depart, { x: evenement.clientX, y: evenement.clientY })
+        : { x: evenement?.clientX, y: evenement?.clientY }
+
+    // Calage d un glisser contraint par Maj : sur l axe libre seulement, ou d un même pas sur les
+    // deux en diagonale, pour rester aligné
+    const calage_contraint = (evenement, calage, depart, x, y) =>
+    {
+        if (!evenement?.shiftKey)
+            return calage
+        const dx = x - depart.x
+        const dy = y - depart.y
+        if (Math.abs(dy) < 1e-6)
+            return { x: calage.x, y: 0 }
+        if (Math.abs(dx) < 1e-6)
+            return { x: 0, y: calage.y }
+        return { x: calage.x, y: calage.x * Math.sign(dx) * Math.sign(dy) }
     }
 
     const sur_relache_deplacement = (evenement, abandon = false) =>
@@ -2417,8 +4320,7 @@
     const relacher_deplacement = (evenement, abandon) =>
     {
         const { plan, document, id, prise, demarre, element, rect, depart, suiveurs, boite } = deplacement
-        const x = evenement?.clientX
-        const y = evenement?.clientY
+        const { x, y } = contraindre_glisser(evenement, depart)
         const noeud = demarre && !abandon && evenement?.type === 'pointerup' ? document.resolve().nodes.get(id) : null
         const conteneur = noeud ? conteneur_sous_pointeur(document, noeud, x, y) : null
         finir_deplacement()
@@ -2431,11 +4333,12 @@
         }
         if (!conteneur)
             return
+        const calage = calage_contraint(evenement, calage_deplacement(document, plan, conteneur, x, y, { id, element, rect, depart, suiveurs }), depart, x, y)
         if (suiveurs.length)
-            return deposer_selection(document, plan, conteneur, [ { id, element, rect }, ...suiveurs ], x - depart.x, y - depart.y, x, y)
+            return deposer_selection(document, plan, conteneur, [ { id, element, rect }, ...suiveurs ], x + calage.x - depart.x, y + calage.y - depart.y, x, y)
 
         // Coin en haut à gauche visé, dans les unités des réglages du parent
-        const coin   = { x: x - prise.x, y: y - prise.y }
+        const coin   = { x: x + calage.x - prise.x, y: y + calage.y - prise.y }
         const coords = conteneur.id === 'root' ? point_plan(plan, coin.x, coin.y) : point_boite(conteneur.element, coin.x, coin.y)
 
         if (conteneur.id !== noeud.parent.id)
@@ -2447,8 +4350,8 @@
         if (!$noeud_positionne(document, id))
             return
         const carte = document.doc.getMap('nodes').get(id)
-        const nx = Math.round(coords.x)
-        const ny = Math.round(coords.y)
+        const nx = centieme(coords.x)
+        const ny = centieme(coords.y)
         if (carte && (nx !== lire_noeud(document, id, 'x') || ny !== lire_noeud(document, id, 'y')))
             document.doc.transact(() =>
             {
@@ -2614,8 +4517,8 @@
             }
             if (!$noeud_positionne(document, membre.id))
                 return
-            noeuds.get(membre.id)?.set('x', Math.round(coords.x))
-            noeuds.get(membre.id)?.set('y', Math.round(coords.y))
+            noeuds.get(membre.id)?.set('x', centieme(coords.x))
+            noeuds.get(membre.id)?.set('y', centieme(coords.y))
         }))
     }
 
@@ -2637,8 +4540,13 @@
         const cible  = evenement.target
         const nom    = cible?.closest?.('.toile-atelier .nom-boite')
         const entree = glisser_arbre?.demarre ? null : cible?.closest?.('.arbre-atelier .entree-arbre:not([data-id="root"])')
+        // Avec un outil qui crée un nœud (boîte, aperçu, plume, texte), seule la boîte qui le
+        // recevrait (la plus profonde sous le pointeur, voir sur_appui_trace et creer_forme)
+        // montre son cadre de survol, et rien à la racine de la toile
+        const creation = $outil_atelier !== 'selection' && !entree
         survole = nom    ? element_toile(nom.dataset.boite)
             : entree     ? element_toile(entree.dataset.id)
+            : creation   ? cible?.closest?.('.toile-atelier .noeud.en-edition[data-type="boite"]:not([data-id="root"])') ?? null
             : cible?.closest?.('.toile-atelier .noeud.en-edition:not([data-id="root"])') ?? null
     }
 
@@ -2784,6 +4692,38 @@
         chemin.setAttribute('stroke-dasharray', `${tiret} ${tiret}`)
     }
 
+    // Tracé d une forme dans son cadre, posé sur le cadre déjà placé (dans son repère, tourné
+    // avec lui) : ses traits à l échelle de l écran, de l épaisseur du contour et de sa couleur
+    // (avec sa transition), en tirets pour le survol, qui le remplace alors (.forme), plein pour
+    // la sélection, en plus du cadre. Sans forme, le tracé est retiré
+    const tracer_forme_cadre = (cadre, element, tirets) =>
+    {
+        const document = $document_atelier
+        const id       = element?.isConnected && element.dataset.type === 'forme' ? element.dataset.id : null
+        const plan     = id ? element.closest('.plan-infini') : null
+        let   trace    = cadre.querySelector(':scope > .trace-forme')
+        cadre.classList.toggle('forme', !!plan)
+        if (!plan || !document?.resolve().nodes.has(id))
+            return trace?.remove()
+
+        const echelle = zoom_plan(plan) * echelle_noeud(element)
+        const decale  = marge_px(cadre, 'var(--l-contour)') / 2
+        if (!trace)
+        {
+            trace = window.document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+            trace.classList.add('trace-forme')
+            trace.append(window.document.createElementNS('http://www.w3.org/2000/svg', 'path'))
+            cadre.append(trace)
+        }
+        const chemin = trace.firstChild
+        chemin.setAttribute('d', $chemin_forme(lire_forme(document, id).noeud, (point) => ({ x: decale + point.x * echelle, y: decale + point.y * echelle })))
+        if (tirets)
+        {
+            const tiret = marge_px(cadre, 'var(--l-tiret)')
+            chemin.setAttribute('stroke-dasharray', `${tiret} ${tiret}`)
+        }
+    }
+
     // Au-delà de cette durée (en ms, plus que --d-animation), un cadre effacé est retiré
     const DUREE_EFFACEMENT = 1000
 
@@ -2813,6 +4753,9 @@
             placer_sur(suivi.cadre, suivi.element, 'var(--l-contour)', suivi.efface === null)
             if (arrondi)
                 arrondir_cadre(suivi.cadre, suivi.element)
+            // Les cadres de survol (arrondis au besoin) tracent une forme en tirets, ceux des
+            // membres d une sélection en trait plein
+            tracer_forme_cadre(suivi.cadre, suivi.element, arrondi)
         }
     }
 
@@ -2854,6 +4797,8 @@
         const membres = selection?.multiple ? selection.membres.map(membre => membre.element) : []
         suivre_cadres(cadres_membres, visees_par_id(membres), creer_cadre('cadre-atelier cadre-membre', cadres.selection))
         placer_selection(cadres.selection, selection, 'var(--l-contour)')
+        const seule = selection ?? derniers.selection
+        tracer_forme_cadre(cadres.selection, seule?.multiple ? null : seule?.element, false)
         const apercu = apercu_zone().map(element_toile).filter(Boolean)
         suivre_cadres(cadres_apercu, visees_par_id(apercu), creer_cadre('cadre-atelier cadre-survol', cadres.survol), true)
         // Pendant le tracé d une zone, le survol cède la place à son aperçu
@@ -3565,6 +5510,7 @@
         placer_cadres(selection)
         if (poignees)
             placer_selection(poignees, selection)
+        placer_edition_forme()
         orienter_curseurs(selection)
         placer_autres()
     }
@@ -3667,6 +5613,9 @@
             radians_ecran : angle_ecran(document, element) * Math.PI / 180,
             fixe          : { x: x0 + largeur / 2 + decale.x, y: y0 + hauteur / 2 + decale.y },
             centre        : { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 },
+            // Une forme étire ses points et ses poignées depuis leur place au départ (voir
+            // $etirer_forme)
+            forme         : noeud?.type === 'forme' ? { ...$etat_forme(document, id), largeur, hauteur } : null,
             capture       : document.undo_manager.captureTimeout
         }
         geste.angle_depart = Math.atan2(evenement.clientY - geste.centre.y, evenement.clientX - geste.centre.x)
@@ -3701,8 +5650,10 @@
             const rect   = element.getBoundingClientRect()
             const taille = $taille_noeud(element)
             const parent = document.resolve().nodes.get(id)?.parent
+            const forme  = document.resolve().nodes.get(id)?.type === 'forme'
             return {
                 id,
+                forme      : forme ? $etat_forme(document, id) : null,
                 parent     : !parent || parent.id === 'root' ? null : element_toile(parent.id),
                 positionne : $noeud_positionne(document, id),
                 centre     : { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 },
@@ -3792,6 +5743,8 @@
                     $ecrire_reglages(carte, $taille_fixe('largeur', largeur))
                 if (ay)
                     $ecrire_reglages(carte, $taille_fixe('hauteur', hauteur))
+                if (membre.forme)
+                    $etirer_forme(document, membre.id, ax ? largeur : membre.largeur, ay ? hauteur : membre.hauteur, membre.forme)
                 if (!membre.positionne)
                     continue
                 const coin = coin_pour_centre(membre,
@@ -3871,6 +5824,8 @@
                 carte.set('x', place.x)
                 carte.set('y', place.y)
             }
+            if (geste.forme)
+                $etirer_forme(document, id, sx || proportions ? largeur : geste.largeur, sy || proportions ? hauteur : geste.hauteur, geste.forme)
         })
     }
 
@@ -4377,17 +6332,24 @@
         return id_copie
     }
 
-    // Juste après un nœud, décalée de lui s il est positionné
-    const inserer_apres = (document, copie, noeud, reglages = {}) =>
+    // Place d une copie à côté d un nœud, dans son parent : dans un parent libre, juste avant lui,
+    // au-dessus de lui dans l arborescence et sur la toile (le premier enfant passe au-dessus),
+    // pour qu un glisser saisisse la copie et non lui ; dans une disposition automatique, juste
+    // après lui, en dessous de lui dans le flux
+    const rang_copie = (document, noeud) =>
+        noeud.parent.children.indexOf(noeud) + (parent_libre(document, noeud.parent) ? 0 : 1)
+
+    // À côté d un nœud (voir rang_copie), décalée de lui s il est positionné
+    const inserer_a_cote = (document, copie, noeud, reglages = {}) =>
     {
         const decale = $noeud_positionne(document, noeud.id)
             ? { x: (lire_noeud(document, noeud.id, 'x') ?? 0) + DECALAGE_COPIE, y: (lire_noeud(document, noeud.id, 'y') ?? 0) + DECALAGE_COPIE }
             : {}
-        return inserer_copie(document, copie, noeud.parent.id, noeud.parent.children.indexOf(noeud) + 1, { ...decale, ...reglages })
+        return inserer_copie(document, copie, noeud.parent.id, rang_copie(document, noeud), { ...decale, ...reglages })
     }
 
-    // Copie de chaque nœud sélectionné et de ses descendants, juste après lui ; les copies
-    // sont sélectionnées
+    // Copie de chaque nœud sélectionné et de ses descendants, à côté de lui ; les copies sont
+    // sélectionnées
     $dupliquer_noeud = () =>
     {
         const document = $document_atelier
@@ -4402,7 +6364,7 @@
                 const noeud = document.resolve().nodes.get(id)
                 const copie = noeud && copier_json(document, id)
                 if (copie)
-                    copies.push(inserer_apres(document, copie, noeud))
+                    copies.push(inserer_a_cote(document, copie, noeud))
             }
         })
         selectionner_apres_affichage(document, copies, false)
@@ -4431,6 +6393,7 @@
         if (!copies.length || copies.some(({ copie }) => !copie))
             return false
         presse_papiers = { copies, freres: noeuds.map(noeud => noeud.id) }
+        dernier_presse_papiers = 'noeuds'
         return true
     }
 
@@ -4450,9 +6413,9 @@
     }
 
     // Les nœuds qui viennent d être copiés (ou collés), encore sélectionnés, reçoivent chacun
-    // leur copie en frère, juste après eux ; après toute autre action, le nœud sélectionné
-    // principal (même l un d eux) les reçoit en enfants (à la fin) s il le peut, sinon en
-    // frères ; sans sélection, la toile. Ailleurs que dans leur ancien parent, les copies
+    // leur copie en frère, à côté d eux (voir rang_copie) ; après toute autre action, le nœud
+    // sélectionné principal (même l un d eux) les reçoit en enfants s il le peut (en premier
+    // s il est libre, au-dessus des autres, sinon à la fin du flux), sinon en frères ; sans sélection, la toile. Ailleurs que dans leur ancien parent, les copies
     // perdent leur exception de position. Les copies sont sélectionnées
     $coller_noeud = () =>
     {
@@ -4472,7 +6435,7 @@
             {
                 const frere = document.resolve().nodes.get(freres[rang])
                 if (accepte(document, frere.parent, [ copie.copie.type ]))
-                    nouveaux.push(inserer_apres(document, copie.copie, frere, reglages(copie, frere.parent.id)))
+                    nouveaux.push(inserer_a_cote(document, copie.copie, frere, reglages(copie, frere.parent.id)))
             }))
         }
         else
@@ -4483,17 +6446,30 @@
             const parent = enfant ? visee : visee.parent
             if (!parent || (!enfant && !accepte(document, parent, types)))
                 return
-            // En frères, une seule copie se décale du nœud visé ; plusieurs gardent leurs places
-            const rang = parent.children.indexOf(visee) + 1
+            // En frères, à côté du nœud visé (voir rang_copie), une seule copie s en décale ;
+            // plusieurs gardent leurs places. En enfants, en premier dans un parent libre
+            // (au-dessus des autres), sinon à la fin du flux
+            const rang  = enfant ? null : rang_copie(document, visee)
+            const libre = parent_libre(document, parent)
             document.doc.transact(() => copies.forEach((copie, decalage) => nouveaux.push(
-                  enfant             ? inserer_copie(document, copie.copie, parent.id, null, reglages(copie, parent.id))
+                  enfant             ? inserer_copie(document, copie.copie, parent.id, libre ? decalage : null, reglages(copie, parent.id))
                 : copies.length > 1  ? inserer_copie(document, copie.copie, parent.id, rang + decalage, reglages(copie, parent.id))
-                : inserer_apres(document, copie.copie, visee, reglages(copie, parent.id)))))
+                : inserer_a_cote(document, copie.copie, visee, reglages(copie, parent.id)))))
         }
         if (!nouveaux.length)
             return
         presse_papiers.freres = nouveaux.length === copies.length ? nouveaux : null
         selectionner_apres_affichage(document, nouveaux, false)
+    }
+
+    // Ctrl + A : tous les nœuds de la toile affichée, c est-à-dire ceux de sa racine (qui
+    // emportent leurs descendants)
+    const tout_selectionner = () =>
+    {
+        const document = $document_atelier
+        const ids      = document?.resolve().nodes.get('root')?.children.map(noeud => noeud.id) ?? []
+        if (ids.length)
+            $selectionner_noeuds(document, ids, ids[0])
     }
 
     $supprimer_noeud = () =>
@@ -4553,8 +6529,9 @@
     $annuler_atelier  = () => faire_historique('can_undo', 'undo')
     $retablir_atelier = () => faire_historique('can_redo', 'redo')
 
-    // Raccourcis hors d un texte en cours d édition (où ProseMirror garde les siens) : V, T, B et
-    // A (outils sélection, texte, boîte et aperçu ; Échap revient à la sélection et abandonne un tracé ;
+    // Raccourcis hors d un texte en cours d édition (où ProseMirror garde les siens) : V, T, B,
+    // A et P (outils sélection, texte, boîte, aperçu et plume ; ceux du mode d édition d une
+    // forme passent avant, voir sur_touche_forme ; Échap revient à la sélection et abandonne un tracé ;
     // les flèches sont dans base.avec), Suppr ou Retour arrière, Ctrl + C, Ctrl + X, Ctrl + V,
     // Ctrl + D, Ctrl + Z, Ctrl + Maj + Z et Ctrl + Y. Ctrl + C et Ctrl + X sans nœud sélectionné
     // laissent faire le navigateur (copie d un texte sélectionné ailleurs). Ctrl + 0 fait comme
@@ -4637,10 +6614,13 @@
             : !commande && touche === 't'                                 ? () => $choisir_outil('texte')
             : !commande && touche === 'b'                                 ? () => $choisir_outil('boite')
             : !commande && touche === 'a'                                 ? () => $choisir_outil('apercu')
+            : !commande && touche === 'p'                                 ? () => $choisir_outil('plume')
             : !commande && (touche === 'delete' || touche === 'backspace') ? $supprimer_noeud
+            : commande && touche === 'a'                                  ? tout_selectionner
             : commande && touche === 'd'                                  ? $dupliquer_noeud
             : commande && touche === 'c' && noeuds_selectionnes().length  ? $copier_noeud
             : commande && touche === 'x' && noeuds_selectionnes().length  ? $couper_noeud
+            : commande && touche === 'v' && dernier_presse_papiers === 'forme' ? coller_nouvelle_forme
             : commande && touche === 'v' && presse_papiers                ? $coller_noeud
             : commande && touche === 'z' && !evenement.shiftKey           ? $annuler_atelier
             : commande && (touche === 'y' || (touche === 'z' && evenement.shiftKey)) ? $retablir_atelier
@@ -4672,7 +6652,11 @@
     //   document ({ x1, y1, x2, y2 }, null sans tracé) ;
     // - deplacement : le nœud glissé et son décalage en pixels du document, que les
     //   coordonnées n attendent qu au relâchement (taille et rotation s écrivent pendant le
-    //   geste).
+    //   geste) ;
+    // - forme : dans le mode d édition d une forme, son id, les clefs des points et des traits
+    //   choisis, le point d où part le tracé de la plume (dernier) et son point d aperçu dans la
+    //   toile (apercu), null hors du mode ; ceux qui éditent la même forme les voient (voir
+    //   dessin_autres_forme).
     // Les autres s affichent dans leur teinte : curseur à leur point, avec leur nom, cadre en
     // pointillés autour de leur sélection (pour plusieurs nœuds, un cadre autour de chacun
     // et un autour de leur boîte), zone de sélection en cours, nœud glissé décalé comme chez
@@ -4699,15 +6683,28 @@
         return ids.length ? ids : null
     }
 
-    // Zone de sélection tracée, une fois visible, en points du document
+    // Zone de sélection tracée (des nœuds, ou des points de la forme éditée), une fois visible,
+    // en points du document
     const zone_publiee = (document, plan) =>
     {
-        if (!zone?.cadre || zone.document !== document || !plan)
+        const tracee = zone?.cadre && zone.document === document ? zone : edition?.zone?.cadre && edition.document === document ? edition.zone : null
+        if (!tracee || !plan)
             return null
-        const depart = point_plan(plan, zone.depart.x, zone.depart.y)
-        const actuel = point_plan(plan, zone.actuel.x, zone.actuel.y)
+        const depart = point_plan(plan, tracee.depart.x, tracee.depart.y)
+        const actuel = point_plan(plan, tracee.actuel.x, tracee.actuel.y)
         return { x1: arrondir(depart.x), y1: arrondir(depart.y), x2: arrondir(actuel.x), y2: arrondir(actuel.y) }
     }
+
+    // Mode d édition d une forme, pour les autres (voir forme, plus haut)
+    const forme_publiee = (document) =>
+    {
+        if (!edition || edition.document !== document)
+            return null
+        const apercu = apercu_plume?.cible && !apercu_plume.point ? { x: arrondir(apercu_plume.cible.x), y: arrondir(apercu_plume.cible.y) } : null
+        return { id: edition.id, points: [ ...edition.points ], traits: [ ...edition.traits ], dernier: edition.dernier, apercu }
+    }
+
+    let forme_annoncee = 'null'
 
     const publier_presence = () =>
     {
@@ -4727,8 +6724,10 @@
             pointeur    : point ? { x: arrondir(point.x), y: arrondir(point.y), curseur: curseur.nom, angle: curseur.angle } : null,
             selection   : selection_publiee(document),
             zone        : zone_publiee(document, plan),
-            deplacement : decal ? { id: deplacement.id, x: arrondir(decal.x), y: arrondir(decal.y) } : null
+            deplacement : decal ? { id: deplacement.id, x: arrondir(decal.x), y: arrondir(decal.y) } : null,
+            forme       : forme_publiee(document)
         }
+        forme_annoncee = JSON.stringify(champs.forme)
         const annonce = JSON.stringify(champs)
         if (annonce === derniere_annonce)
             return
@@ -4811,7 +6810,7 @@
         calque_autres.prepend(zone, cadre)
         calque_autres.append(curseur)
         return {
-            cadre, curseur, nom, zone, cadres_membres: new Map(), dessin: null, forme: null, point: null, cible: null,
+            cadre, curseur, nom, zone, cadres_membres: new Map(), dessin: null, forme: null, point: null, cible: null, edition: null, teinte: null,
             selection: null, elements_selection: [], zone_cible: null, zone_point: null,
             deplace: null, deplacement: null, depose: null, vif: null
         }
@@ -4859,6 +6858,8 @@
             autres.set(etat.client, autre)
 
             const teinte = Number(etat.user?.teinte)
+            autre.teinte = Number.isFinite(teinte) ? teinte : null
+            autre.edition = lire_edition_autre(etat.forme)
             for (const element of [ autre.curseur, autre.cadre, autre.zone, ...[ ...autre.cadres_membres.values() ].map(suivi => suivi.cadre) ])
                 if (Number.isFinite(teinte))
                     element.style.setProperty('--t-theme', teinte)
@@ -4897,6 +6898,45 @@
                 oublier_autre(autre)
                 autres.delete(client)
             }
+    }
+
+    // Mode d édition d une forme annoncé par un autre (voir forme_publiee), ou null
+    const lire_edition_autre = (forme) =>
+    {
+        if (typeof forme?.id !== 'string')
+            return null
+        const clefs  = (liste) => Array.isArray(liste) ? liste.filter(clef => typeof clef === 'string') : []
+        const apercu = Number.isFinite(forme.apercu?.x) && Number.isFinite(forme.apercu?.y) ? { x: forme.apercu.x, y: forme.apercu.y } : null
+        return { id: forme.id, points: clefs(forme.points), traits: clefs(forme.traits), dernier: typeof forme.dernier === 'string' ? forme.dernier : null, apercu }
+    }
+
+    // Les autres qui éditent la forme qu on édite
+    const editeurs_forme = () => edition ? [ ...autres.values() ].filter(autre => autre.edition?.id === edition.id) : []
+
+    // Ce que font les autres dans la forme qu on édite (voir placer_edition_forme) : pour chacun,
+    // { teinte, traits (le chemin de ses traits choisis), points (ses points choisis), apercu
+    // (son point d aperçu), suivant (le trait de son dernier point à son aperçu) }, à l écran
+    // (ici : en coordonnées du calque) ; ecran, les points de la forme, segments, ses traits,
+    // tous deux déjà à l écran
+    const dessin_autres_forme = (element, ecran, segments, ici) =>
+    {
+        const plan = element.closest('.plan-infini')
+        return editeurs_forme().map(({ teinte, edition: suivie }) =>
+        {
+            const traits  = segments.filter(segment => suivie.traits.includes(segment.clef))
+            const points  = new Set([ ...suivie.points, ...traits.flatMap(segment => [ segment.debut, segment.fin ]) ])
+            const apercu  = suivie.apercu && plan ? ici(ecran_plan(plan, suivie.apercu)) : null
+            const dernier = suivie.dernier && ecran.get(suivie.dernier)
+            return {
+                teinte,
+                traits  : traits.map(segment => segment.courbe
+                    ? `M${segment.a.x} ${segment.a.y}C${segment.c1.x} ${segment.c1.y} ${segment.c2.x} ${segment.c2.y} ${segment.b.x} ${segment.b.y}`
+                    : `M${segment.a.x} ${segment.a.y}L${segment.b.x} ${segment.b.y}`).join(''),
+                points  : [ ...points ].filter(cle => ecran.has(cle)).map(cle => ecran.get(cle)),
+                apercu,
+                suivant : apercu && dernier ? `M${dernier.x} ${dernier.y}L${apercu.x} ${apercu.y}` : ''
+            }
+        })
     }
 
     // Vif de la teinte d un autre, en OKLab, relu quand elle ou le thème changent ; lu sur son
@@ -5009,8 +7049,9 @@
             lire_presences()
             prevoir_presence()
         }
-        else if (document_suivi && (zone?.cadre
-            || JSON.stringify(selection_publiee(document_suivi)) !== JSON.stringify(JSON.parse(derniere_annonce ?? 'null')?.selection ?? null)))
+        else if (document_suivi && (zone?.cadre || edition?.zone?.cadre
+            || JSON.stringify(selection_publiee(document_suivi)) !== JSON.stringify(JSON.parse(derniere_annonce ?? 'null')?.selection ?? null)
+            || JSON.stringify(forme_publiee(document_suivi)) !== forme_annoncee))
             prevoir_presence()
 
         const plan = plan_toile()
@@ -5056,7 +7097,7 @@
         clearTimeout(envoi_presence)
         envoi_presence = null
         if (document_suivi && document_suivi.status !== 'closed')
-            document_suivi.set_presence({ pointeur: null, selection: null, zone: null, deplacement: null })
+            document_suivi.set_presence({ pointeur: null, selection: null, zone: null, deplacement: null, forme: null })
         document_suivi?.awareness.off('change', lire_presences)
         document_suivi   = null
         derniere_annonce = null
@@ -5070,6 +7111,7 @@
     {
         ecouter_autres($node)
         $node.addEventListener('vue-plan', sur_vue_plan)
+        $node.addEventListener('pointerdown', sur_appui_forme, { capture: true })
         $node.addEventListener('pointerdown', sur_appui_trace, { capture: true })
         $node.addEventListener('pointerdown', sur_appui_boite_selection, { capture: true })
         $node.addEventListener('pointerdown', sur_appui_deplacement)
@@ -5077,6 +7119,7 @@
         poignees = $node.querySelector('.poignees-atelier')
         poignees.addEventListener('wheel', relayer_molette, { passive: false })
         canvas_guides = $node.querySelector('.guides-atelier')
+        calque_forme  = $node.querySelector('.edition-forme')
         cadres   = {
             selection : $node.querySelector('.cadre-selection'),
             survol    : $node.querySelector('.cadre-survol'),
@@ -5086,13 +7129,19 @@
         window.addEventListener('pointermove', sur_survol)
         boucle   = requestAnimationFrame(placer_poignees)
         $ecouter_selection()
+        window.addEventListener('keydown', sur_touche_forme, true)
         window.addEventListener('keydown', sur_touche_atelier)
+        window.addEventListener('pointermove', suivre_pointeur_plume)
+        window.addEventListener('pointerout', oublier_pointeur_plume)
+        window.addEventListener('keydown', suivre_maj_plume)
+        window.addEventListener('keyup', suivre_maj_plume)
         window.addEventListener('pointerdown', oublier_frere, true)
         window.addEventListener('pointerdown', sur_appui_nom, true)
         window.addEventListener('click', sur_clic_nom, true)
         window.addEventListener('pointerdown', noter_selection_appui, true)
         window.addEventListener('click', sur_clic_toile)
         window.addEventListener('dblclick', sur_double_clic_apercu)
+        window.addEventListener('dblclick', sur_double_clic_forme)
         window.addEventListener('focusin', bloquer_focus_saisie, true)
         window.addEventListener('touchmove', bloquer_defilement_glisser, { passive: false })
         window.addEventListener('contextmenu', bloquer_menu_glisser)
@@ -5100,17 +7149,29 @@
 
     $oublier_atelier = () =>
     {
+        $groupe_forme = null
+        window.removeEventListener('keydown', sur_touche_forme, true)
         window.removeEventListener('keydown', sur_touche_atelier)
+        window.removeEventListener('pointermove', suivre_pointeur_plume)
+        window.removeEventListener('pointerout', oublier_pointeur_plume)
+        window.removeEventListener('keydown', suivre_maj_plume)
+        window.removeEventListener('keyup', suivre_maj_plume)
         window.removeEventListener('pointerdown', oublier_frere, true)
         window.removeEventListener('pointerdown', sur_appui_nom, true)
         window.removeEventListener('click', sur_clic_nom, true)
         window.removeEventListener('pointerdown', noter_selection_appui, true)
         window.removeEventListener('click', sur_clic_toile)
         window.removeEventListener('dblclick', sur_double_clic_apercu)
+        window.removeEventListener('dblclick', sur_double_clic_forme)
         window.removeEventListener('focusin', bloquer_focus_saisie, true)
         window.removeEventListener('touchmove', bloquer_defilement_glisser)
         window.removeEventListener('contextmenu', bloquer_menu_glisser)
         finir_renommage(true)
+        quitter_edition_forme()
+        calque_forme     = null
+        signature_calque = ''
+        pointeur_plume   = null
+        apercu_plume     = null
         finir_trace()
         finir_deplacement()
         finir_zone()
@@ -5168,7 +7229,12 @@ $puce  = creer
         <div .atelier-pret @mount="$ecouter_atelier()" @unmount="$oublier_atelier()">
             @for-each [$toile] of [$toiles_apercues($toiles_atelier, $toile_affichee)]
                 source-apercue [$toile]
-            <div .toile-atelier [$outil_atelier != selection] ? .outil-trace>
+            <div
+                .toile-atelier
+                [$outil_atelier != selection] ? .outil-trace
+                [$outil_atelier = plume | $sous_outil_forme = plume] ? .outil-plume
+                [$forme_editee] ? .mode-forme
+            >
                 @key [$toile_affichee.nom]
                     @if [$toile_affichee]
                         plan-infini [$clef : "$anicroche_gestion.id/$toile_affichee.nom", $commandes : :(, $grille : :), $zone : $zone_visible_atelier, $fond : :(]
@@ -5177,6 +7243,7 @@ $puce  = creer
                 <div .cadre-atelier .cadre-survol>
                 <div .cadre-atelier .cadre-depot>
                 <div .cadre-atelier .cadre-selection>
+                <svg .edition-forme aria-hidden="true">
                 <span .sonde-couleurs hidden>
                 <div .poignees-atelier data-garder-selection @pointerdown="$saisir_poignee($event)">
                     <span .poignee-cote data-cote="n">
@@ -5216,16 +7283,28 @@ $puce  = creer
 
             <nav .carte-atelier .carte-bas data-garder-selection>
                 barre-outils ["Outils de l'atelier"]
-                    <button .bouton-outil type="button" title="Sélection (V)" aria-label="Sélection" aria-pressed="$outil_presse('selection')" @click="$choisir_outil('selection')">
-                        icone-curseur
-                    # Boîte et aperçu : un seul bouton, à la dernière variante choisie
-                    <span .groupe-outil>
-                        <button .bouton-outil type="button" title="$titre_variante('boite')" aria-label="$nom_variante('boite')" aria-pressed="$groupe_presse('boite')" @click="$choisir_groupe('boite')">
-                            @model ["-$icone_variante('boite')"]
-                        <button .bouton-variantes type="button" title="Variantes de l'outil boîte" aria-label="Variantes de l'outil boîte" aria-haspopup="menu" @click="$ouvrir_variantes($event, 'boite')">
-                            icone-petite-fleche-depliable
-                    <button .bouton-outil type="button" title="Texte (T) : cliquer pour placer un texte, glisser pour tracer sa zone" aria-label="Texte" aria-pressed="$outil_presse('texte')" @click="$choisir_outil('texte')">
-                        icone-texte
+                    # Dans le mode d édition d une forme, ses sous-outils et le bouton qui le quitte
+                    @if [$forme_editee]
+                        <button .bouton-outil type="button" title="Sélection (V) : choisir et déplacer des points ou des traits" aria-label="Sélection des points" aria-pressed="$sous_outil_presse('selection')" @click="$choisir_sous_outil_forme('selection')">
+                            icone-curseur
+                        <button .bouton-outil type="button" title="Plume (P) : poser des points, reliés au précédent" aria-label="Plume" aria-pressed="$sous_outil_presse('plume')" @click="$choisir_sous_outil_forme('plume')">
+                            icone-plume
+                        <span .separateur-outils>
+                        <button .bouton-outil type="button" title="Terminer la forme (Entrée)" aria-label="Terminer la forme" @click="$terminer_forme()">
+                            icone-coche
+                    @else
+                        <button .bouton-outil type="button" title="Sélection (V)" aria-label="Sélection" aria-pressed="$outil_presse('selection')" @click="$choisir_outil('selection')">
+                            icone-curseur
+                        # Boîte et aperçu : un seul bouton, à la dernière variante choisie
+                        <span .groupe-outil>
+                            <button .bouton-outil type="button" title="$titre_variante('boite')" aria-label="$nom_variante('boite')" aria-pressed="$groupe_presse('boite')" @click="$choisir_groupe('boite')">
+                                @model ["-$icone_variante('boite')"]
+                            <button .bouton-variantes type="button" title="Variantes de l'outil boîte" aria-label="Variantes de l'outil boîte" aria-haspopup="menu" @click="$ouvrir_variantes($event, 'boite')">
+                                icone-petite-fleche-depliable
+                        <button .bouton-outil type="button" title="Plume (P) : cliquer pour commencer une forme, puis poser ses points" aria-label="Plume" aria-pressed="$outil_presse('plume')" @click="$choisir_outil('plume')">
+                            icone-plume
+                        <button .bouton-outil type="button" title="Texte (T) : cliquer pour placer un texte, glisser pour tracer sa zone" aria-label="Texte" aria-pressed="$outil_presse('texte')" @click="$choisir_outil('texte')">
+                            icone-texte
                     @if [$format != grand]
                         <span .separateur-outils>
                         <button .bouton-outil type="button" title="Toiles" aria-label="Toiles" aria-pressed="$tiroir_presse('toiles')" @click="$basculer_tiroir_atelier('toiles')">

@@ -625,12 +625,14 @@
             styles['--f-racine'] = couleurs[0]
 
         // Tracés (voir ombres_traces) : le calque des tracés passe au-dessus des enfants du nœud,
-        // positionnés compris, sans sortir du nœud (isolation)
-        const ombres = ombres_traces(noeud.traces)
+        // positionnés compris, sans sortir du nœud (isolation). Ceux d une forme suivent ses
+        // traits, dans son dessin (voir $traces_forme), et non son bord
+        const forme  = noeud.type === 'forme'
+        const ombres = ombres_traces(forme ? [] : noeud.traces)
         const rayons = rayons_noeud(noeud)
         if (ombres.exterieures.length)
             styles['--recouvrement-traces'] = 'calc(0.5px / var(--zoom-plan, 1))'
-        if (Array.isArray(noeud.traces))
+        if (Array.isArray(noeud.traces) && !forme)
             styles['--rayons-traces'] = rayons.map(rayon => rayon > 0 ? `calc(${px(rayon)} + var(--recouvrement-traces))` : '0px').join(' ')
         if (ombres.exterieures.length)
         {
@@ -734,6 +736,512 @@
         }
 
         return Object.entries(styles).map(([ propriete, valeur ]) => `${propriete}: ${valeur}`).join('; ')
+    }
+
+    // ─── Formes ──────────────────────────────────────────────────────────────
+
+    // Une forme (voir types_noeuds d apicroche/adn/app.adn) : des points, par clef, en pixels du
+    // document depuis son coin en haut à gauche, et des traits qui en relient deux, droits ou
+    // courbes (leurs poignées). Lus d une copie JSON comme de la trame : un point sans clef ou
+    // sans coordonnées est ignoré, comme un trait vers un point inconnu, d un point vers
+    // lui-même ou en double (le sens d un trait ne compte pas)
+    $points_forme = (noeud) => new Map((Array.isArray(noeud?.points) ? noeud.points : [])
+        .filter(point => typeof point?.cle === 'string' && point.cle && Number.isFinite(point.x) && Number.isFinite(point.y))
+        .map(point => [ point.cle, { x: point.x, y: point.y } ]))
+
+    $clef_trait = (a, b) => a < b ? `${a} ${b}` : `${b} ${a}`
+
+    $traits_forme = (noeud, points = $points_forme(noeud)) =>
+    {
+        const vus = new Set()
+        return (Array.isArray(noeud?.traits) ? noeud.traits : []).filter(trait =>
+        {
+            const clef = $clef_trait(trait?.debut, trait?.fin)
+            if (!points.has(trait?.debut) || !points.has(trait?.fin) || trait.debut === trait.fin || vus.has(clef))
+                return false
+            vus.add(clef)
+            return true
+        })
+    }
+
+    // Clef d un nouveau point, tirée au hasard (unique dans sa forme)
+    const CARACTERES_CLEF = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'
+
+    $nouvelle_clef = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), octet => CARACTERES_CLEF[octet % CARACTERES_CLEF.length]).join('')
+
+    // Poignée d un bout d un trait (debut ou fin) : le décalage de son point de contrôle depuis lui
+    $poignee_trait = (trait, bout) => ({ x: Number(trait?.[`poignee_${bout}_x`]) || 0, y: Number(trait?.[`poignee_${bout}_y`]) || 0 })
+
+    // Champs des poignées d un trait, pour la trame : { debut, fin } (décalages) → poignee_*
+    $champs_poignees = ({ debut, fin }) => ({
+        poignee_debut_x : arrondi_poignee(debut.x),
+        poignee_debut_y : arrondi_poignee(debut.y),
+        poignee_fin_x   : arrondi_poignee(fin.x),
+        poignee_fin_y   : arrondi_poignee(fin.y)
+    })
+
+    const arrondi_poignee = (valeur) => Math.round(valeur * 100) / 100 || 0
+
+    // Point d une courbe de Bézier cubique (a, c1, c2, b) au paramètre t de [0, 1]
+    $point_bezier = (a, c1, c2, b, t) =>
+    {
+        const u = 1 - t
+        const k = [ u * u * u, 3 * u * u * t, 3 * u * t * t, t * t * t ]
+        return { x: k[0] * a.x + k[1] * c1.x + k[2] * c2.x + k[3] * b.x, y: k[0] * a.y + k[1] * c1.y + k[2] * c2.y + k[3] * b.y }
+    }
+
+    // Traits d une forme avec leur géométrie, en pixels du document : { debut, fin, clef (voir
+    // $clef_trait), courbe, a et b (leurs bouts), c1 et c2 (leurs points de contrôle, sur leurs
+    // bouts pour un trait droit) }. transformer, appliqué à chacun de ces points, doit être
+    // affine (déplacement, échelle, rotation) : une courbe le suit
+    $segments_forme = (noeud, transformer = null) =>
+    {
+        const points = $points_forme(noeud)
+        const placer = transformer ?? ((point) => point)
+        return $traits_forme(noeud, points).map(trait =>
+        {
+            const a  = points.get(trait.debut)
+            const b  = points.get(trait.fin)
+            const p1 = $poignee_trait(trait, 'debut')
+            const p2 = $poignee_trait(trait, 'fin')
+            return {
+                debut  : trait.debut,
+                fin    : trait.fin,
+                clef   : $clef_trait(trait.debut, trait.fin),
+                courbe : !!(p1.x || p1.y || p2.x || p2.y),
+                a      : placer(a),
+                b      : placer(b),
+                c1     : placer({ x: a.x + p1.x, y: a.y + p1.y }),
+                c2     : placer({ x: b.x + p2.x, y: b.y + p2.y })
+            }
+        })
+    }
+
+    // Coupe d un trait (un segment de $segments_forme) au paramètre t : le point de coupe, et
+    // les poignées des deux moitiés, du début au point (avant) et du point à la fin (apres),
+    // chacune { debut, fin } ; nulles pour un trait droit. t est le paramètre de $point_bezier
+    $couper_segment = (segment, t) =>
+    {
+        const { a, b, c1, c2 } = segment
+        const entre = (p, q) => ({ x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t })
+        const ecart = (p, q) => ({ x: p.x - q.x, y: p.y - q.y })
+        const nul   = { x: 0, y: 0 }
+        // Le paramètre est celui de la courbe, même pour un trait droit (ses points de contrôle
+        // sur ses bouts) : son point, sur le trait
+        if (!segment.courbe)
+            return { point: $point_bezier(a, c1, c2, b, t), avant: { debut: nul, fin: nul }, apres: { debut: nul, fin: nul } }
+        const q0    = entre(a, c1)
+        const q1    = entre(c1, c2)
+        const q2    = entre(c2, b)
+        const r0    = entre(q0, q1)
+        const r1    = entre(q1, q2)
+        const point = entre(r0, r1)
+        return { point, avant: { debut: ecart(q0, a), fin: ecart(r0, point) }, apres: { debut: ecart(r1, point), fin: ecart(q2, b) } }
+    }
+
+    // Rectangle d un trait, courbe comprise : { gauche, haut, droite, bas }. Une courbe atteint
+    // ses bords à ses bouts ou là où sa dérivée s annule sur un axe :
+    // B (t) / 3 = (1 - t)² (c1 - a) + 2 (1 - t) t (c2 - c1) + t² (b - c2)
+    $etendue_segment = (segment) =>
+    {
+        const { a, b, c1, c2 } = segment
+        const parametres = [ 0, 1 ]
+        if (segment.courbe)
+            for (const axe of [ 'x', 'y' ])
+            {
+                const p     = c1[axe] - a[axe]
+                const q     = c2[axe] - c1[axe]
+                const r     = b[axe] - c2[axe]
+                const carre = p - 2 * q + r
+                const un    = 2 * (q - p)
+                if (Math.abs(carre) < 1e-9)
+                {
+                    if (Math.abs(un) > 1e-9)
+                        parametres.push(-p / un)
+                    continue
+                }
+                const delta = un * un - 4 * carre * p
+                if (delta >= 0)
+                    parametres.push((-un + Math.sqrt(delta)) / (2 * carre), (-un - Math.sqrt(delta)) / (2 * carre))
+            }
+        const points = parametres.filter(t => t >= 0 && t <= 1).map(t => $point_bezier(a, c1, c2, b, t))
+        const xs     = points.map(point => point.x)
+        const ys     = points.map(point => point.y)
+        return { gauche: Math.min(...xs), haut: Math.min(...ys), droite: Math.max(...xs), bas: Math.max(...ys) }
+    }
+
+    // Direction unitaire d un trait depuis l un de ses bouts : vers son point de contrôle de ce
+    // bout, sinon vers l autre, sinon vers l autre bout ; null pour un trait de longueur nulle
+    const direction_segment = (segment, depuis_debut) =>
+    {
+        const [ bout, ...suite ] = depuis_debut ? [ segment.a, segment.c1, segment.c2, segment.b ] : [ segment.b, segment.c2, segment.c1, segment.a ]
+        for (const point of suite)
+        {
+            const longueur = Math.hypot(point.x - bout.x, point.y - bout.y)
+            if (longueur > 1e-6)
+                return { x: (point.x - bout.x) / longueur, y: (point.y - bout.y) / longueur }
+        }
+        return null
+    }
+
+    // Lignes d une forme : ses traits enchaînés par les points où il n en passe que deux, pour
+    // que leurs jonctions y prennent la forme des angles du tracé ; une ligne qui revient à son
+    // départ par de tels points se ferme. Une ligne s arrête aux bouts, où ne finit qu un trait,
+    // et aux carrefours, où il en finit plus de deux : leurs points, avec la direction de
+    // chacun de leurs traits, sont dans bouts. Renvoie { d, bouts, lignes }, d le chemin SVG,
+    // lignes chacune { depart, fin (clefs de ses points), fermee, pas : [ { segment, sens (vrai
+    // du début du trait à sa fin) } ] }
+    const lignes_forme = (segments) =>
+    {
+        const nombre   = (valeur) => String(Math.round(valeur * 100) / 100)
+        const partants = new Map()
+        segments.forEach((segment, rang) =>
+        {
+            for (const cle of [ segment.debut, segment.fin ])
+                partants.set(cle, [ ...(partants.get(cle) ?? []), rang ])
+        })
+        const faits = new Set()
+        const lignes = []
+        // Depuis un point, par un trait : jusqu au premier point qui n est pas un simple passage
+        const parcourir = (depart, rang) =>
+        {
+            const ligne = { depart, pas: [] }
+            for (let point = depart, suivant = rang; suivant !== null;)
+            {
+                faits.add(suivant)
+                const segment = segments[suivant]
+                const sens    = segment.debut === point
+                ligne.pas.push({ segment, sens })
+                point   = sens ? segment.fin : segment.debut
+                const autres = (partants.get(point) ?? []).filter(autre => !faits.has(autre))
+                suivant = point !== depart && partants.get(point).length === 2 && autres.length ? autres[0] : null
+                ligne.fin = point
+            }
+            ligne.fermee = ligne.fin === depart && partants.get(depart).length === 2
+            lignes.push(ligne)
+        }
+        for (const [ cle, rangs ] of partants)
+            if (rangs.length !== 2)
+                rangs.forEach(rang => faits.has(rang) || parcourir(cle, rang))
+        segments.forEach((segment, rang) => faits.has(rang) || parcourir(segment.debut, rang))
+
+        const d = lignes.map(ligne =>
+        {
+            const premier = ligne.pas[0]
+            const depart  = premier.sens ? premier.segment.a : premier.segment.b
+            const suite   = ligne.pas.map(({ segment, sens }) =>
+            {
+                const [ c1, c2, bout ] = sens ? [ segment.c1, segment.c2, segment.b ] : [ segment.c2, segment.c1, segment.a ]
+                return segment.courbe
+                    ? `C${nombre(c1.x)} ${nombre(c1.y)} ${nombre(c2.x)} ${nombre(c2.y)} ${nombre(bout.x)} ${nombre(bout.y)}`
+                    : `L${nombre(bout.x)} ${nombre(bout.y)}`
+            })
+            return `M${nombre(depart.x)} ${nombre(depart.y)}${suite.join('')}${ligne.fermee ? 'Z' : ''}`
+        }).join('')
+
+        const bouts = [ ...partants ]
+            .filter(([ , rangs ]) => rangs.length !== 2)
+            .map(([ cle, rangs ]) =>
+            {
+                const premier = segments[rangs[0]]
+                return {
+                    point      : premier.debut === cle ? premier.a : premier.b,
+                    directions : rangs.map(rang => direction_segment(segments[rang], segments[rang].debut === cle)).filter(Boolean)
+                }
+            })
+        return { d, bouts, lignes }
+    }
+
+    // Ordre de parcours d une forme : ses lignes l une après l autre (voir lignes_forme), chacune
+    // de point en trait, [ { point } ou { trait } ] (clefs), chaque point une seule fois (un
+    // carrefour à son premier passage) ; une ligne fermée ne repasse pas par son départ
+    $parcours_forme = (noeud) =>
+    {
+        const vus      = new Set()
+        const parcours = []
+        const point    = (cle) =>
+        {
+            if (!vus.has(cle))
+                parcours.push({ point: cle })
+            vus.add(cle)
+        }
+        for (const ligne of lignes_forme($segments_forme(noeud)).lignes)
+        {
+            point(ligne.depart)
+            ligne.pas.forEach(({ segment, sens }, rang) =>
+            {
+                parcours.push({ trait: segment.clef })
+                if (!ligne.fermee || rang < ligne.pas.length - 1)
+                    point(sens ? segment.fin : segment.debut)
+            })
+        }
+        return parcours
+    }
+
+    // Chemin SVG des traits d une forme (voir lignes_forme et $segments_forme)
+    $chemin_forme = (noeud, transformer = null) => lignes_forme($segments_forme(noeud, transformer)).d
+
+    // Enveloppe convexe de points, en chemin SVG fermé (balayage monotone)
+    const enveloppe = (points) =>
+    {
+        const tries = [ ...points ].sort((p, q) => p.x - q.x || p.y - q.y)
+        const cote  = (o, a, b) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x)
+        const moitie = (liste) =>
+        {
+            const pile = []
+            for (const point of liste)
+            {
+                while (pile.length >= 2 && cote(pile.at(-2), pile.at(-1), point) <= 0)
+                    pile.pop()
+                pile.push(point)
+            }
+            return pile.slice(0, -1)
+        }
+        const tour = [ ...moitie(tries), ...moitie([ ...tries ].reverse()) ]
+        const nombre = (valeur) => String(Math.round(valeur * 1000) / 1000)
+        return tour.length > 2 ? `M${tour.map(point => `${nombre(point.x)} ${nombre(point.y)}`).join('L')}Z` : ''
+    }
+
+    // Rond de rayon r en chemin SVG
+    const rond = (centre, r) =>
+        `M${centre.x - r} ${centre.y}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0Z`
+
+    // Bouts et carrefours des lignes d une forme (voir lignes_forme), qu un tracé dessine à part,
+    // ses lignes finissant net : leurs extrémités selon les siennes (un rond, un carré qui
+    // prolonge le trait, ou rien quand elles sont biseautées) ; ses carrefours comme ses angles,
+    // pour tous les traits qui s y rejoignent : un rond, ou l enveloppe de leurs bords (en biais),
+    // prolongée en pointe dans le seul écart de plus d un demi-tour s ils sont carrés (comme
+    // stroke-miterlimit, pas au-delà de 4 fois l épaisseur)
+    const LIMITE_POINTE = 4
+
+    const jonctions_forme = (bouts, epaisseur, extremites) =>
+    {
+        const demi = epaisseur / 2
+        return bouts.map(({ point, directions }) =>
+        {
+            if (!directions.length)
+                return ''
+            if (extremites === 'arrondis')
+                return rond(point, demi)
+            const bords = directions.flatMap(d => [ { x: point.x - d.y * demi, y: point.y + d.x * demi }, { x: point.x + d.y * demi, y: point.y - d.x * demi } ])
+            if (directions.length === 1)
+            {
+                if (extremites !== 'carres')
+                    return ''
+                const [ d ] = directions
+                return enveloppe([ ...bords, ...bords.map(bord => ({ x: bord.x - d.x * demi, y: bord.y - d.y * demi })) ])
+            }
+            const pointes = []
+            if (extremites === 'carres')
+            {
+                const angles = directions.map(d => Math.atan2(d.y, d.x)).sort((a, b) => a - b)
+                angles.forEach((angle, rang) =>
+                {
+                    const ecart = rang + 1 < angles.length ? angles[rang + 1] - angle : angles[0] + 2 * Math.PI - angle
+                    const sinus = Math.sin((2 * Math.PI - ecart) / 2)
+                    if (ecart > Math.PI && sinus > 1 / LIMITE_POINTE)
+                    {
+                        const milieu = angle + ecart / 2
+                        pointes.push({ x: point.x + Math.cos(milieu) * demi / sinus, y: point.y + Math.sin(milieu) * demi / sinus })
+                    }
+                })
+            }
+            return enveloppe([ point, ...bords, ...pointes ])
+        }).join('')
+    }
+
+    // Angles d un tracé de forme (jonctions de ses traits)
+    const ANGLES_TRACES = { carres: 'miter', arrondis: 'round', biseautes: 'bevel' }
+
+    // Tracés visibles d une forme, du dessous au-dessus (le premier de la liste au-dessus) :
+    // { d, jonctions, style, style_jonctions, opacite }, ses lignes (d) et, peints de sa
+    // couleur, ses bouts et carrefours (voir jonctions_forme), réunis sous son opacité pour ne
+    // pas la doubler là où ils se recouvrent. Les styles, et non des attributs : ceux des
+    // chemins du site (index) l emporteraient
+    $traces_forme = (noeud) =>
+    {
+        const { d, bouts } = lignes_forme($segments_forme(noeud))
+        return peintures_visibles(noeud?.traces)
+            .filter(trace => Number(trace.epaisseur ?? 1) > 0)
+            .reverse()
+            .map(trace =>
+            {
+                const epaisseur  = Number(trace.epaisseur ?? 1)
+                const extremites = ANGLES_TRACES[trace.extremites] ? trace.extremites : 'carres'
+                return {
+                    d,
+                    jonctions       : jonctions_forme(bouts, epaisseur, extremites),
+                    opacite         : opacite_peinture(trace),
+                    style           : `stroke: ${trace.couleur}; stroke-width: ${epaisseur}; stroke-linecap: butt; `
+                                    + `stroke-linejoin: ${ANGLES_TRACES[extremites]}; stroke-miterlimit: ${LIMITE_POINTE}; fill: none`,
+                    style_jonctions : `fill: ${trace.couleur}; stroke: none`
+                }
+            })
+    }
+
+    // Le dessin d une forme (voir noeud-document) déborde de sa boîte d un pixel du document de
+    // chaque côté : une forme plate (une ligne droite, sans hauteur) garde un repère non vide
+    const taille_forme = (noeud) => ({ largeur: Math.max(0, Number(noeud?.largeur) || 0), hauteur: Math.max(0, Number(noeud?.hauteur) || 0) })
+
+    $vue_forme = (noeud) =>
+    {
+        const { largeur, hauteur } = taille_forme(noeud)
+        return `-1 -1 ${largeur + 2} ${hauteur + 2}`
+    }
+
+    $style_dessin_forme = (noeud) =>
+    {
+        const { largeur, hauteur } = taille_forme(noeud)
+        return `left: ${px(-1)}; top: ${px(-1)}; width: ${px(largeur + 2)}; height: ${px(hauteur + 2)}`
+    }
+
+    // Redessine une forme modifiée (voir editeur-source) sans reconstruire son nœud : la vue de
+    // son dessin, ses tracés et, à l édition, le chemin qui la saisit (voir noeud-document)
+    $actualiser_forme = (element, noeud) =>
+    {
+        const dessin = element?.querySelector(':scope > .dessin-forme')
+        if (!dessin)
+            return
+        const SVG = 'http://www.w3.org/2000/svg'
+        dessin.setAttribute('viewBox', $vue_forme(noeud))
+        dessin.setAttribute('style', $style_dessin_forme(noeud))
+        const groupes = $traces_forme(noeud).map(trace =>
+        {
+            const groupe = window.document.createElementNS(SVG, 'g')
+            groupe.setAttribute('style', `opacity: ${trace.opacite}`)
+            for (const [ d, style, classe ] of [ [ trace.d, trace.style, null ], [ trace.jonctions, trace.style_jonctions, 'jonctions-forme' ] ])
+            {
+                const chemin = window.document.createElementNS(SVG, 'path')
+                chemin.setAttribute('d', d)
+                chemin.setAttribute('style', style)
+                if (classe)
+                    chemin.setAttribute('class', classe)
+                groupe.append(chemin)
+            }
+            return groupe
+        })
+        const prise = dessin.querySelector(':scope > .prise-forme')
+        prise?.setAttribute('d', $chemin_forme(noeud))
+        dessin.replaceChildren(...groupes, ...(prise ? [ prise ] : []))
+    }
+
+    // Retire d une forme, dans une transaction, ses points reliés à aucun trait (sauf ceux de
+    // gardes : une clef ou une liste de clefs, les points d où partent des tracés) et ses traits
+    // vers des points inconnus
+    $nettoyer_forme = (document, id, gardes = []) =>
+    {
+        if (!document.doc.getMap('nodes').get(id))
+            return
+        const gardees = new Set([ gardes ].flat().filter(Boolean))
+        const lire    = (nom) => document.trame.read(document.doc, id, nom)
+        const noeud   = { points: lire('points'), traits: lire('traits') }
+        const points  = $points_forme(noeud)
+        const relies  = new Set($traits_forme(noeud, points).flatMap(trait => [ trait.debut, trait.fin ]))
+        document.doc.transact(() =>
+        {
+            // Du dernier au premier : les rangs des suivants ne changent pas
+            const lus = lire('points')
+            for (let rang = lus.length - 1; rang >= 0; rang--)
+                if (!points.has(lus[rang]?.cle) || (!relies.has(lus[rang].cle) && !gardees.has(lus[rang].cle)))
+                    document.list_remove(id, 'points', rang)
+            const traits = lire('traits')
+            for (let rang = traits.length - 1; rang >= 0; rang--)
+                if (!relies.has(traits[rang]?.debut) || !relies.has(traits[rang]?.fin) || traits[rang].debut === traits[rang].fin)
+                    document.list_remove(id, 'traits', rang)
+        })
+    }
+
+    // Nettoie une forme (voir $nettoyer_forme), puis ramène sa boîte à son dessin, dans une
+    // transaction : le haut et la gauche de ses traits (courbes comprises ; sans trait, de ses
+    // points) à 0, sa taille jusqu à leurs bords, et son coin déplacé pour que rien ne bouge à
+    // l écran, rotation comprise (elle tourne autour du centre de sa boîte). Les poignées,
+    // relatives à leurs points, suivent
+    $ajuster_forme = (document, id, gardes = []) =>
+    {
+        const carte = document.doc.getMap('nodes').get(id)
+        if (!carte)
+            return
+        const lire = (nom) => document.trame.read(document.doc, id, nom)
+        document.doc.transact(() =>
+        {
+            $nettoyer_forme(document, id, gardes)
+            const gardes_lues = lire('points')
+            if (!gardes_lues.length)
+                return
+            const segments = $segments_forme({ points: gardes_lues, traits: lire('traits') })
+            const etendues = segments.length
+                ? segments.map($etendue_segment)
+                : gardes_lues.map(point => ({ gauche: point.x, haut: point.y, droite: point.x, bas: point.y }))
+            const arrondi = (valeur) => Math.round(valeur * 100) / 100
+            const min     = { x: Math.min(...etendues.map(e => e.gauche)), y: Math.min(...etendues.map(e => e.haut)) }
+            const max     = { x: Math.max(...etendues.map(e => e.droite)), y: Math.max(...etendues.map(e => e.bas)) }
+            const avant   = { largeur: lire('largeur') ?? 0, hauteur: lire('hauteur') ?? 0 }
+            const apres   = { largeur: arrondi(max.x - min.x), hauteur: arrondi(max.y - min.y) }
+            if (min.x || min.y)
+                gardes_lues.forEach((point, rang) => document.list_update(id, 'points', rang, { x: arrondi(point.x - min.x), y: arrondi(point.y - min.y) }))
+            if (apres.largeur !== avant.largeur)
+                carte.set('largeur', apres.largeur)
+            if (apres.hauteur !== avant.hauteur)
+                carte.set('hauteur', apres.hauteur)
+
+            // Coin : O' = O + c - c' + R(m + c' - c), c et c' les centres avant et après
+            const radians = (lire('rotation') ?? 0) * Math.PI / 180
+            const dx      = min.x + (apres.largeur - avant.largeur) / 2
+            const dy      = min.y + (apres.hauteur - avant.hauteur) / 2
+            const x       = (lire('x') ?? 0) - (apres.largeur - avant.largeur) / 2 + dx * Math.cos(radians) - dy * Math.sin(radians)
+            const y       = (lire('y') ?? 0) - (apres.hauteur - avant.hauteur) / 2 + dx * Math.sin(radians) + dy * Math.cos(radians)
+            if (arrondi(x) !== (lire('x') ?? 0))
+                carte.set('x', arrondi(x))
+            if (arrondi(y) !== (lire('y') ?? 0))
+                carte.set('y', arrondi(y))
+        })
+    }
+
+    // Étire une forme à une nouvelle taille, dans une transaction : ses points et ses poignées
+    // suivent (sur un axe sans étendue, rien ne bouge et la taille y reste nulle). depart :
+    // { points, traits, largeur, hauteur }, l état d où partir (un geste qui étire au fil du
+    // pointeur), sinon l état actuel
+    $etirer_forme = (document, id, largeur, hauteur, depart = null) =>
+    {
+        const carte = document.doc.getMap('nodes').get(id)
+        if (!carte)
+            return
+        const lire    = (nom) => document.trame.read(document.doc, id, nom)
+        depart      ??= $etat_forme(document, id)
+        const fx      = depart.largeur > 0 ? largeur / depart.largeur : 1
+        const fy      = depart.hauteur > 0 ? hauteur / depart.hauteur : 1
+        const arrondi = (valeur) => Math.round(valeur * 100) / 100
+        document.doc.transact(() =>
+        {
+            const actuels = lire('points')
+            depart.points.forEach((point, rang) =>
+            {
+                if (actuels[rang]?.cle === point.cle)
+                    document.list_update(id, 'points', rang, { x: arrondi(point.x * fx), y: arrondi(point.y * fy) })
+            })
+            const traits = lire('traits')
+            ;(depart.traits ?? []).forEach((trait, rang) =>
+            {
+                if (traits[rang]?.debut !== trait.debut || traits[rang]?.fin !== trait.fin)
+                    return
+                const debut = $poignee_trait(trait, 'debut')
+                const fin   = $poignee_trait(trait, 'fin')
+                if (debut.x || debut.y || fin.x || fin.y)
+                    document.list_update(id, 'traits', rang, $champs_poignees({
+                        debut : { x: debut.x * fx, y: debut.y * fy },
+                        fin   : { x: fin.x * fx, y: fin.y * fy }
+                    }))
+            })
+            carte.set('largeur', arrondi(depart.largeur * fx))
+            carte.set('hauteur', arrondi(depart.hauteur * fy))
+        })
+    }
+
+    // État d une forme d où l étirer (voir $etirer_forme)
+    $etat_forme = (document, id) =>
+    {
+        const lire = (nom) => document.trame.read(document.doc, id, nom)
+        return { points: lire('points') ?? [], traits: lire('traits') ?? [], largeur: lire('largeur') ?? 0, hauteur: lire('hauteur') ?? 0 }
     }
 
     // Titre d une version : sa source de titre, sinon celui de l exception à sa création (pour
@@ -2111,7 +2619,7 @@
     }
 
     // Flèches (hors d un texte ou d un champ en cours d édition) : un nœud positionné se
-    // déplace d un pixel (avec Maj, de l écart d un guide de son parent, voir pas_guides) ; un
+    // déplace d un pixel (avec Maj, de l écart d un guide de son parent, voir $pas_guides) ; un
     // nœud dans le flux change de place parmi ses frères dans le flux. Sur l axe de son parent,
     // il passe le frère voisin ; sur l autre axe (lignes ou colonnes renvoyées à la ligne), il
     // prend la place du frère le plus proche dans la ligne voisine, ce qui peut le faire passer
@@ -2128,7 +2636,7 @@
     // droite, horizontales pour monter ou descendre), sinon PAS_SANS_GUIDE
     const PAS_SANS_GUIDE = 16
 
-    const pas_guides = (document, id_parent) =>
+    $pas_guides = (document, id_parent) =>
     {
         const guides = (document.trame.read(document.doc, id_parent, 'guides') ?? [])
             .filter(guide => guide?.visible !== false && Number(guide?.ecart) > 0)
@@ -2149,7 +2657,7 @@
         const positionnes = ids.filter(autre => $noeud_positionne(document, autre))
         if (ids.length > 1 || positionnes.length)
         {
-            const pas = grand_pas ? pas_guides(document, noeud.parent.id) : { x: 1, y: 1 }
+            const pas = grand_pas ? $pas_guides(document, noeud.parent.id) : { x: 1, y: 1 }
             document.doc.transact(() =>
             {
                 for (const autre of positionnes)
@@ -2300,6 +2808,7 @@ menu-contextuel
         curseur-main
         curseur-texte
         curseur-croix
+        curseur-plume
         curseur-saisie
         curseur-prise
         curseur-redimensionnement

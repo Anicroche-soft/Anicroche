@@ -141,8 +141,9 @@ groupes_proprietes : {
     # épaisseur et sa position par rapport au bord : à l intérieur (par-dessus le contenu), à
     # cheval ou à l extérieur ; ils n occupent pas de place. Ses extrémités et ses angles sont
     # carrés, arrondis ou biseautés (coupés en biais) : une boîte n a que des angles, et seuls
-    # ceux sans rayon en dépendent, hors d elle. Le même groupe servira aux formes libres.
-    # Seulement des couleurs pour l instant
+    # ceux sans rayon en dépendent, hors d elle. Le même groupe sert aux formes, dont les tracés
+    # suivent les traits (centrés sur eux dans une toile) : ses extrémités y sont aussi celles
+    # des traits et ses angles, leurs jonctions. Seulement des couleurs pour l instant
     trace : {
         traces : {
             type   : liste
@@ -203,7 +204,7 @@ types_noeuds : {
         libelle : Boîte
         # Son nom s affiche aussi au-dessus d elle, dans une toile, à l édition
         groupes : [ identite, disposition, position, taille, angles, espacements, debordement, peinture, trace, guide ]
-        enfants : [ boite, texte, apercu ]
+        enfants : [ boite, texte, apercu, forme ]
         defauts : {
             largeur_mode : fixe
             largeur      : 200
@@ -224,6 +225,45 @@ types_noeuds : {
             largeur      : 320
             hauteur_mode : fixe
             hauteur      : 240
+        }
+    }
+    # Forme libre, tracée à la plume : des points (cle, identifiant stable tiré au hasard, et
+    # coordonnées en pixels du document depuis le coin en haut à gauche de la forme, avant sa
+    # rotation) et des traits qui en relient deux (debut et fin, leurs clefs), que ses tracés
+    # dessinent. Un trait est droit, ou courbe (de Bézier cubique) s il a des poignées : le
+    # décalage de chacun de ses points de contrôle depuis son bout (poignee_debut_x et _y depuis
+    # le début, poignee_fin_x et _y depuis la fin), nul par défaut. L atelier ne garde pas de
+    # point relié à aucun trait, et sa boîte épouse son dessin (le haut et la gauche de ses
+    # traits, courbes comprises, à 0, sa taille jusqu à leurs bords) ; la redimensionner étire
+    # ses points et ses poignées
+    forme : {
+        libelle    : Forme
+        groupes    : [ identite, position, taille, trace ]
+        defauts    : {
+            largeur_mode : fixe
+            hauteur_mode : fixe
+            traces       : [ { couleur : "#000000", epaisseur : 2, position : centre, extremites : arrondis } ]
+        }
+        proprietes : {
+            points : {
+                type   : liste
+                champs : {
+                    cle : { type : texte, defaut : "" }
+                    x   : { type : nombre, defaut : 0 }
+                    y   : { type : nombre, defaut : 0 }
+                }
+            }
+            traits : {
+                type   : liste
+                champs : {
+                    debut           : { type : texte, defaut : "" }
+                    fin             : { type : texte, defaut : "" }
+                    poignee_debut_x : { type : nombre, defaut : 0 }
+                    poignee_debut_y : { type : nombre, defaut : 0 }
+                    poignee_fin_x   : { type : nombre, defaut : 0 }
+                    poignee_fin_y   : { type : nombre, defaut : 0 }
+                }
+            }
         }
     }
     texte : {
@@ -344,12 +384,12 @@ types_formats : {
     }
 
     # Plan infini, qui peut être vide : la racine n a pas de taille, et ses nœuds (textes,
-    # boîtes et aperçus) y sont placés librement (elle est libre), d une taille fixe ou de leur contenu ;
+    # boîtes, aperçus et formes) y sont placés librement (elle est libre), d une taille fixe ou de leur contenu ;
     # dans une boîte, ils suivent leurs propres réglages ; tout le reste se règle
     toile : {
         libelle     : Toile
         pluriel     : Toiles
-        noeuds      : [ texte, boite, apercu ]
+        noeuds      : [ texte, boite, apercu, forme ]
         nombre      : 0-N
         contraintes : {
             racine : {
@@ -399,6 +439,16 @@ types_formats : {
                 hauteur_mode     : { valeur : fixe }
                 ecart_vertical   : { valeur : 0 }
                 ecart_horizontal : { valeur : 0 }
+            }
+            # Une forme a la taille de ses points ; ses tracés sont centrés sur ses traits
+            forme : {
+                largeur_mode : { valeur : fixe }
+                hauteur_mode : { valeur : fixe }
+                traces       : {
+                    champs : {
+                        position : { valeur : centre }
+                    }
+                }
             }
         }
     }
