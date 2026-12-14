@@ -4599,6 +4599,10 @@
         })
     }
 
+    // Dernier angle de chaque élément du calque : un nœud supprimé reste affiché le temps que
+    // son cadre s efface, mais sa rotation n est plus dans le document
+    const angles_calques = new WeakMap()
+
     // Pose un élément du calque des contours ou des poignées sur un nœud à l écran (centre,
     // taille et rotation), agrandi de marge, et l affiche s il est visible ; sans nœud, il
     // s efface sur place
@@ -4611,8 +4615,13 @@
         const rect   = element.getBoundingClientRect()
         const zoom   = zoom_plan(plan) * echelle_noeud(element)
         const taille = $taille_noeud(element)
+        const garde  = angles_calques.get(calque)
+        const angle  = garde?.element === element && !$document_atelier?.doc.getMap('nodes').has(element.dataset.id)
+            ? garde.angle
+            : angle_ecran($document_atelier, element)
+        angles_calques.set(calque, { element, angle })
         poser_calque(calque, rect.left + rect.width / 2, rect.top + rect.height / 2,
-            taille.largeur * zoom, taille.hauteur * zoom, angle_ecran($document_atelier, element), marge)
+            taille.largeur * zoom, taille.hauteur * zoom, angle, marge)
         return true
     }
 
