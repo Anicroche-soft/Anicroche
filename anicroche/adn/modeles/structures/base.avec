@@ -2493,6 +2493,11 @@
     $texte_actif   = null
     $version_texte = 0
 
+    // Modules des éditeurs de texte, une fois chargés (voir editeur-texte) : un éditeur
+    // reconstruit avec l arbre du document se monte sans attendre, et sans laisser son texte
+    // vide le temps d une image
+    $modules_editeur_texte = null
+
     let elements_selectionnes = []
 
     // Un nœud de texte quitté vide (sélection d un autre nœud, clic ailleurs, sortie de

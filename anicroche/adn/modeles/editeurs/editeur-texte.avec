@@ -47,7 +47,7 @@
     // Marques à valeur (attribut) : un lien a une adresse, les autres une valeur
     const ATTRIBUTS = { lien: 'href', police: 'valeur', taille: 'valeur', interligne: 'valeur' }
 
-    const charger = () => Promise.all([
+    const charger = async () => $modules_editeur_texte = await Promise.all([
         import('prosemirror-model'),
         import('prosemirror-state'),
         import('prosemirror-view'),
@@ -121,7 +121,8 @@
         if (!fragment)
             return
 
-        const [ { Schema }, { EditorState }, { EditorView }, { keymap }, { baseKeymap, toggleMark }, listes, yp ] = await charger()
+        // Déjà chargés, sans await : l éditeur se monte avant que la page ne soit peinte
+        const [ { Schema }, { EditorState }, { EditorView }, { keymap }, { baseKeymap, toggleMark }, listes, yp ] = $modules_editeur_texte ?? await charger()
 
         // Les modifications de l éditeur s annulent avec celles du document
         document.track_origin(yp.ySyncPluginKey)
