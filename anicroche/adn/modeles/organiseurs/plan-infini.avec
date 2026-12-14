@@ -104,7 +104,8 @@
 # d'un coup avec { fluide : false },
 # { cadrer } sur le contenu, { centrer : élément } sur un élément du contenu, au même zoom,
 # { placer : élément ou liste d'éléments, zoom, x, y } : à ce zoom, le milieu du haut de leur
-# cadre au point (x, y) de l'écran), et annonce son zoom par l'événement vue-plan
+# cadre au point (x, y) de l'écran, { decaler : { x, y } } : la vue décalée d'autant de pixels de
+# l'écran, d'un coup), et annonce son zoom par l'événement vue-plan
 # ({ pourcentage }), qui remonte jusqu'à elle. Molette, commandes et ordres déplacent la vue en
 # douceur ; glisser (souris, stylet, doigts) la fait suivre le pointeur exactement
 # Au doigt, glisser déplace la vue même depuis un élément du contenu (sauf dans le texte en cours
@@ -661,9 +662,17 @@
 
     const sur_commande = (evenement) =>
     {
-        const { cadrer, centrer, placer, facteur, zoom, x, y, lacher, fluide = true } = evenement.detail ?? {}
+        const { cadrer, centrer, placer, facteur, zoom, x, y, lacher, decaler, fluide = true } = evenement.detail ?? {}
         if (lacher !== undefined)
             return lacher_pointeur(lacher)
+        // Décalage de la vue, en pixels de l écran (un glisser de la page, Espace enfoncé)
+        if (decaler)
+        {
+            arreter_mouvement()
+            vue.x += decaler.x
+            vue.y += decaler.y
+            return appliquer()
+        }
         if (cadrer)
             return $cadrer_plan()
         if (centrer)

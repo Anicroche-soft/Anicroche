@@ -381,6 +381,27 @@
         user-select: none;
     }
 
+    /* Curseur dessiné à la place du pointeur verrouillé, Espace enfoncé pendant un glisser
+       (voir verrouiller_vue), aux couleurs et à l épaisseur de son dessin (voir
+       $dessin_curseur), au-dessus de tout */
+    .curseur-vue {
+        position: fixed;
+        top: 0;
+        left: 0;
+        z-index: 2147483647;
+        pointer-events: none;
+    }
+
+    .curseur-vue > svg {
+        overflow: visible;
+    }
+
+    .curseur-vue path {
+        fill: inherit;
+        stroke: inherit;
+        stroke-width: inherit;
+    }
+
     /* Pendant un geste sur une poignée, son curseur suit le nœud (--curseur-geste) */
     .page-atelier .toile-atelier.deplacement-noeud.geste-poignee,
     .page-atelier .toile-atelier.deplacement-noeud.geste-poignee * {
@@ -1014,6 +1035,136 @@
     const commander_plan = (commande) =>
         window.document.querySelector('.toile-atelier .plan-infini')
             ?.dispatchEvent(new CustomEvent('commande-plan', { detail: commande }))
+
+    // Espace enfoncé pendant un glisser (nœuds, points ou poignées d une forme) : le pointeur est
+    // verrouillé et un curseur dessiné reste à sa place dans la fenêtre ; la souris déplace la
+    // toile en sens inverse, et ce qui est glissé, toujours sous le curseur, avance d autant
+    // dans la toile (Maj l aligne encore sur son départ). Espace relâché, ou Échap (qui quitte
+    // le verrouillage), le vrai pointeur reprend, à la même place. Comme pour le glissement des
+    // valeurs (voir glisser_valeur, dans reglages-noeud), les déplacements sont ignorés jusqu au
+    // verrouillage, puis le premier verrouillé et tout saut de plus d un quart de la fenêtre.
+    // Chaque glisser passe ses mouvements par suivre_vue_glissee, avec decaler, qui ajoute un
+    // écart à l écran aux points de l écran retenus à son départ
+    let vue_glissee = null
+
+    const glisser_en_cours = () => (deplacement && !deplacement.tactile ? deplacement : null) ?? edition?.glisser ?? edition?.tirage ?? null
+
+    const sur_espace_glisser = (evenement) =>
+    {
+        if (evenement.code !== 'Space')
+            return
+        if (evenement.type === 'keyup')
+            return relacher_vue()
+        const etat = glisser_en_cours()
+        if (!etat)
+            return
+        evenement.preventDefault()
+        if (!evenement.repeat && !vue_glissee)
+            verrouiller_vue(etat)
+    }
+
+    const verrouiller_vue = (etat) =>
+    {
+        const racine = window.document.documentElement
+        if (!racine.requestPointerLock)
+            return
+        const position = etat.pointeur_vue ?? etat.ecran ?? etat.depart
+        const cible    = window.document.elementFromPoint(position.x, position.y)
+        const forme    = (cible && $lire_curseur(getComputedStyle(cible).cursor)) ?? { nom: 'prise', angle: 0 }
+        vue_glissee = { etat, position, forme, en_attente: true, recentre: false, dessin: null }
+        window.document.addEventListener('pointerlockchange', sur_verrou_vue)
+        window.document.addEventListener('pointerlockerror', relacher_vue)
+        try
+        {
+            racine.requestPointerLock()?.catch?.(() => relacher_vue())
+        }
+        catch
+        {
+            // Verrouillage refusé : le glisser suit le vrai pointeur
+            relacher_vue()
+        }
+    }
+
+    const sur_verrou_vue = () =>
+    {
+        if (!vue_glissee)
+            return
+        if (window.document.pointerLockElement !== window.document.documentElement)
+            return relacher_vue()
+        vue_glissee.en_attente = false
+        vue_glissee.recentre   = true
+        const { forme, position } = vue_glissee
+        const trace = $dessin_curseur(forme.nom, forme.angle) ?? $dessin_curseur('prise')
+        if (!trace)
+            return
+        const dessin = window.document.createElement('div')
+        dessin.className = 'curseur-vue'
+        dessin.append(trace.image)
+        dessin.style.translate = `${position.x - trace.x}px ${position.y - trace.y}px`
+        window.document.body.append(dessin)
+        vue_glissee.dessin = dessin
+    }
+
+    const relacher_vue = () =>
+    {
+        if (!vue_glissee)
+            return
+        window.document.removeEventListener('pointerlockchange', sur_verrou_vue)
+        window.document.removeEventListener('pointerlockerror', relacher_vue)
+        vue_glissee.dessin?.remove()
+        vue_glissee = null
+        if (window.document.pointerLockElement === window.document.documentElement)
+            window.document.exitPointerLock()
+    }
+
+    // Le pointeur verrouillé reste à sa place : un événement qui en a les coordonnées
+    const evenement_vue = (evenement) => ({
+        type      : evenement.type,
+        pointerId : evenement.pointerId,
+        button    : evenement.button,
+        shiftKey  : evenement.shiftKey,
+        clientX   : vue_glissee.position.x,
+        clientY   : vue_glissee.position.y
+    })
+
+    // Mouvement d un glisser : tel quel sans verrouillage ; verrouillé, la toile se déplace en
+    // sens inverse et le glisser reçoit le pointeur à sa place ; null s il est à ignorer
+    const suivre_vue_glissee = (etat, evenement, decaler) =>
+    {
+        if (vue_glissee?.etat !== etat)
+        {
+            etat.pointeur_vue = { x: evenement.clientX, y: evenement.clientY }
+            return evenement
+        }
+        if (vue_glissee.en_attente)
+            return null
+        const mx = evenement.movementX || 0
+        const my = evenement.movementY || 0
+        if (vue_glissee.recentre || Math.abs(mx) > window.innerWidth / 4 || Math.abs(my) > window.innerHeight / 4)
+        {
+            vue_glissee.recentre = false
+            return null
+        }
+        if (mx || my)
+        {
+            const ecart = { x: -mx, y: -my }
+            commander_plan({ decaler: ecart })
+            decaler(ecart)
+        }
+        return evenement_vue(evenement)
+    }
+
+    const decaler_point = (point, ecart) => ({ ...point, x: point.x + ecart.x, y: point.y + ecart.y })
+
+    // Rectangle de l écran décalé (left, top, right, bottom, width, height)
+    const decaler_rect = (rect, ecart) => ({
+        left   : rect.left + ecart.x,
+        top    : rect.top + ecart.y,
+        right  : rect.right + ecart.x,
+        bottom : rect.bottom + ecart.y,
+        width  : rect.width,
+        height : rect.height
+    })
 
     // Partie du plan que les cartes laissent voir, à 0.5rem d elles (passée au plan, pour son
     // cadrage et son zoom) : une carte plus haute que la moitié du plan (de côté, sur grand
@@ -2719,6 +2870,9 @@
         const tirage = edition?.tirage
         if (!tirage || evenement.pointerId !== tirage.pointeur)
             return
+        evenement = suivre_vue_glissee(tirage, evenement, (ecart) => tirage.ecran = decaler_point(tirage.ecran, ecart))
+        if (!evenement)
+            return
         if (!tirage.demarre && Math.hypot(evenement.clientX - tirage.ecran.x, evenement.clientY - tirage.ecran.y) <= SEUIL_GLISSER)
             return
         tirage.element ??= element_toile(edition.id)
@@ -2762,6 +2916,7 @@
         window.removeEventListener('pointermove', sur_mouvement_poignee_forme)
         window.removeEventListener('pointerup', finir_tirage)
         window.removeEventListener('pointercancel', finir_tirage)
+        relacher_vue()
         edition.tirage = null
         const { document, id } = edition
         if (tirage.demarre && !document.closed && document.resolve().nodes.has(id))
@@ -2873,6 +3028,14 @@
     {
         const glisser = edition?.glisser
         if (!glisser || evenement.pointerId !== glisser.pointeur)
+            return
+        evenement = suivre_vue_glissee(glisser, evenement, (ecart) =>
+        {
+            glisser.ecran = decaler_point(glisser.ecran, ecart)
+            if (glisser.meneur)
+                glisser.meneur.ecran = decaler_point(glisser.meneur.ecran, ecart)
+        })
+        if (!evenement)
             return
         if (!glisser.demarre && Math.hypot(evenement.clientX - glisser.ecran.x, evenement.clientY - glisser.ecran.y) <= SEUIL_GLISSER)
             return
@@ -3000,6 +3163,7 @@
         window.removeEventListener('pointermove', sur_mouvement_points)
         window.removeEventListener('pointerup', finir_glisser_forme)
         window.removeEventListener('pointercancel', finir_glisser_forme)
+        relacher_vue()
         edition.glisser = null
         const { document, id } = edition
         if (glisser.demarre && !document.closed && document.resolve().nodes.has(id))
@@ -3885,6 +4049,7 @@
 
     const finir_deplacement = () =>
     {
+        relacher_vue()
         window.removeEventListener('pointermove', sur_mouvement_deplacement)
         window.removeEventListener('pointerup', sur_relache_deplacement)
         window.removeEventListener('pointercancel', sur_relache_deplacement)
@@ -4242,6 +4407,15 @@
     {
         if (evenement.pointerId !== deplacement?.pointeur)
             return
+        evenement = suivre_vue_glissee(deplacement, evenement, (ecart) =>
+        {
+            deplacement.depart = decaler_point(deplacement.depart, ecart)
+            deplacement.rect   = decaler_rect(deplacement.rect, ecart)
+            for (const membre of deplacement.suiveurs)
+                membre.rect = decaler_rect(membre.rect, ecart)
+        })
+        if (!evenement)
+            return
         const { document, depart } = deplacement
         const { x, y } = contraindre_glisser(evenement, depart)
         const loin = Math.hypot(x - depart.x, y - depart.y) > SEUIL_GLISSER
@@ -4315,6 +4489,8 @@
     {
         if (evenement && evenement.pointerId !== deplacement?.pointeur)
             return
+        if (evenement && vue_glissee?.etat === deplacement && !vue_glissee.en_attente)
+            evenement = evenement_vue(evenement)
         const suivi = deplacement.suivi
         relacher_deplacement(evenement, abandon || (deplacement.tactile && deplacement.demarre && !deplacement.bouge))
         conclure_changements(suivi)
@@ -7145,6 +7321,8 @@
         $ecouter_selection()
         window.addEventListener('keydown', sur_touche_forme, true)
         window.addEventListener('keydown', sur_touche_atelier)
+        window.addEventListener('keydown', sur_espace_glisser)
+        window.addEventListener('keyup', sur_espace_glisser)
         window.addEventListener('pointermove', suivre_pointeur_plume)
         window.addEventListener('pointerout', oublier_pointeur_plume)
         window.addEventListener('keydown', suivre_maj_plume)
@@ -7166,6 +7344,9 @@
         $groupe_forme = null
         window.removeEventListener('keydown', sur_touche_forme, true)
         window.removeEventListener('keydown', sur_touche_atelier)
+        window.removeEventListener('keydown', sur_espace_glisser)
+        window.removeEventListener('keyup', sur_espace_glisser)
+        relacher_vue()
         window.removeEventListener('pointermove', suivre_pointeur_plume)
         window.removeEventListener('pointerout', oublier_pointeur_plume)
         window.removeEventListener('keydown', suivre_maj_plume)
