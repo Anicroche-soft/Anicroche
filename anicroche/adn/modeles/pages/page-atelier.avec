@@ -3587,20 +3587,23 @@
     // reçoit), et les choisit à la place des choix d avant
     let presse_papiers_forme = null
 
-    const copier_forme = () =>
+    // Dessin d une forme affichée, à sa place dans la toile : { points : [ { cle, x, y } ],
+    // traits : [ { debut, fin, c1, c2 } ] }, c1 et c2 ses points de contrôle (null pour un bout
+    // droit), avec les traits que garde garder (tous par défaut) et leurs points ; null hors de
+    // la toile ou sans trait
+    const forme_dans_toile = (document, id, garder = (traits) => traits) =>
     {
-        const element = element_toile(edition.id)
+        const element = element_toile(id)
         const plan    = element?.closest('.plan-infini')
         if (!plan)
-            return false
-        const { points, traits } = lire_forme(edition.document, edition.id)
+            return null
+        const { points, traits } = lire_forme(document, id)
         const toile  = (point) =>
         {
             const ecran = ecran_forme(element, point)
             return point_plan(plan, ecran.x, ecran.y)
         }
-        // Les points de contrôle aussi, à leur place dans la toile
-        const copies = traits_choisis(traits).map(trait =>
+        const copies = garder(traits).map(trait =>
         {
             const debut = $poignee_trait(trait, 'debut')
             const fin   = $poignee_trait(trait, 'fin')
@@ -3614,15 +3617,33 @@
             }
         })
         if (!copies.length)
-            return false
+            return null
         const gardes = new Set(copies.flatMap(trait => [ trait.debut, trait.fin ]))
-        presse_papiers_forme = {
-            points : [ ...gardes ].map(cle => ({ cle, ...toile(points.get(cle)) })),
-            traits : copies,
-            source : { document: edition.document, id: edition.id }
-        }
+        return { points: [ ...gardes ].map(cle => ({ cle, ...toile(points.get(cle)) })), traits: copies }
+    }
+
+    const copier_forme = () =>
+    {
+        const dessin = forme_dans_toile(edition.document, edition.id, traits_choisis)
+        if (!dessin)
+            return false
+        presse_papiers_forme   = { ...dessin, source: { document: edition.document, id: edition.id } }
         dernier_presse_papiers = 'forme'
         return true
+    }
+
+    // Dessins réunis de plusieurs formes (voir forme_dans_toile), leurs clefs distinguées par le
+    // rang de leur forme (des copies d une même forme gardent ses clefs) ; null sans dessin
+    const reunir_formes = (dessins) =>
+    {
+        const presents = dessins.filter(Boolean)
+        if (!presents.length)
+            return null
+        const clef = (rang, cle) => `${rang}/${cle}`
+        return {
+            points : presents.flatMap((dessin, rang) => dessin.points.map(point => ({ ...point, cle: clef(rang, point.cle) }))),
+            traits : presents.flatMap((dessin, rang) => dessin.traits.map(trait => ({ ...trait, debut: clef(rang, trait.debut), fin: clef(rang, trait.fin) })))
+        }
     }
 
     // Presse-papiers copié en dernier (noeuds ou forme) : celui que Ctrl + V colle hors du mode
@@ -3693,9 +3714,12 @@
             supprimer_choix_forme()
     }
 
+    // Ctrl + V dans le mode : les formes des nœuds copiés, s ils l ont été en dernier (voir
+    // $copier_noeud), sinon le presse-papiers des formes ; collées à leur place dans la toile et
+    // choisies
     const coller_forme = () =>
     {
-        const copie   = presse_papiers_forme
+        const copie   = dernier_presse_papiers === 'noeuds' && presse_papiers?.formes ? presse_papiers.formes : presse_papiers_forme
         const element = element_toile(edition.id)
         const plan    = element?.closest('.plan-infini')
         if (!copie || !plan)
@@ -6868,6 +6892,21 @@
 
     const TOUCHES_MODIFICATRICES = [ 'control', 'meta', 'shift', 'alt' ]
 
+    // Les formes copiées (les nœuds, et leurs descendants), à leur place dans la toile, se
+    // collent aussi dans la forme en cours d édition (voir coller_forme)
+    const formes_copiees = (document, noeuds) =>
+    {
+        const formes  = []
+        const relever = (noeud) =>
+        {
+            if (noeud.type === 'forme')
+                formes.push(forme_dans_toile(document, noeud.id))
+            noeud.children?.forEach(relever)
+        }
+        noeuds.forEach(relever)
+        return reunir_formes(formes)
+    }
+
     $copier_noeud = () =>
     {
         const document = $document_atelier
@@ -6875,7 +6914,7 @@
         const copies   = noeuds.map(noeud => ({ copie: copier_json(document, noeud.id), parent: noeud.parent.id }))
         if (!copies.length || copies.some(({ copie }) => !copie))
             return false
-        presse_papiers = { copies, freres: noeuds.map(noeud => noeud.id) }
+        presse_papiers = { copies, freres: noeuds.map(noeud => noeud.id), formes: formes_copiees(document, noeuds) }
         dernier_presse_papiers = 'noeuds'
         return true
     }
