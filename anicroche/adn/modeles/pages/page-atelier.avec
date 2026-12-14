@@ -471,6 +471,28 @@
         border: 0.125rem solid var(--c-vif);
     }
 
+    /* Contour de l ellipse tracée, dans son cadre (voir sur_mouvement_trace), de sa couleur */
+    .page-atelier .trace-outil {
+        color: var(--c-vif);
+    }
+
+    .page-atelier .trace-outil > .forme-trace {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        overflow: visible;
+        color: inherit;
+    }
+
+    .page-atelier .trace-outil > .forme-trace > ellipse {
+        color: inherit;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 0.125rem;
+        vector-effect: non-scaling-stroke;
+    }
+
     .page-atelier .zone-selection {
         position: absolute;
         z-index: 1;
@@ -1938,7 +1960,8 @@
     }
 
     // Outil de la toile : selection (clics et sélection des nœuds), texte, boite, apercu (s il
-    // reste une toile à montrer, voir $sources_permises) ou plume (voir Formes, plus bas). Avec un outil de tracé, un clic place
+    // reste une toile à montrer, voir $sources_permises), rectangle, ellipse (des formes
+    // fermées, voir proprietes_forme_tracee) ou plume (voir Formes, plus bas). Avec un outil de tracé, un clic place
     // le nœud (en haut à gauche, à sa taille par défaut), un glisser trace sa zone (taille fixe),
     // puis l outil revient à la sélection. Le nœud s ajoute à la fin de la
     // boîte la plus profonde sous le point de départ, sinon de la racine ; il n est positionné
@@ -1960,6 +1983,9 @@
             return
         quitter_edition_forme()
         $outil_atelier = outil
+        for (const groupe of GROUPES_RETENUS)
+            if (VARIANTES_OUTILS[groupe].includes(outil) && $variantes_retenues[groupe] !== outil)
+                $variantes_retenues = { ...$variantes_retenues, [groupe]: outil }
         if (outil === 'selection' || !$document_atelier)
             return
         $quitter_texte(window.document.querySelector('.toile-atelier') ?? undefined)
@@ -1979,20 +2005,37 @@
             icone          : 'icone-apercu',
             titre          : "Aperçu (A) : cliquer pour placer l'aperçu d'une autre toile, glisser pour tracer sa zone",
             titre_interdit : 'Aperçu : aucune autre toile à montrer (une toile ne se montre pas elle-même, ni une toile qui la montre)'
+        },
+        rectangle : {
+            nom   : 'Rectangle',
+            icone : 'icone-carre',
+            titre : 'Rectangle (R) : cliquer pour placer un rectangle, glisser pour tracer sa zone'
+        },
+        ellipse : {
+            nom   : 'Ellipse',
+            icone : 'icone-cercle',
+            titre : 'Ellipse (E) : cliquer pour placer une ellipse, glisser pour tracer sa zone'
         }
     }
 
     // Outils à variantes : un bouton par groupe, qui montre la variante en cours quand c est
     // l outil choisi, et sinon la première du groupe (l outil par défaut, réaffiché une fois le
-    // nœud placé), et une flèche à sa droite qui ouvre le menu des variantes ; le raccourci d une
-    // variante la choisit directement
+    // nœud placé), ou pour un groupe de GROUPES_RETENUS, la dernière choisie
+    // ($variantes_retenues) ; une flèche à sa droite ouvre le menu des variantes, et le
+    // raccourci d une variante la choisit directement
     const VARIANTES_OUTILS = {
-        boite : [ 'boite', 'apercu' ]
+        boite : [ 'boite', 'apercu' ],
+        forme : [ 'rectangle', 'ellipse' ]
     }
+
+    const GROUPES_RETENUS = [ 'forme' ]
+
+    $variantes_retenues = { forme: 'rectangle' }
 
     const outil_permis = (outil) => outil !== 'apercu' || $sources_permises().length > 0
 
-    $variante_outil = (groupe) => VARIANTES_OUTILS[groupe].includes($outil_atelier) ? $outil_atelier : VARIANTES_OUTILS[groupe][0]
+    $variante_outil = (groupe) => VARIANTES_OUTILS[groupe].includes($outil_atelier) ? $outil_atelier
+        : $variantes_retenues[groupe] ?? VARIANTES_OUTILS[groupe][0]
 
     $icone_variante = (groupe) => OUTILS[$variante_outil(groupe)].icone
     $titre_variante = (groupe) => OUTILS[$variante_outil(groupe)].titre
@@ -2073,6 +2116,21 @@
         {
             trace.cadre = window.document.createElement('div')
             trace.cadre.className = 'trace-outil'
+            // L ellipse tracée, dans son cadre
+            if (trace.type === 'ellipse')
+            {
+                const SVG    = 'http://www.w3.org/2000/svg'
+                const dessin = window.document.createElementNS(SVG, 'svg')
+                dessin.setAttribute('class', 'forme-trace')
+                dessin.setAttribute('viewBox', '0 0 1 1')
+                dessin.setAttribute('preserveAspectRatio', 'none')
+                dessin.setAttribute('aria-hidden', 'true')
+                const ellipse = window.document.createElementNS(SVG, 'ellipse')
+                for (const [ nom, valeur ] of [ [ 'cx', 0.5 ], [ 'cy', 0.5 ], [ 'rx', 0.5 ], [ 'ry', 0.5 ] ])
+                    ellipse.setAttribute(nom, valeur)
+                dessin.append(ellipse)
+                trace.cadre.append(dessin)
+            }
             trace.plan.parentElement.append(trace.cadre)
         }
         const boite = trace.plan.parentElement.getBoundingClientRect()
@@ -2129,6 +2187,8 @@
             return
 
         const parent = conteneur && document.resolve().nodes.get(conteneur.dataset.id) ? conteneur.dataset.id : 'root'
+        if (type === 'rectangle' || type === 'ellipse')
+            return tracer_forme_fermee(document, plan, conteneur, parent, type, depart, glisser ? actuel : null)
         const freres = document.resolve().nodes.get(parent).children
         // Une boîte vide devient libre si son premier nœud y est tracé en glissant (sa place
         // compte), pas d un simple clic ; sa taille selon le contenu devient alors fixe
@@ -2181,6 +2241,69 @@
                 carte.set('y', Math.round(y - proprietes.y))
             }
         })
+        $outil_atelier = 'selection'
+        selectionner_apres_affichage(document, id)
+    }
+
+    // Taille d un rectangle ou d une ellipse placé d un clic, en pixels du document
+    const TAILLE_FORME_FERMEE = 100
+
+    // Constante des poignées d un quart d ellipse en courbe de Bézier cubique : 4 (√2 - 1) / 3
+    const KAPPA_ELLIPSE = 0.5522847498
+
+    // Points et traits d une forme fermée de cette taille : un rectangle (ses quatre coins,
+    // reliés par des traits droits) ou une ellipse (le milieu de chaque côté de sa boîte, reliés
+    // par des quarts d ellipse), dans le sens des aiguilles d une montre depuis le haut à gauche
+    // ou le haut
+    const proprietes_forme_tracee = (type, largeur, hauteur) =>
+    {
+        const nul = { x: 0, y: 0 }
+        const relier = (cles, poignees) => cles.map((cle, rang) => ({
+            debut : cle,
+            fin   : cles[(rang + 1) % cles.length],
+            ...$champs_poignees(poignees?.[rang] ?? { debut: nul, fin: nul })
+        }))
+        const cles = [ 0, 1, 2, 3 ].map(() => $nouvelle_clef())
+        if (type === 'rectangle')
+        {
+            const coins = [ [ 0, 0 ], [ largeur, 0 ], [ largeur, hauteur ], [ 0, hauteur ] ]
+            return { points: coins.map(([ x, y ], rang) => ({ cle: cles[rang], x, y })), traits: relier(cles) }
+        }
+        const [ dx, dy ] = [ KAPPA_ELLIPSE * largeur / 2, KAPPA_ELLIPSE * hauteur / 2 ]
+        const milieux = [ [ largeur / 2, 0 ], [ largeur, hauteur / 2 ], [ largeur / 2, hauteur ], [ 0, hauteur / 2 ] ]
+        return {
+            points : milieux.map(([ x, y ], rang) => ({ cle: cles[rang], x: arrondi_forme(x), y: arrondi_forme(y) })),
+            traits : relier(cles, [
+                { debut: { x: dx, y: 0 }, fin: { x: 0, y: -dy } },
+                { debut: { x: 0, y: dy }, fin: { x: dx, y: 0 } },
+                { debut: { x: -dx, y: 0 }, fin: { x: 0, y: dy } },
+                { debut: { x: 0, y: -dy }, fin: { x: -dx, y: 0 } }
+            ])
+        }
+    }
+
+    // Rectangle ou ellipse tracé (outils rectangle et ellipse) : une forme fermée, placée d un
+    // clic (en haut à gauche, à TAILLE_FORME_FERMEE) ou à la zone tracée (fin, sinon null), dans
+    // la boîte la plus profonde sous le point de départ, sinon à la racine ; positionnée, comme
+    // une forme de la plume, même dans le flux d une boîte. Puis sélectionnée, l outil revenant à
+    // la sélection
+    const tracer_forme_fermee = (document, plan, conteneur, parent, type, depart, fin) =>
+    {
+        const point   = (x, y) => parent === 'root' ? point_plan(plan, x, y) : point_boite(conteneur, x, y)
+        const a       = point(depart.x, depart.y)
+        const b       = fin ? point(fin.x, fin.y) : { x: a.x + TAILLE_FORME_FERMEE, y: a.y + TAILLE_FORME_FERMEE }
+        const largeur = Math.max(1, Math.round(Math.abs(b.x - a.x)))
+        const hauteur = Math.max(1, Math.round(Math.abs(b.y - a.y)))
+        const proprietes = {
+            x : Math.round(Math.min(a.x, b.x)),
+            y : Math.round(Math.min(a.y, b.y)),
+            largeur,
+            hauteur,
+            ...proprietes_forme_tracee(type, largeur, hauteur)
+        }
+        if (parent !== 'root' && lire_noeud(document, parent, 'direction') !== 'libre')
+            proprietes.positionne = true
+        const id = document.add({ type: 'forme', parent, properties: proprietes })
         $outil_atelier = 'selection'
         selectionner_apres_affichage(document, id)
     }
@@ -6804,6 +6927,8 @@
             : !commande && touche === 't'                                 ? () => $choisir_outil('texte')
             : !commande && touche === 'b'                                 ? () => $choisir_outil('boite')
             : !commande && touche === 'a'                                 ? () => $choisir_outil('apercu')
+            : !commande && touche === 'r'                                 ? () => $choisir_outil('rectangle')
+            : !commande && touche === 'e'                                 ? () => $choisir_outil('ellipse')
             : !commande && touche === 'p'                                 ? () => $choisir_outil('plume')
             : !commande && (touche === 'delete' || touche === 'backspace') ? $supprimer_noeud
             : commande && touche === 'a'                                  ? tout_selectionner
@@ -7413,7 +7538,7 @@
 $titre = [$titre_atelier] ? "Atelier : $titre_atelier" : "Atelier"
 
 # Icônes que des noms calculés affichent (variantes des outils, dans la barre et leur menu)
-@preload [icone-boite, icone-apercu]
+@preload [icone-boite, icone-apercu, icone-carre, icone-cercle]
 $puce  = creer
 
 # Atelier d'une anicroche (/<id>/atelier, mise en page atelier) : ses toiles (sources de format
@@ -7489,11 +7614,18 @@ $puce  = creer
                     @else
                         <button .bouton-outil type="button" title="Sélection (V)" aria-label="Sélection" aria-pressed="$outil_presse('selection')" @click="$choisir_outil('selection')">
                             icone-curseur
-                        # Boîte et aperçu : un seul bouton, à la dernière variante choisie
+                        # Boîte et aperçu : un seul bouton, à la variante choisie (la boîte une fois
+                        # l outil quitté)
                         <span .groupe-outil>
                             <button .bouton-outil type="button" title="$titre_variante('boite')" aria-label="$nom_variante('boite')" aria-pressed="$groupe_presse('boite')" @click="$choisir_groupe('boite')">
                                 @model ["-$icone_variante('boite')"]
                             <button .bouton-variantes type="button" title="Variantes de l'outil boîte" aria-label="Variantes de l'outil boîte" aria-haspopup="menu" @click="$ouvrir_variantes($event, 'boite')">
+                                icone-petite-fleche-depliable
+                        # Rectangle et ellipse : un seul bouton, à la dernière variante choisie
+                        <span .groupe-outil>
+                            <button .bouton-outil type="button" title="$titre_variante('forme')" aria-label="$nom_variante('forme')" aria-pressed="$groupe_presse('forme')" @click="$choisir_groupe('forme')">
+                                @model ["-$icone_variante('forme')"]
+                            <button .bouton-variantes type="button" title="Variantes de l'outil forme" aria-label="Variantes de l'outil forme" aria-haspopup="menu" @click="$ouvrir_variantes($event, 'forme')">
                                 icone-petite-fleche-depliable
                         <button .bouton-outil type="button" title="Plume (P) : cliquer pour commencer une forme, puis poser ses points" aria-label="Plume" aria-pressed="$outil_presse('plume')" @click="$choisir_outil('plume')">
                             icone-plume
