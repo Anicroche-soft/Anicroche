@@ -6891,8 +6891,8 @@
     }
 
     // Presse-papiers de l atelier (Ctrl + C, Ctrl + X, Ctrl + V), gardé d une toile à l autre :
-    // la copie JSON de chaque nœud sélectionné et de ses descendants avec son parent d origine,
-    // et les nœuds qui les reçoivent en frères (freres, dans le même ordre) : ceux qui viennent
+    // la copie JSON de chaque nœud sélectionné et de ses descendants avec son parent d origine
+    // et sa place dans lui (voir place_copie), et les nœuds qui les reçoivent en frères (freres, dans le même ordre) : ceux qui viennent
     // d être copiés, puis les dernières copies collées, tant que rien n a été fait depuis (un
     // appui du pointeur, même sur eux, ou une autre touche)
     let presse_papiers = null
@@ -6920,11 +6920,81 @@
         return reunir_formes(formes)
     }
 
+    // Place d un nœud dans son parent, que son collage reprend dans le sien : ses coordonnées
+    // s il est positionné, sinon celles où il est affiché (voir coords_gardees) ; null s il ne
+    // l est pas
+    const place_copie = (document, noeud) =>
+    {
+        if ($noeud_positionne(document, noeud.id))
+            return { x: lire_noeud(document, noeud.id, 'x') ?? 0, y: lire_noeud(document, noeud.id, 'y') ?? 0 }
+        const element = element_toile(noeud.id)
+        const plan    = element?.closest('.plan-infini')
+        const parent  = noeud.parent.id === 'root' ? null : element_toile(noeud.parent.id)
+        if (!plan || (noeud.parent.id !== 'root' && !parent))
+            return null
+        const rect   = element.getBoundingClientRect()
+        const centre = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }
+        const point  = parent ? point_boite(parent, centre.x, centre.y) : point_plan(plan, centre.x, centre.y)
+        const taille = $taille_noeud(element)
+        return { x: arrondi_forme(point.x - taille.largeur / 2), y: arrondi_forme(point.y - taille.hauteur / 2) }
+    }
+
+    // Décalage de copies collées dans un parent (boites : leurs rectangles dans lui, aux places
+    // reprises, voir place_copie) : nul si elles y touchent la vue (la partie du plan que les
+    // cartes laissent voir, voir $zone_visible_atelier) ; sinon, ce qui amène leur ensemble au
+    // plus près du centre de la vue, sans sortir du parent (la toile n a pas de
+    // bords), en pixels entiers, pour que leurs coordonnées gardent leurs décimales
+    const decalage_collage = (parent, boites) =>
+    {
+        const nul     = { x: 0, y: 0 }
+        const accueil = parent.id === 'root' ? null : element_toile(parent.id)
+        const plan    = accueil?.closest('.plan-infini') ?? window.document.querySelector('.toile-atelier .plan-infini')
+        if (!boites.length || !plan || (parent.id !== 'root' && !accueil))
+            return nul
+        const ensemble = {
+            gauche : Math.min(...boites.map(boite => boite.x)),
+            haut   : Math.min(...boites.map(boite => boite.y)),
+            droite : Math.max(...boites.map(boite => boite.x + boite.largeur)),
+            bas    : Math.max(...boites.map(boite => boite.y + boite.hauteur))
+        }
+        const ecran = (point) => accueil ? ecran_forme(accueil, point) : ecran_plan(plan, point)
+        const coins = [ [ 'gauche', 'haut' ], [ 'droite', 'haut' ], [ 'gauche', 'bas' ], [ 'droite', 'bas' ] ]
+            .map(([ x, y ]) => ecran({ x: ensemble[x], y: ensemble[y] }))
+        const boite = plan.getBoundingClientRect()
+        const zone  = $zone_visible_atelier() ?? boite
+        const vue   = { left: zone.left, top: zone.top, right: zone.right, bottom: zone.bottom, width: zone.right - zone.left, height: zone.bottom - zone.top }
+        if (Math.max(...coins.map(coin => coin.x)) > vue.left && Math.min(...coins.map(coin => coin.x)) < vue.right
+            && Math.max(...coins.map(coin => coin.y)) > vue.top && Math.min(...coins.map(coin => coin.y)) < vue.bottom)
+            return nul
+        const centre = accueil
+            ? point_boite(accueil, vue.left + vue.width / 2, vue.top + vue.height / 2)
+            : point_plan(plan, vue.left + vue.width / 2, vue.top + vue.height / 2)
+        const bornes = accueil ? $taille_noeud(accueil) : null
+        const axe    = (nom, debut, fin, cote) =>
+        {
+            const ecart = Math.round(centre[nom] - (ensemble[debut] + ensemble[fin]) / 2)
+            if (!bornes)
+                return ecart
+            // Plus grand que le parent, l ensemble le couvre : son début entre bornes - taille et 0
+            const limite = bornes[cote] - (ensemble[fin] - ensemble[debut])
+            const min    = Math.ceil(Math.min(0, limite) - ensemble[debut])
+            const max    = Math.floor(Math.max(0, limite) - ensemble[debut])
+            return Math.min(max, Math.max(min, ecart))
+        }
+        return { x: axe('x', 'gauche', 'droite', 'largeur'), y: axe('y', 'haut', 'bas', 'hauteur') }
+    }
+
     $copier_noeud = () =>
     {
         const document = $document_atelier
         const noeuds   = noeuds_selectionnes()
-        const copies   = noeuds.map(noeud => ({ copie: copier_json(document, noeud.id), parent: noeud.parent.id }))
+        const copies   = noeuds.map(noeud =>
+        {
+            const copie   = copier_json(document, noeud.id)
+            const element = element_toile(noeud.id)
+            const taille  = element ? $taille_noeud(element) : { largeur: Number(copie?.largeur) || 0, hauteur: Number(copie?.hauteur) || 0 }
+            return { copie, parent: noeud.parent.id, place: place_copie(document, noeud), taille }
+        })
         if (!copies.length || copies.some(({ copie }) => !copie))
             return false
         presse_papiers = { copies, freres: noeuds.map(noeud => noeud.id), formes: formes_copiees(document, noeuds) }
@@ -6950,8 +7020,12 @@
     // Les nœuds qui viennent d être copiés (ou collés), encore sélectionnés, reçoivent chacun
     // leur copie en frère, à côté d eux (voir rang_copie) ; après toute autre action, le nœud
     // sélectionné principal (même l un d eux) les reçoit en enfants s il le peut (en premier
-    // s il est libre, au-dessus des autres, sinon à la fin du flux), sinon en frères ; sans sélection, la toile. Ailleurs que dans leur ancien parent, les copies
-    // perdent leur exception de position. Les copies sont sélectionnées
+    // s il est libre, au-dessus des autres, sinon à la fin du flux), sinon en frères ; sans
+    // sélection, la toile. Ailleurs que dans leur ancien parent, les copies perdent leur
+    // exception de position. Une copie positionnée reprend dans son parent la place qu avait
+    // dans le sien le nœud copié (voir place_copie), même si c en est un autre, à moins
+    // qu elles n y soient toutes hors de la vue (voir decalage_collage). Les copies sont
+    // sélectionnées
     $coller_noeud = () =>
     {
         const document = $document_atelier
@@ -6960,17 +7034,38 @@
         const { copies, freres } = presse_papiers
         const noeuds   = document.resolve().nodes
         const ids      = $selection_edition?.document === document ? $selection_edition.ids : [ 'root' ]
-        const reglages = (copie, parent) => parent === copie.parent ? {} : { positionne: undefined }
+        const reprend  = (copie, parent) => !!copie.place
+            && (parent_libre(document, parent) || (parent.id === copie.parent && copie.copie.positionne === true))
+        // Un décalage par parent, pour toutes les copies qui y reprennent leur place
+        const decalages = new Map()
+        const decalage  = (parent, groupe) =>
+        {
+            if (!decalages.has(parent.id))
+                decalages.set(parent.id, decalage_collage(parent, groupe
+                    .filter(copie => reprend(copie, parent))
+                    .map(copie => ({ ...copie.place, ...copie.taille }))))
+            return decalages.get(parent.id)
+        }
+        const reglages = (copie, parent, groupe) =>
+        {
+            const ecart = reprend(copie, parent) ? decalage(parent, groupe) : null
+            return {
+                ...(parent.id === copie.parent ? {} : { positionne: undefined }),
+                ...(ecart ? { x: arrondi_forme(copie.place.x + ecart.x), y: arrondi_forme(copie.place.y + ecart.y) } : {})
+            }
+        }
         const types    = copies.map(({ copie }) => copie.type)
         const nouveaux = []
 
         if (freres && freres.length === ids.length && freres.every(id => ids.includes(id) && noeuds.get(id)?.parent))
         {
+            const parents = freres.map(id => noeuds.get(id).parent)
             document.doc.transact(() => copies.forEach((copie, rang) =>
             {
-                const frere = document.resolve().nodes.get(freres[rang])
+                const frere  = document.resolve().nodes.get(freres[rang])
+                const groupe = copies.filter((_, autre) => parents[autre].id === frere.parent.id)
                 if (accepte(document, frere.parent, [ copie.copie.type ]))
-                    nouveaux.push(inserer_a_cote(document, copie.copie, frere, reglages(copie, frere.parent.id)))
+                    nouveaux.push(inserer_copie(document, copie.copie, frere.parent.id, rang_copie(document, frere), reglages(copie, frere.parent, groupe)))
             }))
         }
         else
@@ -6981,15 +7076,12 @@
             const parent = enfant ? visee : visee.parent
             if (!parent || (!enfant && !accepte(document, parent, types)))
                 return
-            // En frères, à côté du nœud visé (voir rang_copie), une seule copie s en décale ;
-            // plusieurs gardent leurs places. En enfants, en premier dans un parent libre
-            // (au-dessus des autres), sinon à la fin du flux
+            // En frères, à côté du nœud visé (voir rang_copie) ; en enfants, en premier dans un
+            // parent libre (au-dessus des autres), sinon à la fin du flux
             const rang  = enfant ? null : rang_copie(document, visee)
             const libre = parent_libre(document, parent)
             document.doc.transact(() => copies.forEach((copie, decalage) => nouveaux.push(
-                  enfant             ? inserer_copie(document, copie.copie, parent.id, libre ? decalage : null, reglages(copie, parent.id))
-                : copies.length > 1  ? inserer_copie(document, copie.copie, parent.id, rang + decalage, reglages(copie, parent.id))
-                : inserer_a_cote(document, copie.copie, visee, reglages(copie, parent.id)))))
+                inserer_copie(document, copie.copie, parent.id, enfant ? (libre ? decalage : null) : rang + decalage, reglages(copie, parent, copies)))))
         }
         if (!nouveaux.length)
             return
