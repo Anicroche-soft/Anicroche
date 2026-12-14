@@ -407,7 +407,7 @@ Les styles de base d'avec.js (`avec.js/index.html`) affichent en `flex` la plupa
 | `attr="valeur"` | Attribut avec valeur (supporte l'interpolation de variables `$var`) |
 | `class="a b"` | Définit les classes CSS (remplace les précédentes) |
 
-Un champ modifié à la main ne suit plus ses attributs dans le navigateur : quand `checked` ou `selected` (case, bouton radio, option) et `value` (champ de saisie) changent, avec.js met aussi à jour la propriété correspondante. Seul un champ qui a le focus garde sa valeur, pour ne pas écraser une saisie en cours.
+Un champ modifié à la main ne suit plus ses attributs dans le navigateur : quand `checked` ou `selected` (case, bouton radio, option) et `value` (champ de saisie) changent, avec.js met aussi à jour la propriété correspondante ; un champ de saisie dont l'attribut `value` est retiré (par un attribut conditionnel) se vide, ce qui laisse voir son `placeholder`. Seul un champ qui a le focus garde sa valeur, pour ne pas écraser une saisie en cours.
 
 ### Attributs conditionnels
 

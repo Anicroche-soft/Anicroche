@@ -609,7 +609,14 @@ const appliquer_attribut_brut = (noeud, attribut, donnees) =>
         else if (clef === 'class')
             noeud.className = ``
         else
+        {
             noeud.removeAttribute(clef)
+            // Un champ déjà modifié garderait sa valeur (« Mixte » ne s afficherait pas, par
+            // exemple) : il se vide aussi, sauf pendant la saisie
+            if (clef === `value` && noeud.tagName === `INPUT` && ![ `checkbox`, `radio` ].includes(noeud.type)
+                && noeud.ownerDocument?.activeElement !== noeud)
+                noeud.value = ``
+        }
     }
 }
 
