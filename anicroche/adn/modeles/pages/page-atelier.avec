@@ -497,6 +497,13 @@
         color: var(--c-vif);
     }
 
+    /* Cadre de sélection du nœud qui vient d être tracé : il prend la place du cadre du tracé
+       sans transition (voir relayer_cadre_trace) */
+    .page-atelier .instantane,
+    .page-atelier .instantane * {
+        transition: none !important;
+    }
+
     .page-atelier :is(.trace-outil, .cadre-selection) > .diagonale-trace {
         color: inherit;
         position: absolute;
@@ -2288,14 +2295,17 @@
         const { plan, type, conteneur, depart, actuel } = trace
         const glisser = !!trace.cadre
         const carre   = glisser && trace.maj
+        // Le cadre tracé reste jusqu à ce que le nœud soit sélectionné (voir garder_cadre_trace)
+        const cadre    = trace.cadre
+        trace.cadre    = null
         finir_trace()
         const document = $document_atelier
         if (evenement.type === 'pointercancel' || !document)
-            return
+            return cadre?.remove()
 
         const parent = conteneur && document.resolve().nodes.get(conteneur.dataset.id) ? conteneur.dataset.id : 'root'
         if (type === 'rectangle' || type === 'ellipse')
-            return tracer_forme_fermee(document, plan, conteneur, parent, type, depart, glisser ? actuel : null, carre)
+            return garder_cadre_trace(cadre, document, tracer_forme_fermee(document, plan, conteneur, parent, type, depart, glisser ? actuel : null, carre))
         const freres = document.resolve().nodes.get(parent).children
         // Une boîte vide devient libre si son premier nœud y est tracé en glissant (sa place
         // compte), pas d un simple clic ; sa taille selon le contenu devient alors fixe
@@ -2353,6 +2363,7 @@
         })
         $outil_atelier = 'selection'
         selectionner_apres_affichage(document, id)
+        garder_cadre_trace(cadre, document, id)
     }
 
     // Taille d un rectangle ou d une ellipse placé d un clic, en pixels du document
@@ -2415,6 +2426,7 @@
         const id = document.add({ type: 'forme', parent, properties: proprietes })
         $outil_atelier = 'selection'
         selectionner_apres_affichage(document, id)
+        return id
     }
 
     // ─── Formes : outil plume et mode d édition ──────────────────────────────
@@ -5207,10 +5219,42 @@
         placer_boite(calque, presents.length ? boite_selection({ ...suivie, membres: presents }) : null, marge, !!selection)
     }
 
+    // Cadre d un tracé relâché (voir sur_relache_trace) : { cadre, document, id, fin }. Il reste
+    // en place jusqu à l image où son nœud est sélectionné : son cadre de sélection y apparaît
+    // sans transition (classe instantane, retirée à l image suivante), et il est retiré, pour
+    // passer de l un à l autre sans s effacer ni réapparaître (les poignées, elles, apparaissent
+    // en fondu) ; au plus DUREE_CADRE_TRACE ms
+    let cadre_trace = null
+    const DUREE_CADRE_TRACE = 1500
+
+    const garder_cadre_trace = (cadre, document, id) =>
+    {
+        cadre_trace?.cadre.remove()
+        cadre_trace = cadre ? { cadre, document, id, fin: performance.now() + DUREE_CADRE_TRACE } : null
+    }
+
+    const relayer_cadre_trace = (selection) =>
+    {
+        if (!cadre_trace)
+            return
+        const pret = !!selection && !selection.multiple && selection.document === cadre_trace.document && selection.id === cadre_trace.id
+        if (pret)
+        {
+            cadres.selection.classList.add('instantane')
+            requestAnimationFrame(() => cadres.selection.classList.remove('instantane'))
+        }
+        if (pret || performance.now() > cadre_trace.fin)
+        {
+            cadre_trace.cadre.remove()
+            cadre_trace = null
+        }
+    }
+
     const placer_cadres = (selection) =>
     {
         if (!cadres)
             return
+        relayer_cadre_trace(selection)
         const depot = deplacement?.cible_marquee ?? null
         derniers.depot  = depot ?? derniers.depot
         derniers.selection = selection ?? derniers.selection
