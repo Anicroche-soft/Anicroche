@@ -471,11 +471,7 @@
         border: 0.125rem solid var(--c-vif);
     }
 
-    /* Contour de l ellipse tracée, dans son cadre (voir sur_mouvement_trace), de sa couleur */
-    .page-atelier .trace-outil {
-        color: var(--c-vif);
-    }
-
+    /* Contour de l ellipse tracée, dans son cadre (voir placer_trace) */
     .page-atelier .trace-outil > .forme-trace {
         position: absolute;
         inset: 0;
@@ -490,6 +486,46 @@
         fill: none;
         stroke: currentColor;
         stroke-width: 0.125rem;
+        vector-effect: non-scaling-stroke;
+    }
+
+    /* Diagonale de la zone carrée (Maj enfoncée, voir placer_trace), du départ au coin opposé,
+       ou du cadre de la sélection redimensionnée par un coin en gardant ses proportions (voir
+       placer_diagonale), du coin fixe au coin tiré, en pointillés de la couleur du cadre (avec
+       sa transition), apparaissant et s effaçant en fondu */
+    .page-atelier .trace-outil {
+        color: var(--c-vif);
+    }
+
+    .page-atelier :is(.trace-outil, .cadre-selection) > .diagonale-trace {
+        color: inherit;
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        overflow: visible;
+
+        opacity: 0;
+        transition: opacity var(--d-animation);
+    }
+
+    .page-atelier :is(.trace-outil, .cadre-selection).carre > .diagonale-trace {
+        opacity: 1;
+    }
+
+    @starting-style {
+        .page-atelier :is(.trace-outil, .cadre-selection).carre > .diagonale-trace {
+            opacity: 0;
+        }
+    }
+
+    .page-atelier :is(.trace-outil, .cadre-selection) > .diagonale-trace > path {
+        color: inherit;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 0.125rem;
+        stroke-linecap: butt;
+        stroke-dasharray: 0.25rem 0.25rem;
         vector-effect: non-scaling-stroke;
     }
 
@@ -2073,6 +2109,8 @@
         window.removeEventListener('pointermove', sur_mouvement_trace)
         window.removeEventListener('pointerup', sur_relache_trace)
         window.removeEventListener('pointercancel', sur_relache_trace)
+        window.removeEventListener('keydown', suivre_maj_trace)
+        window.removeEventListener('keyup', suivre_maj_trace)
         trace?.cadre?.remove()
         trace = null
     }
@@ -2095,21 +2133,37 @@
             conteneur : evenement.target.closest('.noeud.en-edition[data-type="boite"]'),
             id        : evenement.pointerId,
             depart    : { x: evenement.clientX, y: evenement.clientY },
+            maj       : evenement.shiftKey,
             cadre     : null
         }
-        trace.actuel = trace.depart
+        trace.pointeur = trace.depart
+        trace.actuel   = trace.depart
         window.addEventListener('pointermove', sur_mouvement_trace)
         window.addEventListener('pointerup', sur_relache_trace)
         window.addEventListener('pointercancel', sur_relache_trace)
+        window.addEventListener('keydown', suivre_maj_trace)
+        window.addEventListener('keyup', suivre_maj_trace)
     }
 
     const glisse = () => Math.hypot(trace.actuel.x - trace.depart.x, trace.actuel.y - trace.depart.y) > SEUIL_GLISSER
 
-    const sur_mouvement_trace = (evenement) =>
+    // Avec Maj, la zone tracée est carrée (ratio 1 : 1) : le coin opposé au départ s éloigne
+    // autant sur les deux axes, du plus grand écart avec le pointeur, et le cadre montre sa
+    // diagonale en pointillés, qui apparaît et s efface en fondu
+    const coin_trace = () =>
     {
-        if (evenement.pointerId !== trace?.id)
-            return
-        trace.actuel = { x: evenement.clientX, y: evenement.clientY }
+        const { depart, pointeur } = trace
+        if (!trace.maj)
+            return pointeur
+        const dx   = pointeur.x - depart.x
+        const dy   = pointeur.y - depart.y
+        const cote = Math.max(Math.abs(dx), Math.abs(dy))
+        return { x: depart.x + (Math.sign(dx) || 1) * cote, y: depart.y + (Math.sign(dy) || 1) * cote }
+    }
+
+    const placer_trace = () =>
+    {
+        trace.actuel = coin_trace()
         if (!glisse() && !trace.cadre)
             return
         if (!trace.cadre)
@@ -2133,13 +2187,56 @@
             }
             trace.plan.parentElement.append(trace.cadre)
         }
+        const { depart, actuel, cadre } = trace
         const boite = trace.plan.parentElement.getBoundingClientRect()
-        Object.assign(trace.cadre.style, {
-            left   : `${Math.min(trace.depart.x, trace.actuel.x) - boite.left}px`,
-            top    : `${Math.min(trace.depart.y, trace.actuel.y) - boite.top}px`,
-            width  : `${Math.abs(trace.actuel.x - trace.depart.x)}px`,
-            height : `${Math.abs(trace.actuel.y - trace.depart.y)}px`
+        Object.assign(cadre.style, {
+            left   : `${Math.min(depart.x, actuel.x) - boite.left}px`,
+            top    : `${Math.min(depart.y, actuel.y) - boite.top}px`,
+            width  : `${Math.abs(actuel.x - depart.x)}px`,
+            height : `${Math.abs(actuel.y - depart.y)}px`
         })
+        // Du départ au coin opposé
+        placer_diagonale(cadre, trace.maj, (actuel.x - depart.x) * (actuel.y - depart.y) >= 0)
+    }
+
+    // Diagonale en pointillés d un cadre (créée au besoin), montrée ou non (classe carre) :
+    // descendante (du haut à gauche au bas à droite) ou montante, dans le repère du cadre
+    const placer_diagonale = (cadre, montree, descendante) =>
+    {
+        let diagonale = cadre.querySelector(':scope > .diagonale-trace')
+        if (!diagonale)
+        {
+            const SVG = 'http://www.w3.org/2000/svg'
+            diagonale = window.document.createElementNS(SVG, 'svg')
+            diagonale.setAttribute('class', 'diagonale-trace')
+            diagonale.setAttribute('viewBox', '0 0 1 1')
+            diagonale.setAttribute('preserveAspectRatio', 'none')
+            diagonale.setAttribute('aria-hidden', 'true')
+            diagonale.append(window.document.createElementNS(SVG, 'path'))
+            cadre.append(diagonale)
+        }
+        cadre.classList.toggle('carre', montree)
+        // Effacée, elle garde sa direction
+        if (montree)
+            diagonale.firstChild.setAttribute('d', descendante ? 'M0 0L1 1' : 'M1 0L0 1')
+    }
+
+    const sur_mouvement_trace = (evenement) =>
+    {
+        if (evenement.pointerId !== trace?.id)
+            return
+        trace.pointeur = { x: evenement.clientX, y: evenement.clientY }
+        trace.maj      = evenement.shiftKey
+        placer_trace()
+    }
+
+    // Maj enfoncée ou relâchée sans bouger : la zone suit
+    const suivre_maj_trace = (evenement) =>
+    {
+        if (!trace || evenement.key !== 'Shift')
+            return
+        trace.maj = evenement.type === 'keydown'
+        placer_trace()
     }
 
     // Enfants d un parent libre que recevrait un nœud de ce type tracé dans la zone (en pixels du
@@ -2175,12 +2272,22 @@
         return dedans.slice(0, Math.max(0, Math.min(accueil.max_children ?? Infinity, restants)))
     }
 
+    // Taille d une zone tracée, en pixels entiers du document (au moins 1) ; carrée, ses deux
+    // côtés égaux malgré les arrondis
+    const cotes_trace = (a, b, carre) =>
+    {
+        const largeur = Math.max(1, Math.round(Math.abs(b.x - a.x)))
+        const hauteur = Math.max(1, Math.round(Math.abs(b.y - a.y)))
+        return carre ? { largeur: Math.max(largeur, hauteur), hauteur: Math.max(largeur, hauteur) } : { largeur, hauteur }
+    }
+
     const sur_relache_trace = (evenement) =>
     {
         if (evenement.pointerId !== trace?.id)
             return
         const { plan, type, conteneur, depart, actuel } = trace
         const glisser = !!trace.cadre
+        const carre   = glisser && trace.maj
         finir_trace()
         const document = $document_atelier
         if (evenement.type === 'pointercancel' || !document)
@@ -2188,7 +2295,7 @@
 
         const parent = conteneur && document.resolve().nodes.get(conteneur.dataset.id) ? conteneur.dataset.id : 'root'
         if (type === 'rectangle' || type === 'ellipse')
-            return tracer_forme_fermee(document, plan, conteneur, parent, type, depart, glisser ? actuel : null)
+            return tracer_forme_fermee(document, plan, conteneur, parent, type, depart, glisser ? actuel : null, carre)
         const freres = document.resolve().nodes.get(parent).children
         // Une boîte vide devient libre si son premier nœud y est tracé en glissant (sa place
         // compte), pas d un simple clic ; sa taille selon le contenu devient alors fixe
@@ -2199,12 +2306,15 @@
         const b      = point(actuel.x, actuel.y)
         const proprietes = libre ? { x: Math.round(Math.min(a.x, b.x)), y: Math.round(Math.min(a.y, b.y)) } : {}
         if (glisser)
+        {
+            const taille = cotes_trace(a, b, carre)
             Object.assign(proprietes, {
                 largeur_mode : 'fixe',
-                largeur      : Math.max(1, Math.round(Math.abs(b.x - a.x))),
+                largeur      : taille.largeur,
                 hauteur_mode : 'fixe',
-                hauteur      : Math.max(1, Math.round(Math.abs(b.y - a.y)))
+                hauteur      : taille.hauteur
             })
+        }
         if (type === 'texte')
             proprietes.peintures = peinture_texte(document, parent)
         // Un aperçu montre d abord la première toile qu il peut montrer
@@ -2287,13 +2397,12 @@
     // la boîte la plus profonde sous le point de départ, sinon à la racine ; positionnée, comme
     // une forme de la plume, même dans le flux d une boîte. Puis sélectionnée, l outil revenant à
     // la sélection
-    const tracer_forme_fermee = (document, plan, conteneur, parent, type, depart, fin) =>
+    const tracer_forme_fermee = (document, plan, conteneur, parent, type, depart, fin, carre) =>
     {
         const point   = (x, y) => parent === 'root' ? point_plan(plan, x, y) : point_boite(conteneur, x, y)
         const a       = point(depart.x, depart.y)
         const b       = fin ? point(fin.x, fin.y) : { x: a.x + TAILLE_FORME_FERMEE, y: a.y + TAILLE_FORME_FERMEE }
-        const largeur = Math.max(1, Math.round(Math.abs(b.x - a.x)))
-        const hauteur = Math.max(1, Math.round(Math.abs(b.y - a.y)))
+        const { largeur, hauteur } = cotes_trace(a, b, carre)
         const proprietes = {
             x : Math.round(Math.min(a.x, b.x)),
             y : Math.round(Math.min(a.y, b.y)),
@@ -5112,6 +5221,10 @@
         placer_selection(cadres.selection, $forme_editee ? null : selection, 'var(--l-contour)')
         const seule = selection ?? derniers.selection
         tracer_forme_cadre(cadres.selection, seule?.multiple ? null : seule?.element, false)
+        // Redimensionnée par un coin, proportions gardées (Maj) : sa diagonale, du coin fixe au
+        // coin tiré
+        const proportions = geste?.action === 'taille' && !!geste.maj && !!geste.sx && !!geste.sy
+        placer_diagonale(cadres.selection, proportions, proportions && geste.sx * geste.sy > 0)
         const apercu = apercu_zone().map(element_toile).filter(Boolean)
         suivre_cadres(cadres_apercu, visees_par_id(apercu), creer_cadre('cadre-atelier cadre-survol', cadres.survol), true)
         // Pendant le tracé d une zone, le survol cède la place à son aperçu
@@ -5945,6 +6058,8 @@
         window.addEventListener('pointermove', sur_mouvement_poignee)
         window.addEventListener('pointerup', finir_geste)
         window.addEventListener('pointercancel', finir_geste)
+        window.addEventListener('keydown', suivre_maj_geste)
+        window.addEventListener('keyup', suivre_maj_geste)
     }
 
     // Plusieurs nœuds : leur boîte s étire depuis le côté ou le coin opposé, fixe (Maj : ses
@@ -6074,6 +6189,8 @@
     {
         if (evenement.pointerId !== geste?.pointeur)
             return
+        geste.maj     = evenement.shiftKey
+        geste.dernier = { pointerId: evenement.pointerId, clientX: evenement.clientX, clientY: evenement.clientY }
         if (geste.multiple)
             return mouvement_selection(evenement)
         const { document, id } = geste
@@ -6142,6 +6259,13 @@
         })
     }
 
+    // Maj enfoncée ou relâchée sans bouger : le geste reprend le dernier mouvement
+    const suivre_maj_geste = (evenement) =>
+    {
+        if (evenement.key === 'Shift' && geste?.dernier)
+            sur_mouvement_poignee({ ...geste.dernier, shiftKey: evenement.type === 'keydown' })
+    }
+
     const finir_geste = (evenement) =>
     {
         if (evenement && evenement.pointerId !== geste?.pointeur)
@@ -6149,6 +6273,8 @@
         window.removeEventListener('pointermove', sur_mouvement_poignee)
         window.removeEventListener('pointerup', finir_geste)
         window.removeEventListener('pointercancel', finir_geste)
+        window.removeEventListener('keydown', suivre_maj_geste)
+        window.removeEventListener('keyup', suivre_maj_geste)
         window.document.querySelector('.toile-atelier')?.classList.remove('deplacement-noeud', 'geste-poignee')
         if (geste)
         {
