@@ -43,10 +43,10 @@
     }
 
     /* Mode d édition d une forme (voir placer_edition_forme) : ses traits, ses points et le trait
-       qui suit la plume, à l échelle de l écran, au-dessus de la toile, aux couleurs des cadres ;
-       ni poignées, ni cadres de sélection ou de survol */
+       qui suit la plume, à l échelle de l écran, au-dessus de la toile, aux couleurs des cadres,
+       apparaissant et s effaçant en fondu ; ni poignées, ni cadres de sélection ou de survol,
+       qui s effacent (voir placer_cadres) */
     .page-atelier .toile-atelier > .edition-forme {
-        display: none;
         position: absolute;
         inset: 0;
         z-index: 1;
@@ -54,10 +54,13 @@
         height: 100%;
         overflow: hidden;
         pointer-events: none;
+
+        opacity: 0;
+        transition: opacity var(--d-animation);
     }
 
     .page-atelier .toile-atelier > .edition-forme.visible {
-        display: block;
+        opacity: 1;
     }
 
     .page-atelier .edition-forme path {
@@ -114,10 +117,6 @@
     /* Ce que font les autres dans la même forme, dans leur teinte (voir dessin_autres_forme) */
     .page-atelier .edition-forme .forme-autre {
         --c-cadre: var(--c-vif);
-    }
-
-    .page-atelier .toile-atelier.mode-forme > :is(.poignees-atelier, .cadre-selection, .cadre-survol) {
-        visibility: hidden;
     }
 
     /* Poignées du nœud sélectionné, à l échelle de l écran (placées à chaque image, voir
@@ -3643,11 +3642,9 @@
         const element = edition && element_toile(edition.id)
         const apercu  = placer_apercu_plume(element)
         calque_forme.classList.toggle('visible', !!element || !!apercu)
+        // Le dernier dessin reste le temps de s effacer
         if (!element && !apercu)
-        {
-            signature_calque = ''
-            return calque_forme.replaceChildren()
-        }
+            return
 
         const base     = calque_forme.getBoundingClientRect()
         const ici      = (ecran) => ({ x: Math.round((ecran.x - base.left) * 10) / 10, y: Math.round((ecran.y - base.top) * 10) / 10 })
@@ -4811,14 +4808,16 @@
         derniers.selection = selection ?? derniers.selection
         const membres = selection?.multiple ? selection.membres.map(membre => membre.element) : []
         suivre_cadres(cadres_membres, visees_par_id(membres), creer_cadre('cadre-atelier cadre-membre', cadres.selection))
-        placer_selection(cadres.selection, selection, 'var(--l-contour)')
+        // En mode d édition d une forme, le cadre de la sélection (et les poignées, voir
+        // placer_poignees) s efface sur elle, et revient en fondu à sa sortie
+        placer_selection(cadres.selection, $forme_editee ? null : selection, 'var(--l-contour)')
         const seule = selection ?? derniers.selection
         tracer_forme_cadre(cadres.selection, seule?.multiple ? null : seule?.element, false)
         const apercu = apercu_zone().map(element_toile).filter(Boolean)
         suivre_cadres(cadres_apercu, visees_par_id(apercu), creer_cadre('cadre-atelier cadre-survol', cadres.survol), true)
         // Pendant le tracé d une zone, le survol cède la place à son aperçu
         const selectionne = selection?.membres.some(membre => membre.element === survole)
-        const survol      = !!survole?.isConnected && !selectionne && !zone?.cadre
+        const survol      = !!survole?.isConnected && !selectionne && !zone?.cadre && !$forme_editee
         suivre_cadres(cadres_survol, visees_par_id(survol ? [ survole ] : []), creer_cadre('cadre-atelier cadre-survol', cadres.survol), true)
         placer_sur(cadres.depot, derniers.depot, 'var(--l-contour)', !!depot)
         contraster_cadres(selection)
@@ -5524,7 +5523,7 @@
         poignees?.closest('.toile-atelier')?.classList.toggle('selection-multiple', !!selection?.multiple)
         placer_cadres(selection)
         if (poignees)
-            placer_selection(poignees, selection)
+            placer_selection(poignees, $forme_editee ? null : selection)
         placer_edition_forme()
         orienter_curseurs(selection)
         placer_autres()
@@ -7248,7 +7247,6 @@ $puce  = creer
                 .toile-atelier
                 [$outil_atelier != selection] ? .outil-trace
                 [$outil_atelier = plume | $sous_outil_forme = plume] ? .outil-plume
-                [$forme_editee] ? .mode-forme
             >
                 @key [$toile_affichee.nom]
                     @if [$toile_affichee]
