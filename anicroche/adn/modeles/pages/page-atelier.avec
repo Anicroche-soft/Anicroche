@@ -2473,6 +2473,11 @@
     // choisi. Montré et réglé dans la rubrique Sélection des réglages (voir $placer_groupe_forme)
     $groupe_forme     = null
 
+    // Clefs des points choisis (et des bouts des traits choisis, voir points_choisis), triées,
+    // avec le sous-outil de sélection ; null sans choix. Le rayon des angles des réglages ne
+    // règle alors que les leurs (voir $lire_rayon_forme)
+    $points_choisis_forme = null
+
     // État du mode : { document, id, dernier (clef du point d où part le tracé, null sans tracé
     // en cours), points et traits (clefs des choisis), clic (le précédent, pour le double clic),
     // glisser (points saisis), prete (la forme a été sélectionnée) }
@@ -3587,7 +3592,7 @@
     // reçoit), et les choisit à la place des choix d avant
     let presse_papiers_forme = null
 
-    // Dessin d une forme affichée, à sa place dans la toile : { points : [ { cle, x, y } ],
+    // Dessin d une forme affichée, à sa place dans la toile : { points : [ { cle, x, y, rayon } ],
     // traits : [ { debut, fin, c1, c2 } ] }, c1 et c2 ses points de contrôle (null pour un bout
     // droit), avec les traits que garde garder (tous par défaut) et leurs points ; null hors de
     // la toile ou sans trait
@@ -3619,7 +3624,7 @@
         if (!copies.length)
             return null
         const gardes = new Set(copies.flatMap(trait => [ trait.debut, trait.fin ]))
-        return { points: [ ...gardes ].map(cle => ({ cle, ...toile(points.get(cle)) })), traits: copies }
+        return { points: [ ...gardes ].map(cle => ({ cle, ...toile(points.get(cle)), rayon: points.get(cle).rayon })), traits: copies }
     }
 
     const copier_forme = () =>
@@ -3689,7 +3694,12 @@
         const proprietes = {
             x      : arrondi_forme(coin.x),
             y      : arrondi_forme(coin.y),
-            points : copie.points.map(point => ({ cle: clefs.get(point.cle), x: arrondi_forme(places.get(point.cle).x - coin.x), y: arrondi_forme(places.get(point.cle).y - coin.y) })),
+            points : copie.points.map(point => ({
+                cle   : clefs.get(point.cle),
+                x     : arrondi_forme(places.get(point.cle).x - coin.x),
+                y     : arrondi_forme(places.get(point.cle).y - coin.y),
+                rayon : point.rayon || 0
+            })),
             traits : copie.traits.map(trait => ({
                 debut : clefs.get(trait.debut),
                 fin   : clefs.get(trait.fin),
@@ -3741,7 +3751,7 @@
         modifier_forme((document, id) =>
         {
             for (const point of copie.points)
-                document.list_insert(id, 'points', null, { cle: clefs.get(point.cle), x: arrondi_forme(locaux.get(point.cle).x), y: arrondi_forme(locaux.get(point.cle).y) })
+                document.list_insert(id, 'points', null, { cle: clefs.get(point.cle), x: arrondi_forme(locaux.get(point.cle).x), y: arrondi_forme(locaux.get(point.cle).y), rayon: point.rayon || 0 })
             for (const trait of copie.traits)
                 document.list_insert(id, 'traits', null, {
                     debut : clefs.get(trait.debut),
@@ -4069,6 +4079,9 @@
         const groupe = edition ? lire_groupe_forme(element_toile(edition.id)) : null
         if ([ 'x', 'y', 'largeur', 'hauteur' ].some(nom => groupe?.[nom] !== $groupe_forme?.[nom]))
             $groupe_forme = groupe
+        const choix = edition && $sous_outil_forme === 'selection' && (edition.points.size || edition.traits.size) ? [ ...points_choisis() ].sort() : null
+        if (choix?.join(' ') !== $points_choisis_forme?.join(' '))
+            $points_choisis_forme = choix
         if (!calque_forme)
             return
         const element = edition && element_toile(edition.id)
@@ -7675,7 +7688,8 @@
 
     $oublier_atelier = () =>
     {
-        $groupe_forme = null
+        $groupe_forme         = null
+        $points_choisis_forme = null
         window.removeEventListener('keydown', sur_touche_forme, true)
         window.removeEventListener('keydown', sur_touche_atelier)
         window.removeEventListener('keydown', sur_espace_glisser)

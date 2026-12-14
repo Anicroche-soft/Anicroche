@@ -1688,6 +1688,62 @@
         regler(Object.fromEntries(cibles.map(nom => [ nom, valeur === null ? null : Math.max(0, valeur) ])))
     }
 
+    // Points des formes sélectionnées que règle leur rayon : dans le mode d édition
+    // d une forme, ses points choisis s il y en a (voir $points_choisis_forme), sinon tous ceux
+    // de chaque forme, bouts et carrefours compris, dont le rayon s appliquera s ils deviennent
+    // des angles (voir arrondir_ligne). { document, cibles (id → clefs), choisis }, null si l un
+    // des nœuds n est pas une forme
+    const points_vises = () =>
+    {
+        const { document, ids } = selectionnes()
+        if (!ids.length || ids.some(id => document.resolve().nodes.get(id)?.type !== 'forme'))
+            return null
+        const choisis = ids.length === 1 && ids[0] === $forme_editee && $points_choisis_forme ? new Set($points_choisis_forme) : null
+        const cibles  = new Map(ids.map(id =>
+        {
+            const cles = (document.trame.read(document.doc, id, 'points') ?? []).map(point => point.cle)
+            return [ id, new Set(cles.filter(cle => !choisis || choisis.has(cle))) ]
+        }))
+        return { document, cibles, choisis: !!choisis }
+    }
+
+    // Rayon des points visés (voir points_vises), montré dans la rubrique Nœud : { valeur,
+    // mixte, titre }, null sans point ; réévalué avec les réglages et les choix du mode d édition
+    $lire_rayon_forme = () =>
+    {
+        const vises = points_vises()
+        if (!vises)
+            return null
+        const { document, cibles, choisis } = vises
+        const rayons = [ ...cibles ].flatMap(([ id, cles ]) => (document.trame.read(document.doc, id, 'points') ?? [])
+            .filter(point => cles.has(point.cle))
+            .map(point => Number(point.rayon) || 0))
+        if (!rayons.length)
+            return null
+        const mixte = rayons.some(rayon => rayon !== rayons[0])
+        return { valeur: mixte ? null : rayons[0], mixte, titre: choisis ? "Rayon des points choisis" : "Rayon des points" }
+    }
+
+    // Une valeur vide ramène les points visés à un angle vif ; jamais négative
+    $regler_rayon_forme = () =>
+    {
+        const valeur = nombre()
+        const vises  = points_vises()
+        if (!vises)
+            return
+        const { document, cibles } = vises
+        const rayon = valeur === null ? null : Math.max(0, valeur)
+        document.doc.transact(() =>
+        {
+            for (const [ id, cles ] of cibles)
+                (document.trame.read(document.doc, id, 'points') ?? []).forEach((point, rang) =>
+                {
+                    if (cles.has(point.cle))
+                        document.list_update(id, 'points', rang, { rayon })
+                })
+        })
+    }
+
     // Un écart saisi sur l axe principal, réparti (Auto), le rend fixe : les enfants partent du
     // début
     $regler_ecart = () =>
@@ -1930,6 +1986,7 @@
 ]
 
 $reglages_panneau = $lire_reglages($selection_edition, $version_edition)
+$rayon_forme      = $lire_rayon_forme($reglages_panneau, $points_choisis_forme)
 $texte_panneau    = $lire_texte($texte_actif, $version_texte, $selection_edition)
 $rangs_peintures  = $rangs_de($reglages_panneau, 'peintures')
 $rangs_traces     = $rangs_de($reglages_panneau, 'traces')
@@ -2007,7 +2064,7 @@ $rangs_guides     = $rangs_de($reglages_panneau, 'guides')
         # aussi les limites d une taille automatique), s il se règle ; le champ entier est grisé si
         # rien ne s y règle. Puis leurs limites minimale et maximale, s il y en a, chacune retirée par
         # sa croix : la largeur toujours à gauche, la hauteur à droite
-        @if [$reglages_panneau.disponibles.largeur | $reglages_panneau.disponibles.largeur_mode | $reglages_panneau.disponibles.hauteur | $reglages_panneau.disponibles.hauteur_mode | $reglages_panneau.disponibles.rayon_haut_gauche]
+        @if [$reglages_panneau.disponibles.largeur | $reglages_panneau.disponibles.largeur_mode | $reglages_panneau.disponibles.hauteur | $reglages_panneau.disponibles.hauteur_mode | $reglages_panneau.disponibles.rayon_haut_gauche | $rayon_forme]
             rubrique ["Nœud"]
                 <div .grille-taille>
                     @if [$reglages_panneau.disponibles.largeur | $reglages_panneau.disponibles.largeur_mode]
@@ -2086,6 +2143,11 @@ $rangs_guides     = $rangs_de($reglages_panneau, 'guides')
                         @if [$rayons_detailles($reglages_panneau, $bascules_details)]
                             champ-reglage-nombre ["Rayon de l'angle en bas à gauche", rayon_bas_gauche, icone-rayon-bas-gauche, $valeur : $reglages_panneau.valeurs.rayon_bas_gauche, $mixte : $reglages_panneau.mixtes.rayon_bas_gauche, $action : $regler_rayon, $min : 0]
                             champ-reglage-nombre ["Rayon de l'angle en bas à droite", rayon_bas_droite, icone-rayon-bas-droite, $valeur : $reglages_panneau.valeurs.rayon_bas_droite, $mixte : $reglages_panneau.mixtes.rayon_bas_droite, $action : $regler_rayon, $min : 0]
+                # Rayon des points d une forme (voir $lire_rayon_forme) : de tous, ou des seuls
+                # points choisis dans son mode d édition
+                @if [$rayon_forme]
+                    <div .grille-reglages>
+                        champ-reglage-nombre.champ-large [$rayon_forme.titre, rayon_forme, icone-rayon, $valeur : $rayon_forme.valeur, $mixte : $rayon_forme.mixte, $action : $regler_rayon_forme, $min : 0]
 
         @if [$texte_panneau]
             rubrique ["Texte"]

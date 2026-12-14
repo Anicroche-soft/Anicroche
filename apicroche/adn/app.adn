@@ -235,7 +235,11 @@ types_noeuds : {
     # le début, poignee_fin_x et _y depuis la fin), nul par défaut. L atelier ne garde pas de
     # point relié à aucun trait, et sa boîte épouse son dessin (le haut et la gauche de ses
     # traits, courbes comprises, à 0, sa taille jusqu à leurs bords) ; la redimensionner étire
-    # ses points et ses poignées
+    # ses points et ses poignées. Un point où passent exactement deux traits (un angle) est
+    # arrondi selon son rayon (rayon, en pixels du document ; 0 : un angle vif), réduit au
+    # besoin pour tenir dans ses traits ; ailleurs, son rayon est gardé sans effet, jusqu à ce
+    # qu il devienne un angle. La boîte épouse les traits sans leurs arrondis, qui restent
+    # dedans
     forme : {
         libelle    : Forme
         groupes    : [ identite, position, taille, trace ]
@@ -248,9 +252,10 @@ types_noeuds : {
             points : {
                 type   : liste
                 champs : {
-                    cle : { type : texte, defaut : "" }
-                    x   : { type : nombre, defaut : 0 }
-                    y   : { type : nombre, defaut : 0 }
+                    cle   : { type : texte, defaut : "" }
+                    x     : { type : nombre, defaut : 0 }
+                    y     : { type : nombre, defaut : 0 }
+                    rayon : { type : nombre, min : 0, defaut : 0 }
                 }
             }
             traits : {
