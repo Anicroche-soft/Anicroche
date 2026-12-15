@@ -2262,7 +2262,7 @@ $rangs_guides     = $rangs_de($reglages_panneau, 'guides')
                 "Aperçu"
                 $action       : [$reglages_panneau.valeurs.source & ! $reglages_panneau.mixtes.source] ? $ouvrir_toile_apercu : :(
                 $icone_action : icone-toile
-                $titre_action : "Ouvrir la toile montrée (double clic sur l'aperçu)"
+                $titre_action : [$format = petit] ? "Ouvrir la toile montrée" : "Ouvrir la toile montrée (double clic sur l'aperçu)"
             ]
                 <div .ligne-apercu>
                     <button .champ-reglage .choix-source type="button" title="Toile montrée" aria-haspopup="menu" @click="$ouvrir_menu_source($event)">

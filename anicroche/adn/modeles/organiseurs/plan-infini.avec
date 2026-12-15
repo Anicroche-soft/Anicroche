@@ -516,8 +516,11 @@
         if (contenu && (evenement.target.closest?.('.commandes-plan') || dans_edition(evenement.target)))
             return
 
-        // Le geste prend la vue là où elle en est
-        arreter_mouvement()
+        // Le geste prend la vue là où elle en est ; au doigt, seulement quand il la déplace (voir
+        // sur_mouvement) : un toucher (comme le second d un double toucher, qui laisse la page
+        // cadrer un nœud) ne l arrête pas
+        if (!tactile)
+            arreter_mouvement()
 
         // Le clic du milieu et Espace ne font que déplacer la vue : l appui ne va pas plus loin
         // (base.avec désélectionnerait), et le clic qui suit le relâchement est bloqué
@@ -592,6 +595,15 @@
             toucher.glisse = true
         if (clic_milieu?.pointeur === evenement.pointerId && (actuel.x !== clic_milieu.x || actuel.y !== clic_milieu.y))
             clic_milieu = null
+
+        // Un mouvement en cours continue sous un doigt qui n a pas encore glissé (seul) ; sinon le
+        // geste prend la vue là où elle en est
+        if (mouvement)
+        {
+            if (toucher && !toucher.glisse && pointeurs.size === 1)
+                return pointeurs.set(evenement.pointerId, actuel)
+            arreter_mouvement()
+        }
 
         if (pointeurs.size === 1)
         {

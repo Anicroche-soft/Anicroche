@@ -9,9 +9,7 @@ Tâches :
 - ajouter aux nœuds la transform origin
 - ajouter aux nœuds les inversions
 - pouvoir tourner une sélection de points ou de traits dans l'édition de forme
-- dans l'atelier, la rubrique "Carton" de la carte de droite devrait être obligatoirement fixée en bas, même quand la carte devient un tiroir sur un petit écran
-- le double-clic sur un noeud d'aperçu ne foncitonne pas dans tous les cas pour ouvrir le tiroir de la carte de droite sur un petit écran
-- si on double-clic sur un autre noeud alors que le tiroir est déjà ouvert pour un premier noeud, le zoom et cadrage sur le nouveau noeud ne se fait pas
+- pouvoir réorganiser les peintures, les tracés et les guides
 
 Tâches dépendantes :
 - quand les étiquettes existeront : dans le signalement d'un thème non indiqué (section-signalement.avec), choisir le thème parmi les étiquettes qui ont une limite d'âge ou un avertissement, et non plus le saisir en texte libre

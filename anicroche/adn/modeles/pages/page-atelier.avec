@@ -709,11 +709,11 @@
         margin-top: auto;
     }
 
-    /* Dans le tiroir des réglages (petit écran), à la suite des réglages, à l écart de leurs
-       rubriques */
+    /* Dans le tiroir des réglages (petit écran), les réglages défilent pour eux-mêmes, comme
+       l arborescence dans celui des toiles : elle les suit, toujours en bas, à l écart du tiroir
+       entre eux */
     .page-atelier .tiroir .pied-atelier {
         flex-shrink: 0;
-        margin-top: 1rem;
     }
 
     /* Avatars à gauche (qui se serrent s ils sont nombreux), zoom à droite */
@@ -966,7 +966,9 @@
     }
 
     .page-atelier .arbre-atelier,
-    .page-atelier .arbre-atelier > .defilement {
+    .page-atelier .arbre-atelier > .defilement,
+    .page-atelier .reglages-atelier,
+    .page-atelier .reglages-atelier > .defilement {
         flex: 1 1 auto;
         min-height: 0;
     }
@@ -1514,10 +1516,11 @@
             montrer_selection()
     }
 
-    // Sur petit écran, un double clic (ou double toucher) sur un nœud (sauf un aperçu ou une
-    // forme) ouvre le
-    // tiroir de ses réglages : deux clics rapprochés, dans le temps et l espace, qui laissent ce même nœud
-    // seul sélectionné (pas la toile). Le second clic sur un texte y entre (voir
+    // Sur petit écran, un double clic (ou double toucher) sur un nœud ouvre le tiroir de ses
+    // réglages (un aperçu compris, dont la toile s ouvre alors depuis ses réglages ; une forme
+    // entre aussi dans son mode d édition, voir sur_double_clic_forme) : deux clics rapprochés, dans le temps et l espace, qui laissent ce même nœud
+    // seul sélectionné (pas la toile). Sur la toile (hors des nœuds, sans nœud sélectionné), il
+    // ferme ce tiroir s il est ouvert. Le second clic sur un texte y entre (voir
     // sur_appui_deplacement) : il en ressort ; mais un double clic dans un texte déjà en cours
     // d édition (au premier clic) y reste, pour sélectionner un mot
     const DELAI_DOUBLE_CLIC = 400
@@ -1529,10 +1532,10 @@
         const precedent = dernier_clic
         const ids       = $selection_edition?.document === $document_atelier ? $selection_edition.ids : []
         const seul      = ids.length === 1 && ids[0] !== 'root' ? ids[0] : null
-        // Un double clic sur un aperçu ouvre sa toile (voir sur_double_clic_apercu), sur une
-        // forme son mode d édition (voir sur_double_clic_forme)
-        const id        = seul && ![ 'apercu', 'forme' ].includes(element_toile(seul)?.dataset.type) ? seul : null
-        dernier_clic    = id && $outil_atelier === 'selection'
+        const toile     = ids.every(autre => autre === 'root')
+            && !evenement.target.closest?.('.noeud.en-edition:not([data-id="root"]), .nom-boite, .commandes-plan, .poignees-atelier, [data-objet-plan]')
+        const id        = toile ? 'root' : seul
+        dernier_clic    = id && $outil_atelier === 'selection' && !edition
             ? { id, temps: performance.now(), x: evenement.clientX, y: evenement.clientY, edition: edition_appui }
             : null
         if (!dernier_clic || !precedent || precedent.id !== id || precedent.edition || $format !== 'petit'
@@ -1540,7 +1543,11 @@
             || Math.hypot(dernier_clic.x - precedent.x, dernier_clic.y - precedent.y) > ECART_DOUBLE_CLIC)
             return
         dernier_clic = null
+        if (id === 'root')
+            return $tiroir_ouvert === 'reglages' && $fermer_tiroir()
         $quitter_texte(window.document.querySelector('.toile-atelier') ?? undefined)
+        if (element_toile(id)?.dataset.type === 'forme')
+            entrer_edition_forme($document_atelier, id)
         if ($tiroir_ouvert !== 'reglages')
             ceder_tiroir('reglages')
     }
@@ -1756,11 +1763,12 @@
         $choisir_toile(rang)
     }
 
-    // Double clic sur un aperçu de la toile, avec l outil de sélection : sa toile s ouvre
+    // Double clic sur un aperçu de la toile, avec l outil de sélection : sa toile s ouvre (sur
+    // petit écran, le tiroir de ses réglages, comme pour les autres nœuds : voir double_clic_toile)
     const sur_double_clic_apercu = (evenement) =>
     {
         const element = evenement.target.closest?.('.toile-atelier .noeud.en-edition[data-type="apercu"]')
-        if ($outil_atelier !== 'selection' || edition || !element || evenement.button !== 0
+        if ($format === 'petit' || $outil_atelier !== 'selection' || edition || !element || evenement.button !== 0
             || performance.now() - fin_edition < DELAI_DOUBLE_FORME)
             return
         evenement.preventDefault()
@@ -4229,11 +4237,12 @@
             choisir_dans_forme(evenement, element, plan)
     }
 
-    // Double clic sur une forme, avec l outil de sélection : son mode d édition
+    // Double clic sur une forme, avec l outil de sélection : son mode d édition (sur petit écran,
+    // avec le tiroir de ses réglages : voir double_clic_toile)
     const sur_double_clic_forme = (evenement) =>
     {
         const element = evenement.target.closest?.('.toile-atelier .noeud.en-edition[data-type="forme"]')
-        if ($outil_atelier !== 'selection' || edition || !element || evenement.button !== 0
+        if ($format === 'petit' || $outil_atelier !== 'selection' || edition || !element || evenement.button !== 0
             || performance.now() - fin_edition < DELAI_DOUBLE_FORME || !$document_atelier?.resolve().nodes.has(element.dataset.id))
             return
         evenement.preventDefault()
@@ -8818,7 +8827,9 @@ $puce  = creer
                 tiroir [toiles, $extensible : :)]
                     toiles-atelier
                 tiroir [reglages, $extensible : :)]
-                    reglages-noeud
+                    <div .reglages-atelier>
+                        defilement [vertical]
+                            reglages-noeud
                     pied-atelier
 
     @else
