@@ -1,5 +1,6 @@
 # L'arborescence de la toile affichée ($arbre_atelier), qui défile verticalement sur la hauteur
-# libre, avec son titre : un nœud s'y sélectionne comme d'un clic dans la toile, s'y déplace en le glissant, et la
+# libre, avec son titre : un nœud s'y sélectionne comme dans une liste (Ctrl ou ⌘ et clic l'ajoute
+# ou le retire, Maj et clic choisit une plage), s'y déplace en le glissant, et la
 # vue se centre sur lui par un clic du milieu, au même zoom (voir page-atelier).
 # Tout en bas, les toiles de l'anicroche ouverte dans l'atelier ($toiles_atelier, voir
 # page-atelier), en une rangée d'icônes qui défile horizontalement : la toile affichée se choisit

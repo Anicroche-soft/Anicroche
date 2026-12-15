@@ -1436,15 +1436,33 @@
         prevoir_presence()
     }
 
-    // Un nœud choisi dans l arborescence est sélectionné comme d un clic dans la toile (Maj ou
-    // outil ajout : ajouté à la sélection, ou retiré)
+    // Un nœud choisi dans l arborescence est sélectionné comme dans une liste : Ctrl (⌘ sur
+    // macOS) ou l outil ajout l ajoute à la sélection, ou l en retire ; Maj sélectionne la plage
+    // des entrées affichées depuis l ancre (le dernier nœud choisi sans Maj, sinon le principal
+    // de la sélection), ajoutée à la sélection avec Ctrl ou l outil ajout
+    let ancre_arbre = null
+
     $choisir_noeud_arbre = (evenement, id) =>
     {
-        if (!$document_atelier)
+        const document = $document_atelier
+        if (!document)
             return
-        if (ajoute(evenement) && id !== 'root')
-            return $basculer_noeud($document_atelier, id)
-        $selectionner_noeud($document_atelier, id)
+        const ajout = evenement.ctrlKey || evenement.metaKey || $outil_atelier === 'ajout'
+        const ids   = $selection_edition?.document === document ? $selection_edition.ids.filter(autre => autre !== 'root') : []
+        if (evenement.shiftKey && id !== 'root')
+        {
+            const entrees = $arbre_visible($arbre_atelier, $arbre_plies).map(entree => entree.id).filter(autre => autre !== 'root')
+            const depart  = [ ancre_arbre?.document === document ? ancre_arbre.id : null, $selection_edition?.document === document ? $selection_edition.id : null ]
+                .map(autre => entrees.indexOf(autre)).find(rang => rang >= 0) ?? entrees.indexOf(id)
+            const arrivee = entrees.indexOf(id)
+            const plage   = entrees.slice(Math.min(depart, arrivee), Math.max(depart, arrivee) + 1)
+            $selectionner_noeuds(document, [ ...(ajout ? ids : []), ...plage ], id)
+            return montrer_selection()
+        }
+        ancre_arbre = { document, id }
+        if (ajout && id !== 'root')
+            return $basculer_noeud(document, id)
+        $selectionner_noeud(document, id)
         montrer_selection()
     }
 
@@ -2261,9 +2279,10 @@
     // ─── Outil ajout ─────────────────────────────────────────────────────────
 
     // Outil ajout, variante de l outil sélection : il en a tous les gestes, comme avec Maj
-    // maintenu (un clic sur un nœud, dans la toile ou l arborescence, l ajoute à la sélection
-    // ou l en retire, une zone glissée ajoute ses nœuds), et reste choisi jusqu à ce qu un autre
-    // outil le soit. Avec l outil sélection, Maj maintenu montre son curseur
+    // maintenu dans la toile (un clic sur un nœud l ajoute à la sélection ou l en retire, une
+    // zone glissée ajoute ses nœuds) et Ctrl dans l arborescence (voir $choisir_noeud_arbre), et
+    // reste choisi jusqu à ce qu un autre outil le soit. Avec l outil sélection, Maj maintenu
+    // montre son curseur
     const selectionne = (outil = $outil_atelier) => outil === 'selection' || outil === 'ajout'
 
     const ajoute = (evenement) => !!evenement?.shiftKey || $outil_atelier === 'ajout'
