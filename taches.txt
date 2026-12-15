@@ -9,10 +9,6 @@ Tâches :
 - ajouter aux nœuds la transform origin
 - ajouter aux nœuds les inversions
 - ajouter une touche à enfoncer pour ignorer la grille lors des placements et dépacements
-- pour les boîtes, on ne voit que la partie extérieure du contour tant qu'on a pas actualisé
-- les outils de créations devraient dès le début du glissement placer le premier coin sur un point de la grille
-- pour les actions sur toute la barre de titre d'une rubrique, il faut cliquer deux fois pour que ça fonctionne (par exemple pour ajouter une première peinture)
-- il reste le déplacement d'un noeud dans son parent à disposition automatique qui n'a pas le même aspect que le déplacement d'un autre noeud dans ce parent à disposition automatique
 
 Tâches dépendantes :
 - quand les étiquettes existeront : dans le signalement d'un thème non indiqué (section-signalement.avec), choisir le thème parmi les étiquettes qui ont une limite d'âge ou un avertissement, et non plus le saisir en texte libre

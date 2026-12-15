@@ -47,6 +47,12 @@
     .rubrique.vide > .entete-rubrique:not(:hover) > :is(h3, .action-rubrique) {
         opacity: 0.5;
     }
+
+    /* Avec un clic sur toute la ligne, son titre et son icône le laissent passer : estompés
+       (opacité, même en transition), ils passeraient au-dessus de la boîte d action étendue */
+    .entete-rubrique:has(> .boite-action.etendue) > :not(.boite-action, .action-rubrique) {
+        pointer-events: none;
+    }
 ]
 
 # Rubrique à titre : sur la ligne du titre, une icône facultative (nom de son modèle) et, tout à

@@ -518,12 +518,21 @@
         display: none;
     }
 
+    /* Cadre d une zone tracée par un outil de création (voir placer_trace) : ses coins sont sur
+       la grille, et il glisse d un point à l autre. Son contenu est la zone, son contour autour
+       d elle, comme celui du cadre de sélection qui le remplace (voir relayer_cadre_trace) */
     .page-atelier .trace-outil {
         position: absolute;
         z-index: 1;
         pointer-events: none;
 
+        box-sizing: content-box;
+        margin: -0.125rem;
         border: 0.125rem solid var(--c-vif);
+
+        transition-property: left, top, width, height;
+        transition-duration: calc(var(--d-animation) / 4);
+        transition-timing-function: ease-out;
     }
 
     /* Contour de l ellipse tracée, dans son cadre (voir placer_trace) */
@@ -2207,17 +2216,20 @@
         evenement.stopPropagation()
         $quitter_texte(plan)
 
+        const conteneur = evenement.target.closest('.noeud.en-edition[data-type="boite"]')
+        const appui     = { x: evenement.clientX, y: evenement.clientY }
         trace = {
             plan,
             type      : $outil_atelier,
-            conteneur : evenement.target.closest('.noeud.en-edition[data-type="boite"]'),
+            conteneur,
             id        : evenement.pointerId,
-            depart    : { x: evenement.clientX, y: evenement.clientY },
+            appui,
+            depart    : caler_point_trace(plan, conteneur, appui),
             maj       : evenement.shiftKey,
             cadre     : null
         }
-        trace.pointeur = trace.depart
-        trace.actuel   = trace.depart
+        trace.pointeur = appui
+        trace.actuel   = appui
         window.addEventListener('pointermove', sur_mouvement_trace)
         window.addEventListener('pointerup', sur_relache_trace)
         window.addEventListener('pointercancel', sur_relache_trace)
@@ -2225,20 +2237,42 @@
         window.addEventListener('keyup', suivre_maj_trace)
     }
 
-    const glisse = () => Math.hypot(trace.actuel.x - trace.depart.x, trace.actuel.y - trace.depart.y) > SEUIL_GLISSER
+    // Les coins d une zone tracée sont sur des points de la grille de son parent (un pixel
+    // entier de la toile, ou de la boîte la plus profonde sous l appui, même tournée) : le
+    // premier dès l appui, le second à chaque mouvement (le cadre glisse d un point à l autre,
+    // voir trace-outil) ; le cadre est celui du nœud tracé. Un point de l écran
+    const caler_point_trace = (plan, conteneur, appui) =>
+    {
+        if (!conteneur)
+        {
+            const point = point_plan(plan, appui.x, appui.y)
+            return ecran_plan(plan, { x: Math.round(point.x), y: Math.round(point.y) })
+        }
+        const point   = point_boite(conteneur, appui.x, appui.y)
+        const rect    = conteneur.getBoundingClientRect()
+        const zoom    = $echelle_ecran(conteneur)
+        const taille  = $taille_noeud(conteneur)
+        const radians = angle_ecran($document_atelier, conteneur) * Math.PI / 180
+        const ecart   = tourner((Math.round(point.x) - taille.largeur / 2) * zoom, (Math.round(point.y) - taille.hauteur / 2) * zoom, radians)
+        return { x: rect.left + rect.width / 2 + ecart.x, y: rect.top + rect.height / 2 + ecart.y }
+    }
+
+    // Le glisser commence quand le pointeur s éloigne assez de l appui (et non des coins calés)
+    const glisse = () => Math.hypot(trace.pointeur.x - trace.appui.x, trace.pointeur.y - trace.appui.y) > SEUIL_GLISSER
 
     // Avec Maj, la zone tracée est carrée (ratio 1 : 1) : le coin opposé au départ s éloigne
     // autant sur les deux axes, du plus grand écart avec le pointeur, et le cadre montre sa
     // diagonale en pointillés, qui apparaît et s efface en fondu
     const coin_trace = () =>
     {
-        const { depart, pointeur } = trace
+        const { plan, conteneur, depart } = trace
+        const pointeur = caler_point_trace(plan, conteneur, trace.pointeur)
         if (!trace.maj)
             return pointeur
         const dx   = pointeur.x - depart.x
         const dy   = pointeur.y - depart.y
         const cote = Math.max(Math.abs(dx), Math.abs(dy))
-        return { x: depart.x + (Math.sign(dx) || 1) * cote, y: depart.y + (Math.sign(dy) || 1) * cote }
+        return caler_point_trace(plan, conteneur, { x: depart.x + (Math.sign(dx) || 1) * cote, y: depart.y + (Math.sign(dy) || 1) * cote })
     }
 
     const placer_trace = () =>
@@ -2435,7 +2469,8 @@
             }
         })
         $outil_atelier = 'selection'
-        selectionner_apres_affichage(document, id)
+        // Seul un texte attend son éditeur, pour être mis en édition
+        selectionner_apres_affichage(document, id, type === 'texte')
         garder_cadre_trace(cadre, document, id)
     }
 
@@ -2498,7 +2533,7 @@
             proprietes.positionne = true
         const id = document.add({ type: 'forme', parent, properties: proprietes })
         $outil_atelier = 'selection'
-        selectionner_apres_affichage(document, id)
+        selectionner_apres_affichage(document, id, false)
         return id
     }
 

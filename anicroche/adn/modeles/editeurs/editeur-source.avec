@@ -40,9 +40,16 @@
 
     // Arbre affiché : la copie JSON sans ses textes (ils s éditent dans leur Y.XmlFragment). Les
     // éditeurs ne sont reconstruits que si la structure change, jamais à la frappe ; un réglage
-    // modifié ne fait que restyler son nœud (voir $style_noeud)
+    // modifié ne fait que restyler son nœud (voir $style_noeud). Les textes sont les propriétés
+    // rich_text du schéma : une liste vide (tracés, peintures) a la forme d un texte riche vide,
+    // et doit rester (un nœud qui a des tracés, même aucun, a son calque des tracés)
+    const texte_riche = (noeud, clef, valeur) =>
+    {
+        const propriete = schema?.nodes?.[noeud.type]?.properties?.[clef]
+        return propriete ? propriete.type === 'rich_text' : !!$textes_riches({ valeur }).length
+    }
     const sans_textes = (noeud) => Object.fromEntries(Object.entries(noeud)
-        .filter(([ clef, valeur ]) => clef === 'children' || !$textes_riches({ valeur }).length)
+        .filter(([ clef, valeur ]) => clef === 'children' || !texte_riche(noeud, clef, valeur))
         .map(([ clef, valeur ]) => [ clef, clef === 'children' ? valeur.map(sans_textes) : valeur ]))
     // La source d un aperçu en fait partie : il montre alors un autre document
     const structure = (noeud) => [ noeud.id, noeud.type, noeud.type === 'apercu' ? noeud.source ?? '' : null, (noeud.children ?? []).map(structure) ]
