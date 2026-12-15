@@ -4,18 +4,25 @@
     // d un quart de tour dans le sens des aiguilles d une montre, debout et côte à côte pour
     // une horizontale (le premier trait à droite). Dans le repère du groupe, x est l axe
     // secondaire (vers le bas une fois tourné) et y l axe principal. Sur l axe secondaire,
-    // chaque trait s aligne dans une boîte de 12 pixels au centre de l icône : au début, au
-    // centre ou à la fin, ou étiré sur toute la boîte. Sur l axe principal, ils se suivent à
-    // 4 pixels d écart, ou, répartis, chacun au centre d une case de la grille des alignements
-    // (choix-grille) : à la hauteur d une case pour une verticale (--h-case-choix), à sa
-    // largeur pour une horizontale (--l-case-choix), tailles qui ne s animent pas avec le fond
-    // (sans quoi la transition des traits viserait une taille encore en mouvement, puis en
-    // reprendrait une seconde à la fin de celle du fond). Le trait est un segment
-    // d un pixel, allongé par scale : son épaisseur ne change pas (vector-effect), et toute
-    // sa place passe par transform, qui s anime d un état à l autre
+    // chaque trait s aligne dans une boîte de 14 pixels au centre de l icône : au début, au
+    // centre ou à la fin ; étiré, l icône couvre les trois cases de l axe secondaire et les
+    // traits vont de la boîte de la première à celle de la dernière. Sur l axe principal, ils
+    // se suivent à 6 pixels d écart, ou, répartis, chacun au centre d une case de la grille des
+    // alignements (choix-grille). La taille d une case vient de --l-case-choix (largeur) et
+    // --h-case-choix (hauteur), qui ne s animent pas avec le fond (sans quoi la transition des
+    // traits viserait une taille encore en mouvement, puis en reprendrait une seconde à la fin
+    // de celle du fond). Un trait est un rectangle arrondi, de l épaisseur et aux bouts ronds
+    // d un tracé (règle path d index) : sa longueur, qui peut dépendre de la taille des cases,
+    // passe par sa largeur, et sa place par transform, qui s animent d un état à l autre
     const LONGUEURS_TRAITS = [ 10, 14, 6 ]
     const BOITE_TRAITS     = 14
     const ECART_TRAITS     = 6
+    const EPAISSEUR_TRAITS = 2
+
+    // Taille d une case sur un axe du groupe (secondaire ou principal), selon la direction
+    const case_axe = (direction, axe) => (direction === 'horizontale') === (axe === 'secondaire')
+        ? 'var(--h-case-choix)'
+        : 'var(--l-case-choix)'
 
     $rotation_alignement = (alignement) =>
         `transform: translate(50%, 50%) rotate(${alignement?.direction === 'horizontale' ? 90 : 0}deg)`
@@ -23,12 +30,19 @@
     $transformation_trait = (rang, alignement) =>
     {
         const { direction, secondaire, reparti } = alignement ?? {}
-        const longueur = secondaire === 'etire' ? BOITE_TRAITS : LONGUEURS_TRAITS[rang]
-        const marge    = (BOITE_TRAITS - longueur) / 2
+        const etire    = secondaire === 'etire'
+        const longueur = etire
+            ? `calc(2 * ${case_axe(direction, 'secondaire')} + ${BOITE_TRAITS + EPAISSEUR_TRAITS}px)`
+            : `${LONGUEURS_TRAITS[rang] + EPAISSEUR_TRAITS}px`
+        const marge    = etire ? 0 : (BOITE_TRAITS - LONGUEURS_TRAITS[rang]) / 2
         const decalage = { debut: -marge, fin: marge }[secondaire] ?? 0
         const suite    = rang - 1
-        const ecart    = reparti ? `var(${direction === 'horizontale' ? '--l-case-choix' : '--h-case-choix'})` : `${ECART_TRAITS}px`
-        return `transform: translate(${decalage}px, calc(${suite} * ${ecart})) scale(${longueur}, 1)`
+        const ecart    = reparti ? case_axe(direction, 'principal') : `${ECART_TRAITS}px`
+        return [
+            `width: ${longueur}`,
+            `x: calc(${longueur} / -2)`,
+            `transform: translate(${decalage}px, calc(${suite} * ${ecart}))`
+        ].join('; ')
     }
 ]
 
@@ -40,30 +54,36 @@
         overflow: visible;
     }
 
-    .icone-alignement g,
-    .icone-alignement path {
+    .icone-alignement g {
         transform-box: view-box;
         transform-origin: 0 0;
 
         transition: transform var(--d-animation);
     }
 
-    .icone-alignement path {
-        vector-effect: non-scaling-stroke;
+    .icone-alignement rect {
+        y: -0.0625rem;
+        height: 0.125rem;
+        rx: 0.0625rem;
 
-        transition: transform var(--d-animation), stroke var(--d-animation);
+        fill: var(--c-flux);
+        transform-box: view-box;
+        transform-origin: 0 0;
+
+        transition: transform var(--d-animation), width var(--d-animation), x var(--d-animation), fill var(--d-animation);
     }
 ]
 
 # Alignement des enfants d une disposition, en trois traits qui se déplacent d un état à
 # l autre : $alignement, { direction (verticale ou horizontale), secondaire (debut, centre,
-# fin ou etire), reparti (vrai pour une icône qui couvre les trois cases de l axe principal :
-# un trait par case, d après --l-case-choix et --h-case-choix) }. Ce qui sort de
+# fin, ou etire pour une icône qui couvre les trois cases de l axe secondaire : des traits qui
+# les traversent), reparti (vrai pour une icône qui couvre les trois cases de l axe principal :
+# un trait par case) }, d après --l-case-choix et --h-case-choix. Ce qui sort de
 # l icône reste visible ; à la taille voulue par son conteneur, sinon de 16 pixels
 @args [$alignement]
 
 <svg .icone .icone-alignement>
     <g style="$rotation_alignement($alignement)">
-        <path d="M-0.5 0H0.5" style="$transformation_trait(0, $alignement)">
-        <path d="M-0.5 0H0.5" style="$transformation_trait(1, $alignement)">
-        <path d="M-0.5 0H0.5" style="$transformation_trait(2, $alignement)">
+        <rect style="$transformation_trait(0, $alignement)">
+        <rect style="$transformation_trait(1, $alignement)">
+        <rect style="$transformation_trait(2, $alignement)">

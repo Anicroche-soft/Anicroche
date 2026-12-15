@@ -433,7 +433,7 @@
     }
 ]
 
-# Réglages des nœuds sélectionnés dans l éditeur ($selection_edition et $version_edition, voir
+# Réglages des nœuds sélectionnés dans l éditeur ($selection_edition et $version_reglages, voir
 # section-edition-anicroche), dans le panneau latéral ou dans le tiroir : seuls ceux dont dispose
 # son type, et que son format n impose pas. Chaque modification s écrit dans le document, partagée
 # en direct et annulable comme les autres
@@ -585,10 +585,11 @@
 
     // Alignements des enfants dans la grille 3 × 3 (choix-grille) d une disposition verticale ou
     // horizontale : l axe principal (celui de la direction) en lignes pour une verticale, en
-    // colonnes pour une horizontale, l axe secondaire dans l autre sens. Seul réparti (sur l axe
-    // principal, dans le sens de la disposition) choisit toute une ligne ou une colonne ; étiré
-    // (secondaire) se montre au début de son axe, avec ses traits étirés. Les cases choisies
-    // portent une seule icône (icone-alignement), qui les suit d un choix à l autre.
+    // colonnes pour une horizontale, l axe secondaire dans l autre sens. Réparti (sur l axe
+    // principal, dans le sens de la disposition) choisit toute une ligne ou une colonne, et
+    // étiré (sur l axe secondaire) toute celle de l autre sens ; les deux ensemble, toute la
+    // grille. Les cases choisies portent une seule icône (icone-alignement), qui les suit d un
+    // choix à l autre.
     // alignement : { cases, selection, icone : { direction, secondaire, reparti }, position(rang) :
     // { principal, secondaire } }, null sans grille (disposition libre, directions différentes
     // d un nœud à l autre) ; ecart_principal, l écart de l axe principal (son menu propose Auto,
@@ -606,8 +607,8 @@
         if (reglages.libre || !disponibles.alignement_principal || !disponibles.alignement_secondaire || !reglages.ecart_principal)
             return reglages
 
-        // Places choisies sur un axe : [ début, nombre ], toutes pour réparti
-        const places = (valeur) => valeur === 'reparti' ? [ 0, 3 ] : valeur === 'etire' ? [ 0, 1 ] : POSITIONS.includes(valeur) ? [ POSITIONS.indexOf(valeur), 1 ] : null
+        // Places choisies sur un axe : [ début, nombre ], toutes pour réparti et étiré
+        const places = (valeur) => [ 'reparti', 'etire' ].includes(valeur) ? [ 0, 3 ] : POSITIONS.includes(valeur) ? [ POSITIONS.indexOf(valeur), 1 ] : null
         const principal  = places(valeurs.alignement_principal)
         const secondaire = places(valeurs.alignement_secondaire)
         const verticale  = direction === 'verticale'
@@ -1781,20 +1782,25 @@
     }
 
     // Grille des alignements : un clic choisit la case sur les deux axes ; Maj et un clic (ou
-    // une flèche) sur une case non choisie de la même ligne ou colonne que la case choisie,
-    // dans le sens de la disposition, l étend à toute cette ligne ou colonne (répartie), et
-    // sinon agit comme un clic ; un double clic répartit aussi
+    // une flèche) sur une case non choisie étend le choix sur chaque axe où elle s en écarte :
+    // dans le sens de la disposition, à toute la ligne ou la colonne (réparti), dans l autre
+    // sens, à toute celle de l axe secondaire (étiré), et en diagonale, aux deux (toute la
+    // grille) ; sur une case choisie, il agit comme un clic. Un double clic répartit aussi
     $choisir_alignement = (rang, evenement) =>
     {
         const alignement = $reglages_panneau?.alignement
         if (!alignement)
             return
         const { principal, secondaire } = alignement.position(rang)
-        // Étiré se montre au début de son axe : il y reste en répartissant
         const { alignement_principal: actuel_principal, alignement_secondaire: actuel_secondaire } = $reglages_panneau.valeurs
-        const secondaire_affiche = actuel_secondaire === 'etire' ? 'debut' : actuel_secondaire
-        if (evenement.shiftKey && secondaire_affiche === secondaire && ![ principal, 'reparti' ].includes(actuel_principal))
-            return regler({ alignement_principal: 'reparti' })
+        const reparti = actuel_principal === 'reparti'
+        const etire   = actuel_secondaire === 'etire'
+        const etendus = evenement.shiftKey ? {
+            ...(!reparti && principal !== actuel_principal ? { alignement_principal: 'reparti' } : {}),
+            ...(!etire && secondaire !== actuel_secondaire ? { alignement_secondaire: 'etire' } : {})
+        } : {}
+        if (Object.keys(etendus).length)
+            return regler(etendus)
         regler({ alignement_principal: principal, alignement_secondaire: secondaire })
     }
 
@@ -1985,7 +1991,7 @@
     }
 ]
 
-$reglages_panneau = $lire_reglages($selection_edition, $version_edition)
+$reglages_panneau = $lire_reglages($selection_edition, $version_reglages)
 $rayon_forme      = $lire_rayon_forme($reglages_panneau, $points_choisis_forme)
 $texte_panneau    = $lire_texte($texte_actif, $version_texte, $selection_edition)
 $rangs_peintures  = $rangs_de($reglages_panneau, 'peintures')

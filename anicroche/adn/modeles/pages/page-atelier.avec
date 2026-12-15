@@ -535,6 +535,12 @@
         transition-timing-function: ease-out;
     }
 
+    /* Sans aimant, ou après un saut de plus d une case, il suit le pointeur (voir placer_trace) */
+    .page-atelier .trace-outil.suit-pointeur {
+        transition-property: none;
+    }
+
+
     /* Contour de l ellipse tracée, dans son cadre (voir placer_trace) */
     .page-atelier .trace-outil > .forme-trace {
         position: absolute;
@@ -801,6 +807,20 @@
 
     .page-atelier .barre-actions-atelier > button {
         border-radius: 0.1875rem;
+    }
+
+    /* Actions de la carte de droite : leur barre au centre, comme celle de la carte de gauche */
+    .page-atelier .actions-droite > .barre-actions-atelier {
+        grid-column: 2;
+    }
+
+    /* Aimant activé : son icône en --c-moins, en transition */
+    .page-atelier .barre-actions-atelier > .bouton-aimant[aria-pressed="true"] {
+        --c-flux: var(--c-moins);
+    }
+
+    .page-atelier .barre-actions-atelier > .bouton-aimant path {
+        transition: stroke var(--d-animation);
     }
 
     .page-atelier .barre-actions-atelier > button:disabled {
@@ -2191,6 +2211,67 @@
     // Au-delà de ce déplacement (en pixels de l écran), un appui devient un glisser
     const SEUIL_GLISSER = 4
 
+    // ─── Aimant ──────────────────────────────────────────────────────────────
+
+    // Aimant ($aimant_atelier, basculé par son bouton en haut de la carte de droite, ou de la
+    // barre des actions sur petit écran) : les placements, déplacements, créations et
+    // redimensionnements se calent sur la grille des pixels de la toile (la demi-unité pour les
+    // points des formes, le degré pour les rotations). Ctrl (⌘ sur macOS) tenu inverse le
+    // choix, même au milieu d un geste, qui se recale aussitôt (voir suivre_commande) ; sans
+    // aimant, les valeurs sont gardées au centième
+    $aimant_atelier = true
+    let commande_tenue = false
+
+    const aimante = () => $aimant_atelier !== commande_tenue
+
+    $basculer_aimant = () => { $aimant_atelier = !$aimant_atelier }
+    $aimant_presse   = () => String($aimant_atelier)
+    $titre_aimant    = "Aimant : caler les placements, les tailles et les rotations sur la grille (Ctrl ou ⌘ maintenu inverse ce choix)"
+
+    // Valeur calée sur la grille (pas : 1, ou 0,5 pour les points des formes), au centième sans
+    // aimant
+    const grille = (valeur, pas = 1) => aimante() ? Math.round(valeur / pas) * pas : centieme(valeur)
+
+    // Ctrl ou ⌘ enfoncé ou relâché (ou lu sur un événement du pointeur, une touche relâchée
+    // hors de la fenêtre) : le geste en cours reprend son dernier mouvement, recalé ; les
+    // copies portées et la plume se recalent à l image suivante
+    const suivre_commande = (evenement) =>
+    {
+        const tenue = evenement.type === 'blur' ? false
+            : evenement.type.startsWith('key') && [ 'Control', 'Meta' ].includes(evenement.key) ? evenement.type === 'keydown'
+            : !!(evenement.ctrlKey || evenement.metaKey)
+        if (tenue === commande_tenue)
+            return
+        commande_tenue = tenue
+        if (trace)
+            placer_trace()
+        if (geste?.dernier)
+            sur_mouvement_poignee({ ...geste.dernier, shiftKey: !!geste.maj })
+        if (deplacement?.dernier && vue_glissee?.etat !== deplacement)
+            sur_mouvement_deplacement(deplacement.dernier)
+        if (edition?.glisser?.dernier && vue_glissee?.etat !== edition.glisser)
+            sur_mouvement_points(edition.glisser.dernier)
+    }
+
+    // Dernier mouvement d un pointeur, rejouable (voir suivre_commande)
+    const mouvement = (evenement) => ({
+        type      : 'pointermove',
+        pointerId : evenement.pointerId,
+        clientX   : evenement.clientX,
+        clientY   : evenement.clientY,
+        shiftKey  : evenement.shiftKey,
+        movementX : 0,
+        movementY : 0
+    })
+
+    // Le pointeur a-t-il sauté plus d une case de la grille (de cette taille à l écran) depuis
+    // son dernier mouvement : ce qu une transition fait glisser case par case le suit alors
+    // sans délai, pour ne pas prendre de retard dans un grand mouvement
+    const saut_pointeur = (avant, apres, taille_case) =>
+        !!avant && Math.max(Math.abs(apres.x - avant.x), Math.abs(apres.y - avant.y)) > taille_case
+
+    // ─── Tracés des outils de création ───────────────────────────────────────
+
     let trace = null
 
     const finir_trace = () =>
@@ -2237,7 +2318,7 @@
         window.addEventListener('keyup', suivre_maj_trace)
     }
 
-    // Les coins d une zone tracée sont sur des points de la grille de son parent (un pixel
+    // Avec l aimant, les coins d une zone tracée sont sur des points de la grille de son parent (un pixel
     // entier de la toile, ou de la boîte la plus profonde sous l appui, même tournée) : le
     // premier dès l appui, le second à chaque mouvement (le cadre glisse d un point à l autre,
     // voir trace-outil) ; le cadre est celui du nœud tracé. Un point de l écran
@@ -2246,14 +2327,14 @@
         if (!conteneur)
         {
             const point = point_plan(plan, appui.x, appui.y)
-            return ecran_plan(plan, { x: Math.round(point.x), y: Math.round(point.y) })
+            return ecran_plan(plan, { x: grille(point.x), y: grille(point.y) })
         }
         const point   = point_boite(conteneur, appui.x, appui.y)
         const rect    = conteneur.getBoundingClientRect()
         const zoom    = $echelle_ecran(conteneur)
         const taille  = $taille_noeud(conteneur)
         const radians = angle_ecran($document_atelier, conteneur) * Math.PI / 180
-        const ecart   = tourner((Math.round(point.x) - taille.largeur / 2) * zoom, (Math.round(point.y) - taille.hauteur / 2) * zoom, radians)
+        const ecart   = tourner((grille(point.x) - taille.largeur / 2) * zoom, (grille(point.y) - taille.hauteur / 2) * zoom, radians)
         return { x: rect.left + rect.width / 2 + ecart.x, y: rect.top + rect.height / 2 + ecart.y }
     }
 
@@ -2303,6 +2384,8 @@
         }
         const { depart, actuel, cadre } = trace
         const boite = trace.plan.parentElement.getBoundingClientRect()
+        // Sans aimant, ou après un saut de plus d une case, il suit le pointeur sans glisser
+        cadre.classList.toggle('suit-pointeur', !aimante() || !!trace.saut)
         Object.assign(cadre.style, {
             left   : `${Math.min(depart.x, actuel.x) - boite.left}px`,
             top    : `${Math.min(depart.y, actuel.y) - boite.top}px`,
@@ -2339,7 +2422,9 @@
     {
         if (evenement.pointerId !== trace?.id)
             return
-        trace.pointeur = { x: evenement.clientX, y: evenement.clientY }
+        const pointeur = { x: evenement.clientX, y: evenement.clientY }
+        trace.saut     = saut_pointeur(trace.pointeur, pointeur, trace.conteneur ? $echelle_ecran(trace.conteneur) : zoom_plan(trace.plan))
+        trace.pointeur = pointeur
         trace.maj      = evenement.shiftKey
         placer_trace()
     }
@@ -2386,12 +2471,20 @@
         return dedans.slice(0, Math.max(0, Math.min(accueil.max_children ?? Infinity, restants)))
     }
 
-    // Taille d une zone tracée, en pixels entiers du document (au moins 1) ; carrée, ses deux
-    // côtés égaux malgré les arrondis
+    // Le type de nœud a-t-il un alignement secondaire à choisir (non imposé par le format)
+    const alignable = (document, type) =>
+    {
+        const propriete = document.trame.schema.nodes[type]?.properties?.alignement_secondaire
+        return !!propriete && (propriete.fixed ?? null) === null && propriete.values?.includes('debut')
+    }
+
+    // Taille d une zone tracée (au moins 1), au centième : ses coins ont été calés chacun selon
+    // l aimant à son tracé (voir caler_point_trace), et ne le sont pas de nouveau ; carrée, ses
+    // deux côtés égaux malgré les arrondis
     const cotes_trace = (a, b, carre) =>
     {
-        const largeur = Math.max(1, Math.round(Math.abs(b.x - a.x)))
-        const hauteur = Math.max(1, Math.round(Math.abs(b.y - a.y)))
+        const largeur = Math.max(1, centieme(Math.abs(b.x - a.x)))
+        const hauteur = Math.max(1, centieme(Math.abs(b.y - a.y)))
         return carre ? { largeur: Math.max(largeur, hauteur), hauteur: Math.max(largeur, hauteur) } : { largeur, hauteur }
     }
 
@@ -2421,7 +2514,7 @@
         const point  = (x, y) => parent === 'root' ? point_plan(plan, x, y) : point_boite(conteneur, x, y)
         const a      = point(depart.x, depart.y)
         const b      = point(actuel.x, actuel.y)
-        const proprietes = libre ? { x: Math.round(Math.min(a.x, b.x)), y: Math.round(Math.min(a.y, b.y)) } : {}
+        const proprietes = libre ? { x: centieme(Math.min(a.x, b.x)), y: centieme(Math.min(a.y, b.y)) } : {}
         if (glisser)
         {
             const taille = cotes_trace(a, b, carre)
@@ -2434,6 +2527,11 @@
         }
         if (type === 'texte')
             proprietes.peintures = peinture_texte(document, parent)
+        // Une boîte tracée aligne ses enfants en haut à gauche (au début sur les deux axes), et
+        // non étirés comme le voudrait le schéma (dont la valeur par défaut, jamais écrite dans
+        // les documents, garde les boîtes existantes étirées)
+        if (alignable(document, type))
+            proprietes.alignement_secondaire = 'debut'
         // Un aperçu montre d abord la première toile qu il peut montrer
         if (type === 'apercu')
             proprietes.source = $sources_permises()[0]?.stable ?? ''
@@ -2464,8 +2562,8 @@
                 document.move(noeud.id, id)
                 if (carte.has('positionne'))
                     carte.delete('positionne')
-                carte.set('x', Math.round(x - proprietes.x))
-                carte.set('y', Math.round(y - proprietes.y))
+                carte.set('x', centieme(x - proprietes.x))
+                carte.set('y', centieme(y - proprietes.y))
             }
         })
         $outil_atelier = 'selection'
@@ -2523,8 +2621,8 @@
         const b       = fin ? point(fin.x, fin.y) : { x: a.x + TAILLE_FORME_FERMEE, y: a.y + TAILLE_FORME_FERMEE }
         const { largeur, hauteur } = cotes_trace(a, b, carre)
         const proprietes = {
-            x : Math.round(Math.min(a.x, b.x)),
-            y : Math.round(Math.min(a.y, b.y)),
+            x : centieme(Math.min(a.x, b.x)),
+            y : centieme(Math.min(a.y, b.y)),
             largeur,
             hauteur,
             ...proprietes_forme_tracee(type, largeur, hauteur)
@@ -2621,7 +2719,40 @@
         return (Number.isFinite(duree) ? duree : 0) / 4
     }
 
-    const caler = (valeur) => Math.round(valeur * 2) / 2
+    const caler = (valeur) => grille(valeur, 0.5)
+
+    // Glissement d une place calée vers la nouvelle, à l écran : etat ({} au départ) garde la
+    // place visée dans la toile (cible), celle qui est affichée à l écran (affiche) et celle du
+    // pointeur, non calée (brut). Sur la cible, qu il suit sans délai (la vue qui bouge) ;
+    // quand elle change, seul son écart au pointeur glisse, de celui qui était affiché au
+    // nouveau, sur chaque axe séparément, d autant plus vite que son saut sur cet axe est court
+    // (voir duree_calage) : case par case, il glisse d une case à l autre, et dans un grand
+    // mouvement, il suit le pointeur, sans prendre de retard (l écart reste dans une case).
+    // Inactif (sans aimant, ou une place qui ne se cale pas), il la suit sans glisser
+    const glisser_place = (etat, cible, ecran, brut, actif = aimante()) =>
+    {
+        const maintenant = performance.now()
+        const reste      = (axe) =>
+        {
+            const glissement = etat[axe]
+            const avance     = glissement?.duree ? Math.min(1, (maintenant - glissement.debut) / glissement.duree) : 1
+            return glissement ? glissement.ecart * (1 - avance) ** 3 : 0
+        }
+        for (const axe of [ 'x', 'y' ])
+        {
+            if (!actif || !etat.cible)
+                etat[axe] = null
+            else if (Math.abs(etat.cible[axe] - cible[axe]) > 1e-3)
+            {
+                const ecart = (etat.affiche[axe] - etat.brut[axe]) - (ecran[axe] - brut[axe])
+                etat[axe] = { ecart, debut: maintenant, duree: duree_calage() * Math.min(1, Math.abs(ecart) / ECART_CALAGE) }
+            }
+        }
+        etat.cible   = cible
+        etat.brut    = brut
+        etat.affiche = { x: ecran.x + reste('x'), y: ecran.y + reste('y') }
+        return etat.affiche
+    }
 
     // Point de la toile (en pixels du document, voir point_plan) à l écran
     const ecran_plan = (plan, point) =>
@@ -2692,6 +2823,9 @@
     const ronde_segment = (segment, t0) =>
     {
         const depart  = point_segment(segment, t0)
+        // Sans aimant, au plus près, tel quel
+        if (!aimante())
+            return { t: t0, point: depart }
         let   trouve  = null
         for (const axe of [ 'x', 'y' ])
             for (const cible of [ Math.floor(depart[axe] * 2) / 2, Math.ceil(depart[axe] * 2) / 2 ])
@@ -3391,6 +3525,7 @@
         const glisser = edition?.glisser
         if (!glisser || evenement.pointerId !== glisser.pointeur)
             return
+        glisser.dernier = mouvement(evenement)
         evenement = suivre_vue_glissee(glisser, evenement, (ecart) =>
         {
             glisser.ecran = decaler_point(glisser.ecran, ecart)
@@ -4136,11 +4271,9 @@
         action()
     }
 
-    // Point d aperçu de la plume, à l écran, à chaque image : sur sa cible dans la toile, qu il
-    // suit sans délai (la vue qui bouge, le pointeur qui reste dans la même demi-unité). Quand sa
-    // cible change, il part de là où il était et la rejoint sur chaque axe séparément, d autant
-    // plus vite que son saut sur cet axe est court (voir duree_calage) ; null quand la plume
-    // n est pas prise, ou hors de la toile
+    // Point d aperçu de la plume, à l écran, à chaque image : sur sa cible dans la toile, vers
+    // laquelle il glisse quand elle change (voir glisser_place) ; null quand la plume n est pas
+    // prise, ou hors de la toile
     const placer_apercu_plume = (element) =>
     {
         const plume = $outil_atelier === 'plume' || (!!element && $sous_outil_forme === 'plume')
@@ -4148,27 +4281,9 @@
         if (!plume || !plan?.isConnected || plan.classList.contains('espace') || plan.classList.contains('deplacement') || edition?.glisser || edition?.tirage)
             return apercu_plume = null
         const { toile, point } = cible_plume(plan, pointeur_plume.x, pointeur_plume.y, pointeur_plume.maj)
-        const ecran      = ecran_plan(plan, toile)
-        const maintenant = performance.now()
-        const reste      = (axe) =>
-        {
-            const glissement = apercu_plume?.[axe]
-            const avance     = glissement?.duree ? Math.min(1, (maintenant - glissement.debut) / glissement.duree) : 1
-            return glissement ? glissement.ecart * (1 - avance) ** 3 : 0
-        }
-        if (!apercu_plume)
-            apercu_plume = { cible: toile, affiche: ecran, x: null, y: null }
-        else
-            for (const axe of [ 'x', 'y' ])
-            {
-                if (apercu_plume.cible[axe] === toile[axe])
-                    continue
-                const ecart = apercu_plume.affiche[axe] - ecran[axe]
-                apercu_plume[axe] = { ecart, debut: maintenant, duree: duree_calage() * Math.min(1, Math.abs(ecart) / ECART_CALAGE) }
-            }
-        apercu_plume.cible   = toile
-        apercu_plume.affiche = { x: ecran.x + reste('x'), y: ecran.y + reste('y') }
-        apercu_plume.point   = point
+        apercu_plume ??= {}
+        glisser_place(apercu_plume, toile, ecran_plan(plan, toile), { x: pointeur_plume.x, y: pointeur_plume.y })
+        apercu_plume.point = point
         return apercu_plume
     }
 
@@ -4832,7 +4947,7 @@
     const calage_deplacement = (document, plan, conteneur, x, y, etat = deplacement) =>
     {
         const nul = { x: 0, y: 0 }
-        if (!conteneur || !etat)
+        if (!conteneur || !etat || !aimante())
             return nul
         const { depart } = etat
         const membres = [ { id: etat.id, element: etat.element, rect: etat.rect, taille: etat.taille }, ...etat.suiveurs ]
@@ -4855,7 +4970,7 @@
         const c       = centre(meneur)
         const decale  = tourner(-taille.largeur / 2 * zoom, -taille.hauteur / 2 * zoom, angle_ecran(document, element) * Math.PI / 180)
         const coin    = point_plan(plan, c.x + decale.x, c.y + decale.y)
-        return { x: (Math.round(coin.x) - coin.x) * zoom, y: (Math.round(coin.y) - coin.y) * zoom }
+        return { x: (Math.round(coin.x) - coin.x) * zoom, y: (Math.round(coin.y) - coin.y) * zoom, cale: true }
     }
 
     const demarrer_deplacement = () =>
@@ -4909,6 +5024,7 @@
     {
         if (evenement.pointerId !== deplacement?.pointeur)
             return
+        deplacement.dernier = mouvement(evenement)
         evenement = suivre_vue_glissee(deplacement, evenement, (ecart) =>
         {
             deplacement.depart = decaler_point(deplacement.depart, ecart)
@@ -4946,7 +5062,10 @@
 
         // Les nœuds suivent le pointeur, calés (voir calage_deplacement), et leurs aperçus avec
         // eux, dans la boîte où ils iraient (voir placer_apercus_deplacement)
-        const calage = calage_contraint(evenement, calage_deplacement(document, deplacement.plan, conteneur, x, y), depart, x, y)
+        const brut   = calage_deplacement(document, deplacement.plan, conteneur, x, y)
+        const calage = calage_contraint(evenement, brut, depart, x, y)
+        deplacement.cale      = !!brut.cale
+        deplacement.calage    = calage
         deplacement.conteneur = conteneur
         deplacement.point     = { x, y }
         deplacement.ecart     = { x: x + calage.x - depart.x, y: y + calage.y - depart.y }
@@ -4963,8 +5082,13 @@
     {
         if (!deplacement?.demarre)
             return
-        const { document, plan } = deplacement
-        const ecart   = deplacement.ecart ?? { x: 0, y: 0 }
+        const { document, plan, depart } = deplacement
+        // Calés, les aperçus glissent d une place à l autre (voir glisser_place)
+        const vise    = { x: depart.x + (deplacement.ecart?.x ?? 0), y: depart.y + (deplacement.ecart?.y ?? 0) }
+        deplacement.glissement ??= {}
+        const calage  = deplacement.calage ?? { x: 0, y: 0 }
+        const affiche = glisser_place(deplacement.glissement, point_plan(plan, vise.x, vise.y), vise, { x: vise.x - calage.x, y: vise.y - calage.y }, !!deplacement.cale)
+        const ecart   = { x: affiche.x - depart.x, y: affiche.y - depart.y }
         const racine  = element_toile('root')
         const membres = [ deplacement, ...deplacement.suiveurs ]
         // Avant le premier mouvement (saisie au doigt), la boîte visée est son parent
@@ -6268,6 +6392,20 @@
     const placer_poignees = () =>
     {
         boucle = requestAnimationFrame(placer_poignees)
+        placer_atelier()
+    }
+
+    // Une modification du document restyle ses nœuds dans sa propre image (voir editeur-source),
+    // après celle de la boucle : l atelier se replace aussitôt, pour que les cadres, les poignées
+    // et les noms suivent le nœud dans la même image, et non une image après lui
+    $replacer_atelier = () =>
+    {
+        if (boucle)
+            placer_atelier()
+    }
+
+    const placer_atelier = () =>
+    {
         selectionner_toile_par_defaut()
         placer_noms()
         placer_guides()
@@ -6454,7 +6592,7 @@
     const coin_pour_centre = (membre, x, y, largeur, hauteur) =>
     {
         const point = membre.parent ? point_boite(membre.parent, x, y) : point_plan(geste.plan, x, y)
-        return { x: Math.round(point.x - largeur / 2), y: Math.round(point.y - hauteur / 2) }
+        return { x: grille(point.x - largeur / 2), y: grille(point.y - hauteur / 2) }
     }
 
     const mouvement_selection = (evenement) =>
@@ -6466,7 +6604,7 @@
         {
             const angle = Math.atan2(evenement.clientY - depart.y, evenement.clientX - depart.x)
             let degres  = (angle - geste.angle_depart) * 180 / Math.PI
-            degres = evenement.shiftKey ? Math.round(degres / 15) * 15 : Math.round(degres)
+            degres = evenement.shiftKey ? Math.round(degres / 15) * 15 : grille(degres)
             geste.boite = { ...depart, angle: degres }
             const radians = degres * Math.PI / 180
             document.doc.transact(() =>
@@ -6507,8 +6645,8 @@
                 if (!carte)
                     continue
                 const [ ex, ey, ax, ay ] = membre.quart ? [ fy, fx, etire_y, etire_x ] : [ fx, fy, etire_x, etire_y ]
-                const largeur = Math.max(1, Math.round(membre.largeur * ex))
-                const hauteur = Math.max(1, Math.round(membre.hauteur * ey))
+                const largeur = Math.max(1, grille(membre.largeur * ex))
+                const hauteur = Math.max(1, grille(membre.hauteur * ey))
                 if (ax)
                     $ecrire_reglages(carte, $taille_fixe('largeur', largeur))
                 if (ay)
@@ -6544,7 +6682,7 @@
         {
             const angle = Math.atan2(evenement.clientY - geste.centre.y, evenement.clientX - geste.centre.x)
             let degres  = geste.angle + (angle - geste.angle_depart) * 180 / Math.PI
-            degres = evenement.shiftKey ? Math.round(degres / 15) * 15 : Math.round(degres)
+            degres = evenement.shiftKey ? Math.round(degres / 15) * 15 : grille(degres)
             degres = modulo(degres)
             document.doc.transact(() => degres === 0 ? carte.delete('rotation') : carte.set('rotation', degres))
             return
@@ -6575,15 +6713,15 @@
             largeur = geste.largeur * rapport
             hauteur = geste.hauteur * rapport
         }
-        largeur = Math.max(1, Math.round(largeur))
-        hauteur = Math.max(1, Math.round(hauteur))
+        largeur = Math.max(1, grille(largeur))
+        hauteur = Math.max(1, grille(hauteur))
 
         // Le coin fixe (le milieu du côté opposé pour un côté) reste en place : nouveau centre,
         // puis coin en haut à gauche sans rotation
         if (geste.positionne)
         {
             const decale = tourner(sx * largeur / 2, sy * hauteur / 2, radians)
-            place = { x: Math.round(geste.fixe.x + decale.x - largeur / 2), y: Math.round(geste.fixe.y + decale.y - hauteur / 2) }
+            place = { x: grille(geste.fixe.x + decale.x - largeur / 2), y: grille(geste.fixe.y + decale.y - hauteur / 2) }
         }
         document.doc.transact(() =>
         {
@@ -7582,11 +7720,14 @@
         return { x: point.x - membre.taille.largeur / 2, y: point.y - membre.taille.hauteur / 2 }
     }
 
-    // Coordonnées arrondies au pixel, avec les décimales de celles du nœud copié
-    const garder_decimales = (coords, membre) => ({
-        x : centieme(Math.round(coords.x - membre.decimales.x) + membre.decimales.x),
-        y : centieme(Math.round(coords.y - membre.decimales.y) + membre.decimales.y)
-    })
+    // Coordonnées arrondies au pixel, avec les décimales de celles du nœud copié ; sans
+    // aimant, au centième
+    const garder_decimales = (coords, membre) => aimante()
+        ? {
+            x : centieme(Math.round(coords.x - membre.decimales.x) + membre.decimales.x),
+            y : centieme(Math.round(coords.y - membre.decimales.y) + membre.decimales.y)
+        }
+        : { x: centieme(coords.x), y: centieme(coords.y) }
 
     // Calage des copies, pour un pointeur en x, y : le décalage à l écran qui donne à la copie la
     // plus proche du pointeur (son centre), dans la boîte d arrivée, des coordonnées qui gardent
@@ -7612,7 +7753,7 @@
         const cible    = garder_decimales(coords, meneur)
         const zoom     = zoom_plan(plan)
         const angle    = conteneur.element ? angle_ecran(document, conteneur.element) : 0
-        return tourner((cible.x - coords.x) * zoom, (cible.y - coords.y) * zoom, angle * Math.PI / 180)
+        return { ...tourner((cible.x - coords.x) * zoom, (cible.y - coords.y) * zoom, angle * Math.PI / 180), cale: aimante() }
     }
 
     // Où vont les copies, d après le pointeur : la boîte qui les recevrait, et leur décalage à
@@ -7626,8 +7767,9 @@
             return { ecart: { x: 0, y: 0 }, conteneur: null, point: null }
         const { x, y }  = pointeur.maj ? aligner_forme(ancre, pointeur) : pointeur
         const conteneur = conteneur_copie(document, membres.map(membre => membre.copie.type), x, y)
-        const calage    = calage_contraint({ shiftKey: pointeur.maj }, calage_copies(conteneur, x, y, ancre), ancre, x, y)
-        return { ecart: { x: x + calage.x - ancre.x, y: y + calage.y - ancre.y }, conteneur, point: { x, y } }
+        const brut      = calage_copies(conteneur, x, y, ancre)
+        const calage    = calage_contraint({ shiftKey: pointeur.maj }, brut, ancre, x, y)
+        return { ecart: { x: x + calage.x - ancre.x, y: y + calage.y - ancre.y }, conteneur, point: { x, y }, calage, cale: !!brut.cale }
     }
 
     // À chaque image : les aperçus des copies suivent le pointeur (décalés à l écran de l écart
@@ -7641,7 +7783,15 @@
         const { document, plan, membres } = copie_portee
         if ($outil_atelier !== 'copie' || document !== $document_atelier || document.status === 'closed' || !plan.isConnected)
             return abandonner_copies()
-        const { ecart, conteneur, point } = visee_copies(pointeur_copie)
+        const visee   = visee_copies(pointeur_copie)
+        const { conteneur, point } = visee
+        // Calés, les aperçus glissent d une place à l autre (voir glisser_place)
+        const ancre   = ecran_plan(plan, copie_portee.ancre)
+        const vise    = { x: ancre.x + visee.ecart.x, y: ancre.y + visee.ecart.y }
+        copie_portee.glissement ??= {}
+        const calage  = visee.calage ?? { x: 0, y: 0 }
+        const affiche = glisser_place(copie_portee.glissement, point_plan(plan, vise.x, vise.y), vise, { x: vise.x - calage.x, y: vise.y - calage.y }, !!visee.cale)
+        const ecart   = { x: affiche.x - ancre.x, y: affiche.y - ancre.y }
         copie_portee.cible = conteneur?.element ?? null
         const racine = element_toile('root')
         // Celles qui iraient dans un flux, à la place de leur rotation, qu elles gardent (voir
@@ -8444,6 +8594,9 @@
         window.addEventListener('pointerout', oublier_pointeur_plume)
         window.addEventListener('keydown', suivre_maj_plume)
         window.addEventListener('keyup', suivre_maj_plume)
+        for (const type of [ 'keydown', 'keyup', 'pointerdown', 'pointermove' ])
+            window.addEventListener(type, suivre_commande, true)
+        window.addEventListener('blur', suivre_commande)
         window.addEventListener('pointermove', suivre_pointeur_copie)
         window.addEventListener('pointerdown', suivre_pointeur_copie, true)
         window.addEventListener('keydown', suivre_maj_copie)
@@ -8473,6 +8626,10 @@
         window.removeEventListener('pointerout', oublier_pointeur_plume)
         window.removeEventListener('keydown', suivre_maj_plume)
         window.removeEventListener('keyup', suivre_maj_plume)
+        for (const type of [ 'keydown', 'keyup', 'pointerdown', 'pointermove' ])
+            window.removeEventListener(type, suivre_commande, true)
+        window.removeEventListener('blur', suivre_commande)
+        commande_tenue = false
         window.removeEventListener('pointermove', suivre_pointeur_copie)
         window.removeEventListener('pointerdown', suivre_pointeur_copie, true)
         window.removeEventListener('keydown', suivre_maj_copie)
@@ -8502,6 +8659,7 @@
         finir_glisser_toile()
         finir_geste()
         cancelAnimationFrame(boucle)
+        boucle = null
         oublier_presences()
         poignees?.removeEventListener('wheel', relayer_molette)
         poignees = null
@@ -8593,6 +8751,10 @@ $puce  = creer
                             icone-fleche-retour-gauche
                         <button type="button" title="Rétablir (Ctrl + Y)" aria-label="Rétablir" [! $retablissable_atelier] ? disabled @click="$retablir_atelier()">
                             icone-fleche-retour-droite
+                        # Sur petit écran, sans carte de droite, l aimant rejoint ces actions
+                        @if [$format != grand]
+                            <button .bouton-aimant type="button" title="$titre_aimant" aria-label="Aimant" aria-pressed="$aimant_presse()" @click="$basculer_aimant()">
+                                icone-aimant
                     <span .etat-enregistrement role="status" title="$titre_enregistrement_atelier()" aria-label="$titre_enregistrement_atelier()">
                         icone-nuage [$enregistrement_atelier]
                 @if [$format = grand]
@@ -8600,6 +8762,11 @@ $puce  = creer
 
             @if [$format = grand]
                 <aside .carte-atelier .carte-droite .panneau-reglages data-garder-selection>
+                    # Actions de la toile, au centre, en face de celles de la carte de gauche
+                    <div .actions-atelier .actions-droite>
+                        <div .barre-actions-atelier>
+                            <button .bouton-aimant type="button" title="$titre_aimant" aria-label="Aimant" aria-pressed="$aimant_presse()" @click="$basculer_aimant()">
+                                icone-aimant
                     defilement [vertical]
                         reglages-noeud
                     pied-atelier

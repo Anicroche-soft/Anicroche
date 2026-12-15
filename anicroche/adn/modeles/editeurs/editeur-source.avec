@@ -99,32 +99,65 @@
         $arbre_atelier    = liste
     }
 
-    const restyler = (noeud, parent = null) =>
+    // Ce qui a été posé sur chaque élément d un nœud : son style, et pour une forme, un aperçu ou
+    // le nom d une boîte, ses réglages (sans enfants) ; un nœud qui n a pas changé n est pas
+    // touché : un geste sur une poignée modifie le document à chaque mouvement, et réécrire
+    // tous les nœuds (le style, puis la mesure d un nom ou d une rotation) referait la mise en
+    // page de la toile autant de fois
+    const poses = new WeakMap()
+
+    const reglages_seuls = (noeud) => JSON.stringify({ ...noeud, children: undefined })
+
+    // Éléments des nœuds et des noms de boîtes, par identifiant : le premier dans l ordre du
+    // document, comme querySelector (une source montrée par un aperçu a ses propres nœuds)
+    const indexer = (selecteur, clef) =>
     {
-        const element = conteneur?.querySelector(`.noeud[data-id="${CSS.escape(noeud.id)}"]`)
-        if (element)
+        const index = new Map()
+        for (const element of conteneur?.querySelectorAll(selecteur) ?? [])
+            if (!index.has(element.dataset[clef]))
+                index.set(element.dataset[clef], element)
+        return index
+    }
+
+    const restyler = (racine) =>
+    {
+        const elements = indexer('.noeud[data-id]', 'id')
+        const noms     = indexer('.nom-boite[data-boite]', 'boite')
+        const parcourir = (noeud, parent = null) =>
         {
-            element.style.cssText = $style_noeud(noeud, parent, $schema_editeur)
-            $suivre_rotation(element)
-            // La vue d un aperçu suit la sienne (voir apercu-source)
-            element.querySelector(':scope > .vue-apercu')?.apercu?.actualiser(noeud)
-            // Une forme redessine ses traits (voir $actualiser_forme)
-            if (noeud.type === 'forme')
-                $actualiser_forme(element, noeud)
+            const element = elements.get(noeud.id)
+            const nom     = parent?.id === 'root' ? noms.get(noeud.id) : null
+            const pose    = element ? poses.get(element) : null
+            const style   = element ? $style_noeud(noeud, parent, $schema_editeur) : null
+            const detail  = element && (noeud.type === 'forme' || noeud.type === 'apercu' || nom) ? reglages_seuls(noeud) : null
+            if (element && (pose?.style !== style || pose?.detail !== detail))
+            {
+                poses.set(element, { style, detail })
+                if (pose?.style !== style)
+                {
+                    element.style.cssText = style
+                    $suivre_rotation(element)
+                }
+                // La vue d un aperçu suit la sienne (voir apercu-source)
+                element.querySelector(':scope > .vue-apercu')?.apercu?.actualiser(noeud)
+                // Une forme redessine ses traits (voir $actualiser_forme)
+                if (noeud.type === 'forme')
+                    $actualiser_forme(element, noeud)
+                // Nom d une boîte de toile, posé à côté d elle (voir noeud-document)
+                if (nom)
+                {
+                    const texte       = nom.querySelector('.texte-nom')
+                    texte.textContent = $nom_noeud(noeud)
+                    texte.title       = texte.textContent
+                    $placer_nom_boite(nom)
+                }
+            }
+            if (element && !parent)
+                $propager_fond_toile(element)
+            for (const enfant of noeud.children ?? [])
+                parcourir(enfant, noeud)
         }
-        if (element && !parent)
-            $propager_fond_toile(element)
-        // Nom d une boîte de toile, posé à côté d elle (voir noeud-document)
-        const nom = parent?.id === 'root' && conteneur?.querySelector(`.nom-boite[data-boite="${CSS.escape(noeud.id)}"]`)
-        if (nom)
-        {
-            const texte       = nom.querySelector('.texte-nom')
-            texte.textContent = $nom_noeud(noeud)
-            texte.title       = texte.textContent
-            $placer_nom_boite(nom)
-        }
-        for (const enfant of noeud.children ?? [])
-            restyler(enfant, noeud)
+        parcourir(racine)
     }
 
     if (schema)
@@ -205,12 +238,17 @@
                     signature_reglages  = reglages_suivants
                     $racine_editeur     = racine
                     $version_edition   += 1
+                    $relire_reglages()
                 }
                 else if (reglages_suivants !== signature_reglages)
                 {
                     signature_reglages = reglages_suivants
                     restyler(racine)
                     $version_edition  += 1
+                    $relire_reglages()
+                    // Les cadres de l atelier suivent dans la même image (voir $replacer_atelier)
+                    if ($atelier)
+                        $replacer_atelier()
                 }
             }
         })

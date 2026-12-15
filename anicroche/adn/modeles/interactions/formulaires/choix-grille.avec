@@ -89,11 +89,11 @@
 @style [
     /* Choix en deux dimensions, au style des champs compacts de l atelier (voir choix-unique) :
        neuf cases en 3 × 3, chacune son icône (son titre en infobulle), et derrière les cases
-       choisies (une seule, ou toute une ligne ou une colonne), un fond qui glisse de l une à
-       l autre ; ses angles sont arrondis, sauf contre un bord du champ. Le contenu passé en
-       @stud (une icône) glisse avec lui, par-dessus, à sa taille et sans le rogner ; il
-       trouve la taille d une case, qui ne s anime pas, dans --l-case-choix et --h-case-choix
-       (la grille est un conteneur de requêtes en largeur) */
+       choisies (une seule, toute une ligne ou une colonne, ou toute la grille), un fond qui
+       glisse de l une à l autre ; ses angles sont arrondis, sauf contre un bord du champ. Le
+       contenu passé en @stud (une icône) glisse avec lui, par-dessus, à sa taille et sans le
+       rogner ; il trouve la taille d une case, qui ne s anime pas, dans --l-case-choix et
+       --h-case-choix (la grille est un conteneur de requêtes en largeur) */
     .choix-grille {
         --l-ecart: 0;
     }
@@ -222,9 +222,9 @@
 # @stud, une icône posée sur toutes les cases choisies, qui les suit d un choix à l autre
 # (étirée sur leur rectangle : à elle de garder sa taille et de laisser voir ce qui en
 # sort ; la taille d une case dans --l-case-choix et --h-case-choix, voir icone-alignement) ; $selection, le
-# rectangle des cases choisies ({ colonne, ligne, colonnes, lignes }, une case, ou toute une
-# ligne ou une colonne), ou :o sans choix ; $action(rang, evenement) au clic sur une case
-# (rang de 0 à 8), $action_double(rang, evenement) à son double clic (après les deux clics).
+# rectangle des cases choisies ({ colonne, ligne, colonnes, lignes }, une case, toute une
+# ligne ou une colonne, ou toute la grille), ou :o sans choix ; $action(rang, evenement) au
+# clic sur une case (rang de 0 à 8), $action_double(rang, evenement) à son double clic (après les deux clics).
 # Les flèches parcourent les cases au clavier en les choisissant, en faisant le tour de leur
 # ligne ou colonne (Début et Fin : la première et la dernière). L étiquette n est lue que par les lecteurs d écran
 @args [$etiquette, $cases, $selection : :o, $action : :(, $action_double : :(]

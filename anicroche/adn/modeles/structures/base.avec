@@ -2651,9 +2651,32 @@
     // le tiroir) : { document, id, ids }. ids : tous les nœuds sélectionnés, sans ceux dont un
     // ancêtre l est (il les emporte) ; id : le principal (le dernier choisi), dont le texte
     // s édite et le nom se modifie. $version_edition change avec la structure ou les réglages
-    // d un document (voir editeur-source), pour que le panneau se relise
+    // d un document (voir editeur-source), et le panneau se relit avec $version_reglages
     $selection_edition = null
     $version_edition   = 0
+
+    // Le panneau des réglages se relit avec $version_reglages : tout de suite à la première
+    // modification, puis au plus une fois tous les INTERVALLE_REGLAGES ms pendant une suite
+    // rapide (un geste sur une poignée modifie le document à chaque mouvement), et toujours
+    // après la dernière ; le relire à chaque image ralentirait le geste
+    $version_reglages = 0
+    const INTERVALLE_REGLAGES = 100
+    let relecture_reglages    = null
+
+    $relire_reglages = () =>
+    {
+        if (relecture_reglages)
+            return relecture_reglages.attendue = true
+        $version_reglages += 1
+        relecture_reglages = { attendue: false }
+        setTimeout(() =>
+        {
+            const attendue     = relecture_reglages.attendue
+            relecture_reglages = null
+            if (attendue)
+                $relire_reglages()
+        }, INTERVALLE_REGLAGES)
+    }
 
     // Éditeur de texte qui a (ou avait) le curseur : { document, id_noeud, vue, propriete }, dont
     // le panneau montre et règle la mise en forme ; $version_texte change avec sa sélection
