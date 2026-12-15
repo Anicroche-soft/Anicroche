@@ -5,6 +5,5 @@
     }
 ]
 
-# Forme : une ligne brisée, tracée point par point
 <svg .icone .icone-forme viewBox="0 0 16 16">
     <path d="M1 13L5 4L10 11L15 3">
