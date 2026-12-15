@@ -1620,8 +1620,10 @@ const appliquer_attribut = (noeud, clef, valeur) =>
     default:
         noeud.setAttribute(clef, valeur)
         // Un champ déjà modifié ne suit plus son attribut value : sa valeur suit aussi, sauf
-        // pendant la saisie
-        if (clef === `value` && `value` in noeud && noeud.ownerDocument?.activeElement !== noeud)
+        // pendant la saisie (un choix de couleur, qui garde le focus une fois choisie, sans
+        // rien à saisir, suit toujours)
+        if (clef === `value` && `value` in noeud
+            && (noeud.ownerDocument?.activeElement !== noeud || noeud.type === `color`))
             noeud.value = valeur
     }
 }

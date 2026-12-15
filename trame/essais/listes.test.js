@@ -59,6 +59,23 @@ test('liste : ajout, modification, déplacement et suppression', () =>
     assert.equal(trame.read(doc, id, 'fonds').length, 3)
 })
 
+test('liste : déplacement d éléments lus seulement (min_items)', () =>
+{
+    const minimum = create_trame(Y, { nodes: { root: { children: [ 'b' ] }, b: { properties: { l: { type: 'list', min_items: 2, fields: { c: { type: 'text', default: 'a' } } } } } } })
+    const doc     = new Y.Doc()
+    minimum.init(doc)
+    const id = minimum.add(doc, { type: 'b' })
+    minimum.list_update(doc, id, 'l', 1, { c: 'b' })
+    minimum.list_move(doc, id, 'l', 1, 0)
+    assert.deepEqual(minimum.read(doc, id, 'l').map(element => element.c), [ 'b', 'a' ])
+
+    const autre = new Y.Doc()
+    minimum.init(autre)
+    const seul = minimum.add(autre, { type: 'b' })
+    minimum.list_move(autre, seul, 'l', 1, 0)
+    assert.equal(minimum.read(autre, seul, 'l').length, 2)
+})
+
 test('liste : copie JSON et modifications simultanées', () =>
 {
     const doc = nouveau()

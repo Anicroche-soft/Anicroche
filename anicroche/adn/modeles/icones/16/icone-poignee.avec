@@ -1,0 +1,10 @@
+@style [
+    .icone-poignee {
+        width: 1rem;
+        height: 1rem;
+    }
+]
+
+# Poignée : deux colonnes de trois points, à saisir pour déplacer un élément d une liste
+<svg .icone .icone-poignee viewBox="0 0 16 16">
+    <path d="M5 2H11M5 8H11M5 14H11">

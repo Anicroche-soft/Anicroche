@@ -9,9 +9,61 @@
     }
 
     .reglages-noeud .ligne-peinture {
+        position: relative;
         flex-direction: row;
         align-items: center;
         gap: 0.5rem;
+    }
+
+    /* Poignée d une peinture, d un tracé ou d un guide (s ils sont plusieurs) : dans la marge à
+       gauche du champ de sa couleur, collée à lui, invisible jusqu au survol de ses réglages
+       (bloc data-liste, poignée comprise) et le temps qu elle est saisie ; à moitié visible sur
+       écran tactile, sans survol. Elle se glisse pour le changer de place (voir $saisir_element) */
+    .reglages-noeud .poignee-element {
+        position: absolute;
+        top: 50%;
+        right: 100%;
+        translate: 0 -50%;
+        display: flex;
+
+        opacity: 0;
+        transition: opacity var(--d-animation);
+        cursor: var(--curseur-saisie, grab);
+        touch-action: none;
+    }
+
+    .grossier .reglages-noeud .poignee-element {
+        opacity: 0.5;
+    }
+
+    .reglages-noeud [data-liste]:hover .poignee-element,
+    .reglages-noeud .poignee-element.saisie {
+        opacity: 1;
+    }
+
+    .glissement-element,
+    .glissement-element * {
+        cursor: var(--curseur-prise, grabbing) !important;
+        user-select: none;
+    }
+
+    /* Place visée pour un élément glissé : une barre au milieu de l écart entre deux éléments,
+       au-dessus du premier ou sous le dernier, de leur largeur, chacune apparaissant et
+       s effaçant en fondu (posée dans le défilement, hors du panneau, voir
+       marquer_barre_element) */
+    .barre-element {
+        position: absolute;
+        height: 0.125rem;
+        border-radius: 0.0625rem;
+        background: var(--c-vif);
+        pointer-events: none;
+
+        opacity: 0;
+        transition: opacity var(--d-animation);
+    }
+
+    .barre-element.visible {
+        opacity: 1;
     }
 
     /* Ligne d un aperçu : le champ de la toile montrée, puis la bascule du cadrage, dans la
@@ -69,14 +121,9 @@
     }
 
     /* Un tracé : sa couleur, puis son épaisseur et ses extrémités ; un guide : sa couleur, puis
-       son écart ; séparés du suivant d un peu plus que leurs lignes */
+       son écart ; séparés du suivant comme leurs lignes */
     .reglages-noeud :is(.trace, .guide) {
         gap: 0.5rem;
-    }
-
-    .reglages-noeud .trace + .trace,
-    .reglages-noeud .guide + .guide {
-        margin-top: 0.5rem;
     }
 
     /* Grille de la rubrique Disposition : deux champs par ligne, puis la colonne d un bouton qui
@@ -720,7 +767,7 @@
     // Liste de couleurs d un nœud (peintures, tracés, guides) pour le panneau : ses éléments,
     // avec leur opacité en pour cent, leur code hexadécimal, l icône de leur position et leurs
     // extrémités (tracé), l icône de leur forme (guide), et ce que le format en laisse faire : en ajouter ou en retirer (selon leur
-    // nombre), régler leur opacité ou leurs extrémités, ou les masquer
+    // nombre), régler leur opacité ou leurs extrémités, les masquer, ou les réordonner
     const lire_liste = (propriete, valeur) =>
     {
         const elements = Array.isArray(valeur)
@@ -741,7 +788,9 @@
             extremites  : propriete.fields.extremites?.fixed === null,
             // La position d un tracé de forme est imposée (centré sur ses traits)
             position    : propriete.fields.position?.fixed === null,
-            visible     : propriete.fields.visible?.fixed === null
+            visible     : propriete.fields.visible?.fixed === null,
+            // Plusieurs éléments changent de place par leur poignée
+            ordre       : elements.length > 1
         } : {}
         return { elements, regles }
     }
@@ -877,7 +926,8 @@
                     opacite     : regles.every(regle => regle.opacite),
                     extremites  : regles.every(regle => regle.extremites),
                     position    : regles.every(regle => regle.position),
-                    visible     : regles.every(regle => regle.visible)
+                    visible     : regles.every(regle => regle.visible),
+                    ordre       : !melees && regles.every(regle => regle.ordre)
                 }
             }
         }
@@ -1175,6 +1225,147 @@
         !!reglages?.[`regles_${liste}`]?.ajout && !reglages[`${liste}_mixtes`] && !(reglages[liste]?.length > 0)
 
     $supprimer_element = (liste, index) => sur_liste((document, id) => document.list_remove(id, liste, index))
+
+    // ─── Ordre des peintures, des tracés et des guides ──────────────────────
+
+    // Un élément d une liste se glisse par sa poignée vers une place, entre deux éléments ou aux
+    // bouts de la liste : celle la plus proche du pointeur, marquée d une barre (comme dans
+    // l arborescence). Lâché ailleurs qu à sa place, il y est déplacé (chez chacun des nœuds
+    // sélectionnés, qui ont alors la même liste) ; Échap abandonne le glisser. Au doigt, la
+    // poignée se glisse aussitôt (touch-action : none)
+    let glisser_element = null
+
+    // Blocs des éléments d une liste dans le panneau (data-liste), dans leur ordre
+    const blocs_liste = (panneau, liste) => [ ...panneau.querySelectorAll(`[data-liste="${liste}"]`) ]
+
+    $saisir_element = (evenement, liste, rang) =>
+    {
+        if (evenement.button !== 0 || !evenement.isPrimary || glisser_element)
+            return
+        evenement.preventDefault()
+        const poignee = evenement.currentTarget
+        // Un champ du panneau où l on était (code, opacité…) est quitté, ce qu il contient
+        // appliqué : un champ qui a le focus ne suivrait pas la place de son élément
+        const actif = window.document.activeElement
+        if (actif !== window.document.body && poignee.closest('.reglages-noeud')?.contains(actif))
+            actif.blur()
+        glisser_element = {
+            liste,
+            rang,
+            poignee,
+            panneau  : poignee.closest('.reglages-noeud'),
+            pointeur : evenement.pointerId,
+            depart   : { x: evenement.clientX, y: evenement.clientY },
+            demarre  : false,
+            place    : null
+        }
+        window.addEventListener('pointermove', sur_mouvement_element)
+        window.addEventListener('pointerup', sur_relache_element)
+        window.addEventListener('pointercancel', sur_relache_element)
+        window.addEventListener('keydown', sur_touche_element, true)
+    }
+
+    const finir_glisser_element = () =>
+    {
+        window.removeEventListener('pointermove', sur_mouvement_element)
+        window.removeEventListener('pointerup', sur_relache_element)
+        window.removeEventListener('pointercancel', sur_relache_element)
+        window.removeEventListener('keydown', sur_touche_element, true)
+        glisser_element?.poignee.classList.remove('saisie')
+        window.document.documentElement.classList.remove('glissement-element')
+        marquer_barre_element(null, null)
+        glisser_element = null
+    }
+
+    // Place sous le pointeur : le nombre d éléments dont le milieu est au-dessus de lui (0
+    // avant le premier, n après le dernier)
+    const place_element = (blocs, y) => blocs.filter(bloc =>
+    {
+        const rect = bloc.getBoundingClientRect()
+        return rect.top + rect.height / 2 < y
+    }).length
+
+    // Barre de la place visée, posée dans le défilement pour défiler avec les éléments : au
+    // milieu de l écart entre deux éléments, ou à la moitié de celui des lignes d une rubrique
+    // (0.5rem) au-dessus du premier ou sous le dernier ; une nouvelle pour chaque place,
+    // l ancienne s effaçant
+    let barre_element = { element: null, clef: null }
+
+    const marquer_barre_element = (blocs, place) =>
+    {
+        const reference = place === null ? null : blocs[Math.min(place, blocs.length - 1)]
+        let position = null
+        if (reference?.offsetParent)
+        {
+            const rem     = parseFloat(getComputedStyle(window.document.documentElement).fontSize) || 16
+            const bas     = (bloc) => bloc.offsetTop + bloc.offsetHeight
+            const milieu  = place === 0 ? reference.offsetTop - 0.25 * rem
+                : place === blocs.length ? bas(reference) + 0.25 * rem
+                : (bas(blocs[place - 1]) + reference.offsetTop) / 2
+            position = { top: milieu - 0.0625 * rem, left: reference.offsetLeft, width: reference.offsetWidth }
+        }
+        const clef = position ? `${Math.round(position.top)} ${Math.round(position.left)} ${Math.round(position.width)}` : null
+        if (clef === barre_element.clef)
+            return
+
+        const ancienne = barre_element.element
+        if (ancienne)
+        {
+            ancienne.classList.remove('visible')
+            ancienne.addEventListener('transitionend', () => ancienne.remove(), { once: true })
+            setTimeout(() => ancienne.remove(), 1000)
+        }
+        barre_element = { element: null, clef }
+        if (!position)
+            return
+        const barre = window.document.createElement('span')
+        barre.className = 'barre-element'
+        for (const [ nom, valeur ] of Object.entries(position))
+            barre.style[nom] = `${valeur}px`
+        reference.offsetParent.append(barre)
+        barre.getBoundingClientRect()
+        barre.classList.add('visible')
+        barre_element.element = barre
+    }
+
+    const sur_mouvement_element = (evenement) =>
+    {
+        if (evenement.pointerId !== glisser_element?.pointeur)
+            return
+        if (!glisser_element.demarre)
+        {
+            if (Math.hypot(evenement.clientX - glisser_element.depart.x, evenement.clientY - glisser_element.depart.y) <= SEUIL_GLISSER)
+                return
+            glisser_element.demarre = true
+            glisser_element.poignee.classList.add('saisie')
+            window.document.documentElement.classList.add('glissement-element')
+        }
+        const blocs = blocs_liste(glisser_element.panneau, glisser_element.liste)
+        const place = blocs.length ? place_element(blocs, evenement.clientY) : null
+        marquer_barre_element(blocs, place)
+        glisser_element.place = place
+    }
+
+    const sur_relache_element = (evenement) =>
+    {
+        if (evenement.pointerId !== glisser_element?.pointeur)
+            return
+        const { liste, rang, place, demarre } = glisser_element
+        finir_glisser_element()
+        if (!demarre || evenement.type !== 'pointerup' || place === null || place === rang || place === rang + 1)
+            return
+        const vers = place > rang ? place - 1 : place
+        sur_liste((document, id) => document.list_move(id, liste, rang, vers))
+    }
+
+    const sur_touche_element = (evenement) =>
+    {
+        if (evenement.key !== 'Escape')
+            return
+        evenement.preventDefault()
+        evenement.stopPropagation()
+        finir_glisser_element()
+    }
     $basculer_element  = (liste, index, visible) => sur_liste((document, id) => document.list_update(id, liste, index, { visible: !visible }))
 
     // Le sélecteur écrit chaque changement. Échap (Chrome) le ramène à la couleur qu il avait à
@@ -2296,7 +2487,10 @@ $rangs_guides     = $rangs_de($reglages_panneau, 'guides')
                     <p .listes-mixtes>
                         "Cliquez sur + pour appliquer une valeur commune"
                 @for-each [$rang] of [$rangs_peintures]
-                    <div .ligne-peinture [! $reglages_panneau.peintures[$rang].visible] ? .masque>
+                    <div .ligne-peinture [! $reglages_panneau.peintures[$rang].visible] ? .masque data-liste="peintures">
+                        @if [$reglages_panneau.regles_peintures.ordre]
+                            <span .poignee-element title="Glisser pour déplacer" aria-hidden="true" @pointerdown="$saisir_element($event, 'peintures', $rang)">
+                                icone-poignee
                         <div .champ-peinture @pointerdown="$appui_peinture($event)">
                             <input .couleur-peinture type="color" title="Couleur" value="$reglages_panneau.peintures[$rang].couleur" @click="$ouvrir_couleur($event)" @input="$regler_couleur($event, 'peintures', $rang)">
                             <input .hexa-peinture type="text" title="Code hexadécimal" aria-label="Code hexadécimal" maxlength="7" spellcheck="false" autocomplete="off" value="$reglages_panneau.peintures[$rang].hexa" @pointerdown="$entrer_valeur($event)" @change="$regler_hexa($event, 'peintures', $rang, $reglages_panneau.peintures[$rang].hexa)">
@@ -2327,8 +2521,11 @@ $rangs_guides     = $rangs_de($reglages_panneau, 'guides')
                     <p .listes-mixtes>
                         "Cliquez sur + pour appliquer une valeur commune"
                 @for-each [$rang] of [$rangs_traces]
-                    <div .trace>
+                    <div .trace data-liste="traces">
                         <div .ligne-peinture [! $reglages_panneau.traces[$rang].visible] ? .masque>
+                            @if [$reglages_panneau.regles_traces.ordre]
+                                <span .poignee-element title="Glisser pour déplacer" aria-hidden="true" @pointerdown="$saisir_element($event, 'traces', $rang)">
+                                    icone-poignee
                             <div .champ-peinture @pointerdown="$appui_peinture($event)">
                                 <input .couleur-peinture type="color" title="Couleur" value="$reglages_panneau.traces[$rang].couleur" @click="$ouvrir_couleur($event)" @input="$regler_couleur($event, 'traces', $rang)">
                                 <input .hexa-peinture type="text" title="Code hexadécimal" aria-label="Code hexadécimal" maxlength="7" spellcheck="false" autocomplete="off" value="$reglages_panneau.traces[$rang].hexa" @pointerdown="$entrer_valeur($event)" @change="$regler_hexa($event, 'traces', $rang, $reglages_panneau.traces[$rang].hexa)">
@@ -2364,8 +2561,11 @@ $rangs_guides     = $rangs_de($reglages_panneau, 'guides')
                     <p .listes-mixtes>
                         "Cliquez sur + pour appliquer une valeur commune"
                 @for-each [$rang] of [$rangs_guides]
-                    <div .guide>
+                    <div .guide data-liste="guides">
                         <div .ligne-peinture [! $reglages_panneau.guides[$rang].visible] ? .masque>
+                            @if [$reglages_panneau.regles_guides.ordre]
+                                <span .poignee-element title="Glisser pour déplacer" aria-hidden="true" @pointerdown="$saisir_element($event, 'guides', $rang)">
+                                    icone-poignee
                             <div .champ-peinture @pointerdown="$appui_peinture($event)">
                                 <input .couleur-peinture type="color" title="Couleur" value="$reglages_panneau.guides[$rang].couleur" @click="$ouvrir_couleur($event)" @input="$regler_couleur($event, 'guides', $rang)">
                                 <input .hexa-peinture type="text" title="Code hexadécimal" aria-label="Code hexadécimal" maxlength="7" spellcheck="false" autocomplete="off" value="$reglages_panneau.guides[$rang].hexa" @pointerdown="$entrer_valeur($event)" @change="$regler_hexa($event, 'guides', $rang, $reglages_panneau.guides[$rang].hexa)">

@@ -134,7 +134,7 @@ La lecture d'un texte riche respecte la propriété, quel que soit le contenu re
 | `list_insert(doc, id, nom, index, valeurs)` | Ajoute un élément à une liste (à la fin par défaut, `index` étant sa position), avec les champs donnés, après avoir créé les éléments que la liste n'avait qu'à la lecture (`min_items`) ; renvoie `false` si la liste est imposée ou pleine (`max_items`) |
 | `list_update(doc, id, nom, index, valeurs)` | Modifie des champs d'un élément (`null` : valeur par défaut) |
 | `list_remove(doc, id, nom, index)` | Supprime un élément |
-| `list_move(doc, id, nom, depuis, vers)` | Déplace un élément (recréé à sa nouvelle place : une modification simultanée de l'élément déplacé est perdue) |
+| `list_move(doc, id, nom, depuis, vers)` | Déplace un élément (`vers` : son rang une fois retiré de sa place ; recréé à sa nouvelle place : une modification simultanée de l'élément déplacé est perdue), après avoir créé les éléments que la liste n'avait qu'à la lecture (`min_items`) |
 | `properties(doc, id)` | Propriétés d'un nœud, par nom, avec les options que son parent impose (`child_properties`) |
 | `schema`, `version` | Le schéma lu et sa version |
 

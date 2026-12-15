@@ -396,12 +396,16 @@ export const create_trame = (Y, schema_brut) =>
             liste.delete(index, 1)
     })
 
-    // Déplace un élément (recréé à sa nouvelle place, avec ses champs)
+    // Déplace un élément (recréé à sa nouvelle place, avec ses champs) ; vers : son rang une
+    // fois retiré de sa place. Les éléments que la liste n'a qu'à la lecture (complétée jusqu'à
+    // min_items) sont d'abord créés
     const list_move = (doc, id, nom, depuis, vers) => doc.transact(() =>
     {
         const { liste, propriete } = liste_noeud(doc, id, nom) ?? {}
-        if (!liste || depuis < 0 || depuis >= liste.length || depuis === vers)
+        if (!liste || depuis < 0 || depuis >= Math.max(liste.length, propriete.min_items) || depuis === vers)
             return
+        while (liste.length < propriete.min_items)
+            liste.push([ new Y.Map() ])
         const element = liste.get(depuis)
         const valeurs = element instanceof Y.Map ? element.toJSON() : {}
         liste.delete(depuis, 1)
