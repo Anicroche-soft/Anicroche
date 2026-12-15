@@ -328,10 +328,11 @@
     // pas ses parents, qui reçoivent aussi l événement. L événement et le document sont passés
     // par le gabarit, et le nœud lu sur l élément qui écoute (currentTarget) : la fonction peut
     // venir d une autre instance (imbriquée), dont $event, $node et $noeud ne sont pas les siens
-    // Maj et clic l ajoute à la sélection, ou l en retire (sur la racine, il ne change rien)
+    // Maj et clic l ajoute à la sélection, ou l en retire (sur la racine, il ne change rien),
+    // comme un clic avec $ajout_selection (base.avec)
     $choisir_noeud_edition = (evenement, document) =>
     {
-        const choisir = (id) => evenement.type === 'click' && evenement.shiftKey
+        const choisir = (id) => evenement.type === 'click' && (evenement.shiftKey || $ajout_selection)
             ? id !== 'root' && $basculer_noeud(document, id)
             : $selectionner_noeud(document, id)
         // Le nom d une boîte, posé dans la racine, sélectionne sa boîte

@@ -48,6 +48,12 @@
         cursor: var(--curseur-copie, copy);
     }
 
+    /* Outil ajout, et outil sélection avec Maj maintenu (voir $curseur_ajout) */
+    .page-atelier .toile-atelier.outil-ajout .plan-infini:not(.espace, .deplacement),
+    .page-atelier .toile-atelier.outil-ajout .plan-infini:not(.espace, .deplacement) * {
+        cursor: var(--curseur-ajout, default);
+    }
+
     /* Aperçus des nœuds glissés ou copiés (voir creer_apercu) : chacun dans un porteur sans
        taille, à l origine de la boîte où le nœud irait (ou de la racine de la toile), au-dessus
        de ses enfants, sans jamais recevoir le pointeur ; le nœud glissé, lui, est caché à sa
@@ -910,9 +916,10 @@
 
     /* Un clic sur un texte qui n est pas le seul nœud sélectionné ne fait que le sélectionner
        (voir sur_appui_deplacement) : la flèche, et le curseur de texte seulement quand un clic
-       y entre (plus précis que celui des champs de corps-atelier) */
-    #atelier .toile-atelier .noeud.en-edition:not(.selectionne) > .editeur-texte [contenteditable="true"],
-    #atelier .toile-atelier.selection-multiple .noeud.en-edition > .editeur-texte [contenteditable="true"] {
+       y entre (plus précis que celui des champs de corps-atelier) ; les outils copie et ajout
+       gardent le leur */
+    #atelier .toile-atelier:not(.outil-copie, .outil-ajout) .noeud.en-edition:not(.selectionne) > .editeur-texte [contenteditable="true"],
+    #atelier .toile-atelier.selection-multiple:not(.outil-copie, .outil-ajout) .noeud.en-edition > .editeur-texte [contenteditable="true"] {
         cursor: var(--curseur-fleche, default);
     }
 
@@ -1429,13 +1436,13 @@
         prevoir_presence()
     }
 
-    // Un nœud choisi dans l arborescence est sélectionné comme d un clic dans la toile (Maj :
-    // ajouté à la sélection, ou retiré)
+    // Un nœud choisi dans l arborescence est sélectionné comme d un clic dans la toile (Maj ou
+    // outil ajout : ajouté à la sélection, ou retiré)
     $choisir_noeud_arbre = (evenement, id) =>
     {
         if (!$document_atelier)
             return
-        if (evenement.shiftKey && id !== 'root')
+        if (ajoute(evenement) && id !== 'root')
             return $basculer_noeud($document_atelier, id)
         $selectionner_noeud($document_atelier, id)
         montrer_selection()
@@ -2122,8 +2129,8 @@
         }
     }
 
-    // Outil de la toile : selection (clics et sélection des nœuds), copie (sa variante, voir
-    // Outil copie), texte, boite, apercu (s il
+    // Outil de la toile : selection (clics et sélection des nœuds), ajout et copie (ses
+    // variantes, voir Outil ajout et Outil copie), texte, boite, apercu (s il
     // reste une toile à montrer, voir $sources_permises), rectangle, ellipse (des formes
     // fermées, voir proprietes_forme_tracee) ou plume (voir Formes, plus bas). Avec un outil de tracé, un clic place
     // le nœud (en haut à gauche, à sa taille par défaut), un glisser trace sa zone (taille fixe),
@@ -2153,7 +2160,7 @@
         for (const groupe of GROUPES_RETENUS)
             if (VARIANTES_OUTILS[groupe].includes(outil) && $variantes_retenues[groupe] !== outil)
                 $variantes_retenues = { ...$variantes_retenues, [groupe]: outil }
-        if (outil === 'selection' || !$document_atelier)
+        if (selectionne(outil) || !$document_atelier)
             return
         $quitter_texte(window.document.querySelector('.toile-atelier') ?? undefined)
         if (outil === 'copie')
@@ -2168,6 +2175,11 @@
             nom   : 'Sélection',
             icone : 'icone-curseur',
             titre : 'Sélection (V)'
+        },
+        ajout     : {
+            nom   : 'Ajout',
+            icone : 'icone-ajout',
+            titre : "Ajout (ou Maj maintenu) : cliquer sur un nœud pour l'ajouter à la sélection ou l'en retirer, glisser autour de plusieurs pour les ajouter"
         },
         copie     : {
             nom   : 'Copie',
@@ -2203,7 +2215,7 @@
     // ($variantes_retenues) ; une flèche à sa droite ouvre le menu des variantes, et le
     // raccourci d une variante la choisit directement
     const VARIANTES_OUTILS = {
-        selection : [ 'selection', 'copie' ],
+        selection : [ 'selection', 'ajout', 'copie' ],
         boite     : [ 'boite', 'apercu' ],
         forme     : [ 'rectangle', 'ellipse' ]
     }
@@ -2245,6 +2257,34 @@
 
     // Au-delà de ce déplacement (en pixels de l écran), un appui devient un glisser
     const SEUIL_GLISSER = 4
+
+    // ─── Outil ajout ─────────────────────────────────────────────────────────
+
+    // Outil ajout, variante de l outil sélection : il en a tous les gestes, comme avec Maj
+    // maintenu (un clic sur un nœud, dans la toile ou l arborescence, l ajoute à la sélection
+    // ou l en retire, une zone glissée ajoute ses nœuds), et reste choisi jusqu à ce qu un autre
+    // outil le soit. Avec l outil sélection, Maj maintenu montre son curseur
+    const selectionne = (outil = $outil_atelier) => outil === 'selection' || outil === 'ajout'
+
+    const ajoute = (evenement) => !!evenement?.shiftKey || $outil_atelier === 'ajout'
+
+    $maj_atelier = false
+
+    // Maj enfoncé ou relâché (ou lu sur un événement du pointeur, une touche relâchée hors de la
+    // fenêtre)
+    const suivre_maj = (evenement) =>
+    {
+        const tenue = evenement.type === 'blur' ? false
+            : evenement.type.startsWith('key') ? (evenement.key === 'Shift' ? evenement.type === 'keydown' : $maj_atelier)
+            : !!evenement.shiftKey
+        if (tenue !== $maj_atelier)
+            $maj_atelier = tenue
+    }
+
+    // Avec l outil sélection, hors du mode d édition d une forme ou avec son sous-outil
+    // sélection (où Maj ajoute aussi points et traits au choix)
+    $curseur_ajout = () => $outil_atelier === 'ajout'
+        || ($maj_atelier && $outil_atelier === 'selection' && (!$forme_editee || $sous_outil_forme === 'selection'))
 
     // ─── Aimant ──────────────────────────────────────────────────────────────
 
@@ -2325,7 +2365,7 @@
     const sur_appui_trace = (evenement) =>
     {
         const plan = evenement.target.closest?.('.plan-infini')
-        if ([ 'selection', 'copie', 'plume' ].includes($outil_atelier) || !$document_atelier || !plan || plan.classList.contains('espace')
+        if ([ 'selection', 'ajout', 'copie', 'plume' ].includes($outil_atelier) || !$document_atelier || !plan || plan.classList.contains('espace')
             || evenement.button !== 0 || !evenement.isPrimary || trace || evenement.target.closest('.renommage'))
             return
         evenement.preventDefault()
@@ -4877,7 +4917,7 @@
         const texte    = nom ? null : evenement.target.closest?.('.editeur-texte')?.closest('.noeud')
         const choisi   = selection_toile()
         const editable = !!texte && !!choisi && !choisi.multiple && choisi.element === texte
-        if ($outil_atelier !== 'selection' || !document || !plan || !element || plan.classList.contains('espace')
+        if (!selectionne() || !document || !plan || !element || plan.classList.contains('espace')
             || evenement.button !== 0 || !evenement.isPrimary || deplacement || trace)
             return
         if (actif?.isContentEditable && actif.contains(evenement.target))
@@ -4907,7 +4947,7 @@
             // Écart entre le pointeur et le coin en haut à gauche du nœud, gardé tout du long
             prise    : { x: evenement.clientX - rect.left, y: evenement.clientY - rect.top },
             rect,
-            maj      : evenement.shiftKey,
+            maj      : ajoute(evenement),
             suiveurs : [],
             demarre  : false
         }
@@ -4918,16 +4958,17 @@
     }
 
     // Plusieurs nœuds sélectionnés : un appui dans leur boîte (sur l un d eux ou entre eux, hors
-    // des poignées ; sans Maj, qui garde son rôle sur un nœud) la prend tout entière. Glissé, il
-    // déplace toute la sélection, emmenée par son nœud principal ; relâché sur place, il retire
-    // la sélection, sans choisir le nœud sous le pointeur (voir relacher_deplacement)
+    // des poignées ; sans Maj ni l outil ajout, qui gardent leur rôle sur un nœud) la prend tout
+    // entière. Glissé, il déplace toute la sélection, emmenée par son nœud principal ; relâché
+    // sur place, il retire la sélection, sans choisir le nœud sous le pointeur (voir
+    // relacher_deplacement)
     const sur_appui_boite_selection = (evenement) =>
     {
         const plan      = evenement.target.closest?.('.plan-infini')
         const document  = $document_atelier
         const selection = selection_toile()
         if ($outil_atelier !== 'selection' || !document || !plan || !selection?.multiple || geste || plan.classList.contains('espace')
-            || evenement.button !== 0 || !evenement.isPrimary || evenement.shiftKey || deplacement || trace || zone
+            || evenement.button !== 0 || !evenement.isPrimary || ajoute(evenement) || deplacement || trace || zone
             || evenement.target.closest('.poignees-atelier, .commandes-plan, [data-objet-plan]'))
             return
         const boite = boite_selection(selection)
@@ -5419,7 +5460,7 @@
     // Avec l outil sélection, glisser sur le fond de la toile (souris ou stylet ; au doigt, il
     // déplace la vue) trace une zone : au relâchement, les nœuds qui y sont entièrement sont
     // sélectionnés (sans leurs descendants, qu ils emportent), ou ajoutés à la sélection avec
-    // Maj ; sans nœud, c est la toile. Échap l abandonne
+    // Maj ou l outil ajout ; sans nœud, c est la toile. Échap l abandonne
     let zone = null
 
     const finir_zone = () =>
@@ -5437,14 +5478,14 @@
     const sur_appui_zone = (evenement) =>
     {
         const plan = evenement.target.closest?.('.plan-infini')
-        if ($outil_atelier !== 'selection' || !$document_atelier || !plan || plan.classList.contains('espace')
+        if (!selectionne() || !$document_atelier || !plan || plan.classList.contains('espace')
             || evenement.button !== 0 || !evenement.isPrimary || evenement.pointerType === 'touch' || zone || deplacement || trace
             || evenement.target.closest('.noeud.en-edition:not([data-id="root"]), .commandes-plan, [data-objet-plan]'))
             return
         evenement.preventDefault()
         $quitter_texte(plan)
         // Avec Maj, la sélection reste pendant le tracé (base.avec la retirerait hors de la toile)
-        if (evenement.shiftKey)
+        if (ajoute(evenement))
             evenement.stopPropagation()
         const depart = { x: evenement.clientX, y: evenement.clientY }
         zone = {
@@ -5453,7 +5494,7 @@
             pointeur : evenement.pointerId,
             depart,
             actuel   : depart,
-            avant    : evenement.shiftKey && $selection_edition?.document === $document_atelier ? $selection_edition.ids : [],
+            avant    : ajoute(evenement) && $selection_edition?.document === $document_atelier ? $selection_edition.ids : [],
             cadre    : null
         }
         window.addEventListener('pointermove', sur_mouvement_zone)
@@ -5613,7 +5654,7 @@
         // montre son cadre de survol, et rien à la racine de la toile ; l outil copie montre
         // comme la sélection le nœud qu il copierait, et pendant que les copies suivent le
         // pointeur, seulement le cadre de dépôt (voir placer_copies_portees)
-        const creation = ![ 'selection', 'copie' ].includes($outil_atelier) && !entree
+        const creation = ![ 'selection', 'ajout', 'copie' ].includes($outil_atelier) && !entree
         survole = copie_portee && !entree ? null
             : nom        ? element_toile(nom.dataset.boite)
             : entree     ? element_toile(entree.dataset.id)
@@ -8887,6 +8928,9 @@
         for (const type of [ 'keydown', 'keyup', 'pointerdown', 'pointermove' ])
             window.addEventListener(type, suivre_commande, true)
         window.addEventListener('blur', suivre_commande)
+        for (const type of [ 'keydown', 'keyup', 'pointerdown', 'pointermove' ])
+            window.addEventListener(type, suivre_maj, true)
+        window.addEventListener('blur', suivre_maj)
         window.addEventListener('pointermove', suivre_pointeur_copie)
         window.addEventListener('pointerdown', suivre_pointeur_copie, true)
         window.addEventListener('keydown', suivre_maj_copie)
@@ -8920,6 +8964,10 @@
             window.removeEventListener(type, suivre_commande, true)
         window.removeEventListener('blur', suivre_commande)
         commande_tenue = false
+        for (const type of [ 'keydown', 'keyup', 'pointerdown', 'pointermove' ])
+            window.removeEventListener(type, suivre_maj, true)
+        window.removeEventListener('blur', suivre_maj)
+        $maj_atelier = false
         window.removeEventListener('pointermove', suivre_pointeur_copie)
         window.removeEventListener('pointerdown', suivre_pointeur_copie, true)
         window.removeEventListener('keydown', suivre_maj_copie)
@@ -8989,8 +9037,11 @@
 $titre = [$titre_atelier] ? "Atelier : $titre_atelier" : "Atelier"
 
 # Icônes que des noms calculés affichent (variantes des outils, dans la barre et leur menu)
-@preload [icone-curseur, icone-copie, icone-boite, icone-apercu, icone-carre, icone-cercle]
+@preload [icone-curseur, icone-ajout, icone-copie, icone-boite, icone-apercu, icone-carre, icone-cercle]
 $puce  = creer
+
+# Le clic sur un nœud ajoute à la sélection avec l outil ajout (voir noeud-document)
+$ajout_selection = [$outil_atelier = ajout] ? :) : :(
 
 # Atelier d'une anicroche (/<id>/atelier, mise en page atelier) : ses toiles (sources de format
 # toile, espace libre) s'y modifient en plein écran, avec le choix de la toile à gauche, les
@@ -9002,9 +9053,10 @@ $puce  = creer
                 source-apercue [$toile]
             <div
                 .toile-atelier
-                [$outil_atelier != selection] ? .outil-trace
+                [$outil_atelier != selection & $outil_atelier != ajout] ? .outil-trace
                 [$outil_atelier = plume | $sous_outil_forme = plume] ? .outil-plume
                 [$outil_atelier = copie] ? .outil-copie
+                [$curseur_ajout()] ? .outil-ajout
             >
                 @key [$toile_affichee.nom]
                     @if [$toile_affichee]
@@ -9074,7 +9126,7 @@ $puce  = creer
                         <button .bouton-outil type="button" title="Terminer la forme (Entrée)" aria-label="Terminer la forme" @click="$terminer_forme()">
                             icone-coche
                     @else
-                        # Sélection et copie : un seul bouton, à la variante choisie (la sélection
+                        # Sélection, ajout et copie : un seul bouton, à la variante choisie (la sélection
                         # une fois l outil quitté)
                         <span .groupe-outil>
                             <button .bouton-outil type="button" title="$titre_variante('selection')" aria-label="$nom_variante('selection')" aria-pressed="$groupe_presse('selection')" @click="$choisir_groupe('selection')">

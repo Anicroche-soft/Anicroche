@@ -2655,6 +2655,10 @@
     $selection_edition = null
     $version_edition   = 0
 
+    // Un clic sur un nœud l ajoute à la sélection, ou l en retire, comme avec Maj (outil ajout
+    // de l atelier)
+    $ajout_selection = false
+
     // Le panneau des réglages se relit avec $version_reglages : tout de suite à la première
     // modification, puis au plus une fois tous les INTERVALLE_REGLAGES ms pendant une suite
     // rapide (un geste sur une poignée modifie le document à chaque mouvement), et toujours
@@ -3036,6 +3040,7 @@ menu-contextuel
         curseur-croix
         curseur-plume
         curseur-copie
+        curseur-ajout
         curseur-saisie
         curseur-prise
         curseur-redimensionnement

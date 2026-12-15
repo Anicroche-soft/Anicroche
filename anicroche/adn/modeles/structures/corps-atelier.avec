@@ -25,6 +25,7 @@
         --curseur-croix             : var(--image-curseur-croix);
         --curseur-plume             : var(--image-curseur-plume);
         --curseur-copie             : var(--image-curseur-copie);
+        --curseur-ajout             : var(--image-curseur-ajout);
         --curseur-saisie            : var(--image-curseur-saisie);
         --curseur-prise             : var(--image-curseur-prise);
         --curseur-redimensionnement : var(--image-curseur-redimensionnement);
@@ -35,8 +36,8 @@
 
     /* Sauf dans un plan infini dont la vue se saisit (Espace enfoncé) ou se déplace, ou pendant
        le déplacement d un nœud : la main l emporte (voir plan-infini et page-atelier) ; avec
-       l outil copie, son curseur */
-    #atelier [contenteditable="true"]:not(:is(.espace, .deplacement, .deplacement-noeud, .outil-copie) *) {
+       les outils copie et ajout, leur curseur */
+    #atelier [contenteditable="true"]:not(:is(.espace, .deplacement, .deplacement-noeud, .outil-copie, .outil-ajout) *) {
         cursor: var(--curseur-texte, text);
     }
 ]
