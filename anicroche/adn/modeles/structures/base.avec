@@ -3012,6 +3012,7 @@ menu-contextuel
         curseur-texte
         curseur-croix
         curseur-plume
+        curseur-copie
         curseur-saisie
         curseur-prise
         curseur-redimensionnement

@@ -1,0 +1,11 @@
+@style [
+    .icone-copie {
+        width: 1rem;
+        height: 1rem;
+    }
+]
+
+# Copie (outil copie, variante de la sélection) : la flèche de la sélection, réduite en haut à
+# gauche, et en bas à droite un plus
+<svg .icone .icone-copie viewBox="0 0 16 16">
+    <path d="M1.3516 1.3516C1.691 1.0121 2.2002 0.9073 2.6459 1.0856L8.6459 3.4856C9.1389 3.6828 9.4432 4.1808 9.3947 4.7096C9.3462 5.2383 8.9562 5.6723 8.4356 5.7766L7.0042 6.0627C6.5291 6.1577 6.1577 6.5291 6.0627 7.0042L5.7766 8.4356C5.6723 8.9562 5.2383 9.3462 4.7096 9.3947C4.1808 9.4432 3.6828 9.1389 3.4856 8.6459L1.0856 2.6459C0.9073 2.2002 1.0121 1.691 1.3516 1.3516ZM12 9V15M9 12H15">

@@ -42,6 +42,61 @@
         cursor: var(--curseur-plume, crosshair);
     }
 
+    /* Outil copie (voir Outil copie, plus bas) : la flèche et son plus */
+    .page-atelier .toile-atelier.outil-copie .plan-infini:not(.espace, .deplacement),
+    .page-atelier .toile-atelier.outil-copie .plan-infini:not(.espace, .deplacement) * {
+        cursor: var(--curseur-copie, copy);
+    }
+
+    /* Aperçus des nœuds glissés ou copiés (voir creer_apercu) : chacun dans un porteur sans
+       taille, à l origine de la boîte où le nœud irait (ou de la racine de la toile), au-dessus
+       de ses enfants, sans jamais recevoir le pointeur ; le nœud glissé, lui, est caché à sa
+       place tant que son aperçu le montre (voir placer_apercus_deplacement) */
+    .page-atelier .toile-atelier .porteur-apercu {
+        position: absolute;
+        top: 0;
+        left: 0;
+        z-index: 2147483645;
+        width: 0;
+        height: 0;
+        overflow: visible;
+    }
+
+    .page-atelier .toile-atelier .porteur-apercu,
+    .page-atelier .toile-atelier .porteur-apercu * {
+        pointer-events: none !important;
+        user-select: none;
+    }
+
+    .page-atelier .toile-atelier .source-apercu,
+    .page-atelier .toile-atelier .source-apercu * {
+        visibility: hidden !important;
+    }
+
+    /* Le nœud glissé sort aussi du flux de son parent, où sa place se referme : elle est
+       réservée là où il irait (voir placer_fantomes) */
+    .page-atelier .toile-atelier .source-apercu {
+        position: absolute !important;
+    }
+
+    /* Place réservée dans un flux pour des nœuds glissés ou copiés (voir placer_fantomes) :
+       vide, à leur taille */
+    .page-atelier .toile-atelier .fantome-flux {
+        flex: 0 0 auto;
+        margin: 0;
+        visibility: hidden;
+        pointer-events: none;
+    }
+
+    /* Saisi au doigt, l aperçu grossit un peu, comme le nœud (voir .saisi) */
+    .page-atelier .toile-atelier .porteur-apercu > .clone-apercu {
+        transition: scale calc(var(--d-animation) / 2);
+    }
+
+    .page-atelier .toile-atelier .porteur-apercu.saisi > .clone-apercu {
+        scale: 1.05;
+    }
+
     /* Mode d édition d une forme (voir placer_edition_forme) : ses traits, ses points et le trait
        qui suit la plume, à l échelle de l écran, au-dessus de la toile, aux couleurs des cadres,
        apparaissant et s effaçant en fondu ; ni poignées, ni cadres de sélection ou de survol,
@@ -1101,7 +1156,8 @@
         window.document.querySelector('.toile-atelier .plan-infini')
             ?.dispatchEvent(new CustomEvent('commande-plan', { detail: commande }))
 
-    // Espace enfoncé pendant un glisser (nœuds, points ou poignées d une forme) : le pointeur est
+    // Espace enfoncé pendant un glisser (nœuds, points ou poignées d une forme), ou maintenu seul
+    // quand des copies suivent le pointeur (voir Outil copie) : le pointeur est
     // verrouillé et un curseur dessiné reste à sa place dans la fenêtre ; la souris déplace la
     // toile en sens inverse, et ce qui est glissé, toujours sous le curseur, avance d autant
     // dans la toile (Maj l aligne encore sur son départ). Espace relâché, ou Échap (qui quitte
@@ -1120,7 +1176,7 @@
             return
         if (evenement.type === 'keyup')
             return relacher_vue()
-        const etat = glisser_en_cours()
+        const etat = glisser_en_cours() ?? copie_sous_pointeur(evenement)
         if (!etat)
             return
         evenement.preventDefault()
@@ -1135,7 +1191,7 @@
             return
         const position = etat.pointeur_vue ?? etat.ecran ?? etat.depart
         const cible    = window.document.elementFromPoint(position.x, position.y)
-        const forme    = (cible && $lire_curseur(getComputedStyle(cible).cursor)) ?? { nom: 'prise', angle: 0 }
+        const forme    = etat.curseur ?? (cible && $lire_curseur(getComputedStyle(cible).cursor)) ?? { nom: 'prise', angle: 0 }
         vue_glissee = { etat, position, forme, en_attente: true, recentre: false, dessin: null }
         window.document.addEventListener('pointerlockchange', sur_verrou_vue)
         window.document.addEventListener('pointerlockerror', relacher_vue)
@@ -2002,7 +2058,8 @@
         }
     }
 
-    // Outil de la toile : selection (clics et sélection des nœuds), texte, boite, apercu (s il
+    // Outil de la toile : selection (clics et sélection des nœuds), copie (sa variante, voir
+    // Outil copie), texte, boite, apercu (s il
     // reste une toile à montrer, voir $sources_permises), rectangle, ellipse (des formes
     // fermées, voir proprietes_forme_tracee) ou plume (voir Formes, plus bas). Avec un outil de tracé, un clic place
     // le nœud (en haut à gauche, à sa taille par défaut), un glisser trace sa zone (taille fixe),
@@ -2020,11 +2077,14 @@
     // Valeur d aria-pressed du bouton d un outil (barre-outils en tire son apparence)
     $outil_presse = (outil) => String($outil_atelier === outil)
 
+    // L outil copie, lui, garde la sélection : il copie aussitôt les nœuds sélectionnés (voir
+    // Outil copie)
     $choisir_outil = (outil) =>
     {
         if (outil === 'apercu' && !$sources_permises().length)
             return
         quitter_edition_forme()
+        abandonner_copies()
         $outil_atelier = outil
         for (const groupe of GROUPES_RETENUS)
             if (VARIANTES_OUTILS[groupe].includes(outil) && $variantes_retenues[groupe] !== outil)
@@ -2032,18 +2092,30 @@
         if (outil === 'selection' || !$document_atelier)
             return
         $quitter_texte(window.document.querySelector('.toile-atelier') ?? undefined)
+        if (outil === 'copie')
+            return porter_selection()
         $selectionner_noeud($document_atelier, 'root')
     }
 
     // Outils de la barre : nom, icône et infobulle ; titre_interdit, l infobulle d un outil
     // qui n est pas permis (voir outil_permis)
     const OUTILS = {
-        boite  : {
+        selection : {
+            nom   : 'Sélection',
+            icone : 'icone-curseur',
+            titre : 'Sélection (V)'
+        },
+        copie     : {
+            nom   : 'Copie',
+            icone : 'icone-copie',
+            titre : 'Copie (C) : cliquer sur un nœud ou glisser autour de plusieurs pour les copier, puis cliquer pour placer la copie'
+        },
+        boite     : {
             nom   : 'Boîte',
             icone : 'icone-boite',
             titre : 'Boîte (B) : cliquer pour placer une boîte, glisser pour tracer sa zone'
         },
-        apercu : {
+        apercu    : {
             nom            : 'Aperçu',
             icone          : 'icone-apercu',
             titre          : "Aperçu (A) : cliquer pour placer l'aperçu d'une autre toile, glisser pour tracer sa zone",
@@ -2067,8 +2139,9 @@
     // ($variantes_retenues) ; une flèche à sa droite ouvre le menu des variantes, et le
     // raccourci d une variante la choisit directement
     const VARIANTES_OUTILS = {
-        boite : [ 'boite', 'apercu' ],
-        forme : [ 'rectangle', 'ellipse' ]
+        selection : [ 'selection', 'copie' ],
+        boite     : [ 'boite', 'apercu' ],
+        forme     : [ 'rectangle', 'ellipse' ]
     }
 
     const GROUPES_RETENUS = [ 'forme' ]
@@ -2127,7 +2200,7 @@
     const sur_appui_trace = (evenement) =>
     {
         const plan = evenement.target.closest?.('.plan-infini')
-        if ([ 'selection', 'plume' ].includes($outil_atelier) || !$document_atelier || !plan || plan.classList.contains('espace')
+        if ([ 'selection', 'copie', 'plume' ].includes($outil_atelier) || !$document_atelier || !plan || plan.classList.contains('espace')
             || evenement.button !== 0 || !evenement.isPrimary || trace || evenement.target.closest('.renommage'))
             return
         evenement.preventDefault()
@@ -4305,11 +4378,12 @@
     // hors de ses enfants) le sélectionne et le déplace : il suit le pointeur, et va au
     // relâchement dans la boîte la plus profonde sous le pointeur (mise en avant), sinon dans la
     // racine. Positionné (à la racine ou dans une boîte libre), il y garde la place où il est
-    // lâché ; dans le flux d une boîte, il s insère près du pointeur. Dans son propre parent, un
-    // nœud du flux prend au fil du glisser la place du frère sous le pointeur (une boîte sœur
-    // par ses bords : son milieu fait entrer dedans). Les coordonnées ne s écrivent qu au
-    // relâchement, le coin du nœud le plus proche du pointeur calé sur la grille des pixels de
-    // la toile, les autres le suivant (voir calage_deplacement) ; Échap abandonne le déplacement (sauf les changements de place déjà faits).
+    // lâché ; dans le flux d une boîte, même son propre parent, il s insère à la place réservée
+    // au fil du glisser (voir placer_fantomes ; une boîte dans un flux reçoit le nœud par son
+    // milieu, et ses bords visent sa place dans ce flux, voir bord_flux). Rien ne s écrit dans
+    // le document avant le relâchement, le coin du nœud le plus proche du pointeur calé sur la
+    // grille des pixels de la toile, les autres le suivant (voir calage_deplacement) ; Échap
+    // abandonne le déplacement.
     // Au doigt, glisser ne fait que déplacer la vue (voir plan-infini) : un nœud se saisit par un
     // appui long, sans bouger (voir armer_appui_long), puis suit le doigt ; relâché sans avoir
     // bougé, il reste où il est. L appui long dans le nœud sélectionné (sur un de ses
@@ -4341,14 +4415,16 @@
         window.removeEventListener('pointerup', sur_relache_deplacement)
         window.removeEventListener('pointercancel', sur_relache_deplacement)
         marquer_cible(null)
-        for (const { id, element } of [ deplacement ?? {}, ...(deplacement?.suiveurs ?? []) ])
+        for (const { id, element, apercu } of [ deplacement ?? {}, ...(deplacement?.suiveurs ?? []) ])
         {
-            element?.classList.remove('saisi')
+            element?.classList.remove('saisi', 'source-apercu')
             if (id)
-                element_toile(id)?.classList.remove('saisi')
+                element_toile(id)?.classList.remove('saisi', 'source-apercu')
+            apercu?.porteur.remove()
             element?.style.removeProperty('translate')
             nom_boite(id)?.style.removeProperty('translate')
         }
+        retirer_fantomes(deplacement)
         deplacement?.plan.closest('.toile-atelier')?.classList.remove('deplacement-noeud')
         clearTimeout(deplacement?.appui)
         if (deplacement?.demarre)
@@ -4512,7 +4588,6 @@
     // null hors de la toile (au-dessus d une carte)
     const conteneur_sous_pointeur = (document, noeud, x, y) =>
     {
-        const flux = !$noeud_positionne(document, noeud.id)
         for (const element of window.document.elementsFromPoint(x, y))
         {
             if (element.closest('.carte-atelier'))
@@ -4523,44 +4598,137 @@
             const boite = document.resolve().nodes.get(element.dataset.id)
             if (!boite)
                 continue
-            // Une boîte sœur dans le flux n accueille que par son milieu, sur l axe du parent
-            if (flux && boite.parent?.id === noeud.parent.id && !$noeud_positionne(document, boite.id))
-            {
-                const rect     = element.getBoundingClientRect()
-                const en_ligne = lire_noeud(document, noeud.parent.id, 'direction') === 'horizontale'
-                const relatif  = en_ligne ? (x - rect.left) / rect.width : (y - rect.top) / rect.height
-                if (relatif < 0.25 || relatif > 0.75)
-                    continue
-            }
+            // Une boîte dans un flux n accueille que par son milieu (voir bord_flux)
+            if (bord_flux(document, boite, element, x, y))
+                continue
             if (peut_contenir(document, boite.id, noeud))
                 return { id: boite.id, element }
         }
         return peut_contenir(document, 'root', noeud) ? { id: 'root', element: null } : null
     }
 
-    // Frère dans le flux sous le pointeur, ou null
-    const frere_sous_pointeur = (document, noeud, x, y) =>
-        noeud.parent.children
-            .filter(frere => frere !== noeud && !$noeud_positionne(document, frere.id))
-            .find(frere =>
-            {
-                const rect = element_toile(frere.id)?.getBoundingClientRect()
-                return rect && x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom
-            }) ?? null
-
-    // Index d insertion dans le flux d un parent, d après le pointeur : avant le premier frère
-    // dont le milieu est au-delà du pointeur, sur l axe du parent
-    const index_flux = (document, parent, id, x, y) =>
+    // Une boîte dans le flux de son parent n accueille que par son milieu, sur l axe du parent :
+    // ses bords (le quart de chaque côté) visent sa place dans ce flux, avant ou après elle
+    const bord_flux = (document, boite, element, x, y) =>
     {
-        const en_ligne = lire_noeud(document, parent.id, 'direction') === 'horizontale'
-        const freres   = parent.children.filter(frere => frere.id !== id)
-        const index    = freres.findIndex(frere =>
+        if (!boite.parent || $noeud_positionne(document, boite.id))
+            return false
+        const rect     = element.getBoundingClientRect()
+        const en_ligne = lire_noeud(document, boite.parent.id, 'direction') === 'horizontale'
+        const relatif  = en_ligne ? (x - rect.left) / rect.width : (y - rect.top) / rect.height
+        return relatif < 0.25 || relatif > 0.75
+    }
+
+    // ─── Place réservée dans un flux ─────────────────────────────────────────
+
+    // Pendant un glisser (voir placer_apercus_deplacement) ou une copie (voir
+    // placer_copies_portees), au-dessus d une boîte à disposition automatique, les nœuds qui
+    // iraient dans son flux y ont leur place réservée : des fantômes (éléments vides de leur
+    // taille, hors du document), insérés avant le premier frère du flux dont le milieu est
+    // au-delà du pointeur, sur l axe de la boîte, et les frères s écartent pour eux. Les nœuds
+    // glissés, eux, sortent du flux le temps du glisser (voir .source-apercu). Le pointeur reste
+    // dans les fantômes, que le frère passé quitte : la place ne revient en arrière qu une fois
+    // le pointeur repassé avant le milieu d un frère. etat.flux : { accueil, ref } (le frère
+    // avant lequel les nœuds s insèreront, null à la fin), que le relâchement reprend ; tant que
+    // les fantômes ne sont pas dans la boîte, un etat.flux déjà posé pour elle est gardé (la
+    // place qu un nœud glissé quitte dans son parent, voir demarrer_deplacement)
+    const dans_flux = (document, element) => element.classList.contains('fantome-flux')
+        || (element.matches('.noeud.en-edition') && !element.classList.contains('source-apercu')
+            && !$noeud_positionne(document, element.dataset.id))
+
+    const retirer_fantomes = (etat) =>
+    {
+        if (!etat)
+            return
+        for (const fantome of etat.fantomes ?? [])
+            fantome.remove()
+        etat.fantomes = null
+        etat.flux     = null
+    }
+
+    // tailles : celles des nœuds qui iraient dans le flux (pixels du document), dans l ordre ;
+    // exclus : les identifiants des nœuds glissés ; point : le pointeur à l écran
+    const placer_fantomes = (etat, document, conteneur, tailles, exclus, point) =>
+    {
+        const accueil = conteneur?.element ? document.resolve().nodes.get(conteneur.id) : null
+        if (!accueil || !point || !tailles.length || parent_libre(document, accueil))
+            return retirer_fantomes(etat)
+        const element  = conteneur.element
+        const presents = !!etat.fantomes?.length && etat.fantomes.every(fantome => fantome.parentElement === element)
+        let ref = etat.flux?.accueil === accueil.id && !presents ? etat.flux.ref : undefined
+        if (ref === undefined)
         {
-            const rect = element_toile(frere.id)?.getBoundingClientRect()
-            if (!rect || $noeud_positionne(document, frere.id))
-                return false
-            return en_ligne ? x < rect.left + rect.width / 2 : y < rect.top + rect.height / 2
+            const en_ligne = lire_noeud(document, accueil.id, 'direction') === 'horizontale'
+            ref = accueil.children
+                .filter(frere => !exclus.has(frere.id) && !$noeud_positionne(document, frere.id))
+                .find(frere =>
+                {
+                    const rect = element_toile(frere.id)?.getBoundingClientRect()
+                    return rect && (en_ligne ? point.x < rect.left + rect.width / 2 : point.y < rect.top + rect.height / 2)
+                })?.id ?? null
+        }
+        etat.flux = { accueil: accueil.id, ref }
+
+        etat.fantomes ??= []
+        while (etat.fantomes.length > tailles.length)
+            etat.fantomes.pop().remove()
+        while (etat.fantomes.length < tailles.length)
+        {
+            const fantome = window.document.createElement('div')
+            fantome.className = 'fantome-flux'
+            fantome.setAttribute('aria-hidden', 'true')
+            etat.fantomes.push(fantome)
+        }
+        etat.fantomes.forEach((fantome, rang) =>
+        {
+            fantome.style.width  = `calc(${tailles[rang].largeur} * var(--px-plan))`
+            fantome.style.height = `calc(${tailles[rang].hauteur} * var(--px-plan))`
         })
+
+        // Ils ne sont réinsérés que s ils ne sont pas déjà à leur place (avant ref, ou à la fin)
+        const avant   = ref ? element_toile(ref) : null
+        const suivant = (noeud) =>
+        {
+            let autre = noeud.nextElementSibling
+            while (autre && !dans_flux(document, autre))
+                autre = autre.nextElementSibling
+            return autre
+        }
+        const en_place = etat.fantomes.every((fantome, rang) => fantome.parentElement === element && suivant(fantome) === (etat.fantomes[rang + 1] ?? avant))
+        if (en_place)
+            return
+        if (avant?.parentElement === element)
+            avant.before(...etat.fantomes)
+        else
+            element.append(...etat.fantomes)
+    }
+
+    // Place qu un nœud tourné prend dans un flux (voir compenser_rotation, dans base.avec) : le
+    // rectangle qui contient sa rotation, en pixels du document
+    const taille_tournee = (taille, rotation) =>
+    {
+        const radians = (Number(rotation) || 0) * Math.PI / 180
+        const cos     = Math.abs(Math.cos(radians))
+        const sin     = Math.abs(Math.sin(radians))
+        return {
+            largeur : taille.largeur * cos + taille.hauteur * sin,
+            hauteur : taille.largeur * sin + taille.hauteur * cos
+        }
+    }
+
+    // Insère un nœud glissé (ou le déplace) dans le flux d un parent, avant ce frère (null : à
+    // la fin), voir deplacer_dans
+    const inserer_avant = (document, id, id_parent, ref) =>
+    {
+        const freres = document.resolve().nodes.get(id_parent)?.children.filter(frere => frere.id !== id) ?? []
+        const index  = ref ? freres.findIndex(frere => frere.id === ref) : -1
+        deplacer_dans(document, id, id_parent, index < 0 ? null : index)
+    }
+
+    // Index d une copie insérée dans un parent, avant ce frère (null : à la fin)
+    const index_avant = (parent, ref) =>
+    {
+        const index = ref ? parent.children.findIndex(frere => frere.id === ref) : -1
         return index < 0 ? null : index
     }
 
@@ -4632,7 +4800,7 @@
         if (!conteneur || !etat)
             return nul
         const { depart } = etat
-        const membres = [ { id: etat.id, element: etat.element, rect: etat.rect }, ...etat.suiveurs ]
+        const membres = [ { id: etat.id, element: etat.element, rect: etat.rect, taille: etat.taille }, ...etat.suiveurs ]
         const centre  = (membre) => ({
             x : membre.rect.left + membre.rect.width / 2 + x - depart.x,
             y : membre.rect.top + membre.rect.height / 2 + y - depart.y
@@ -4647,7 +4815,7 @@
         // Coin du nœud à l écran, depuis son centre : sa rotation à l écran ne change pas en
         // chemin (celle d un nouveau parent s y ajoute seulement à l arrivée)
         const element = element_toile(meneur.id) ?? meneur.element
-        const taille  = $taille_noeud(element)
+        const taille  = meneur.taille ?? $taille_noeud(element)
         const zoom    = zoom_plan(plan)
         const c       = centre(meneur)
         const decale  = tourner(-taille.largeur / 2 * zoom, -taille.hauteur / 2 * zoom, angle_ecran(document, element) * Math.PI / 180)
@@ -4670,7 +4838,19 @@
             .filter(id => id !== deplacement.id && id !== 'root')
             .map(id => ({ id, element: element_toile(id) }))
             .filter(membre => membre.element)
-            .map(membre => ({ ...membre, rect: membre.element.getBoundingClientRect() }))
+            .map(membre => ({ ...membre, rect: membre.element.getBoundingClientRect(), taille: $taille_noeud(membre.element) }))
+        // Tailles gardées : les nœuds glissés sortent du flux (voir .source-apercu), où une
+        // taille qui remplit leur parent changerait ; leur place réservée commence là où le nœud
+        // glissé était (voir placer_fantomes)
+        deplacement.taille = $taille_noeud(deplacement.element)
+        const noeud = document.resolve().nodes.get(deplacement.id)
+        if (noeud?.parent && !$noeud_positionne(document, noeud.id))
+        {
+            const exclus = new Set([ deplacement.id, ...deplacement.suiveurs.map(membre => membre.id) ])
+            const apres  = noeud.parent.children.slice(noeud.parent.children.indexOf(noeud) + 1)
+                .find(frere => !exclus.has(frere.id) && !$noeud_positionne(document, frere.id))
+            deplacement.flux = { accueil: noeud.parent.id, ref: apres?.id ?? null }
+        }
         marquer_saisis()
     }
 
@@ -4723,33 +4903,70 @@
         const noeud = document.resolve().nodes.get(deplacement.id)
         if (!noeud)
             return finir_deplacement()
+        // La boîte où il irait a le cadre de dépôt (pas la racine) ; rien ne s écrit dans le
+        // document avant le relâchement : dans un flux, sa place y est réservée (voir
+        // placer_fantomes)
         const conteneur = conteneur_sous_pointeur(document, noeud, x, y)
-        marquer_cible(conteneur && conteneur.id !== noeud.parent.id ? conteneur.element : null)
+        marquer_cible(conteneur?.element ?? null)
 
-        // Dans son parent, un nœud du flux passe le frère sous le pointeur ; le frère passé reste
-        // un moment sous le pointeur (s il est plus grand) : il n est repassé qu une fois le
-        // pointeur sorti de lui, pour ne pas les échanger sans cesse ; seul, pas avec d autres
-        const flux  = !deplacement.suiveurs.length && !$noeud_positionne(document, noeud.id)
-        const cible = flux && conteneur?.id === noeud.parent.id ? frere_sous_pointeur(document, noeud, x, y) : null
-        if (!cible)
-            deplacement.passe = null
-        else if (cible.id !== deplacement.passe)
-        {
-            deplacement.passe = cible.id
-            document.move(noeud.id, noeud.parent.id, noeud.parent.children.indexOf(cible))
-            requestAnimationFrame(() => requestAnimationFrame(() =>
-            {
-                $marquer_selection()
-                if (!deplacement)
-                    return
-                deplacement.element = element_toile(deplacement.id) ?? deplacement.element
-                marquer_saisis()
-                suivre_pointeur(x, y)
-            }))
-        }
-        // Les nœuds suivent le pointeur, calés (voir calage_deplacement)
-        const calage = cible ? { x: 0, y: 0 } : calage_contraint(evenement, calage_deplacement(document, deplacement.plan, conteneur, x, y), depart, x, y)
+        // Les nœuds suivent le pointeur, calés (voir calage_deplacement), et leurs aperçus avec
+        // eux, dans la boîte où ils iraient (voir placer_apercus_deplacement)
+        const calage = calage_contraint(evenement, calage_deplacement(document, deplacement.plan, conteneur, x, y), depart, x, y)
+        deplacement.conteneur = conteneur
+        deplacement.point     = { x, y }
+        deplacement.ecart     = { x: x + calage.x - depart.x, y: y + calage.y - depart.y }
         suivre_pointeur(x + calage.x, y + calage.y)
+    }
+
+    // À chaque image d un glisser : chaque nœud glissé est caché et sorti du flux de son parent
+    // (voir .source-apercu), et montré par son aperçu (voir creer_apercu), son centre là où le
+    // pointeur l emmène (départ décalé de l écart du pointeur, calé), dans la boîte où il irait
+    // s il était lâché (voir deposer_selection), sinon dans son parent ; ceux qui iraient dans un
+    // flux y ont leur place réservée (voir placer_fantomes) : rendu comme les copies de l outil
+    // copie
+    const placer_apercus_deplacement = () =>
+    {
+        if (!deplacement?.demarre)
+            return
+        const { document, plan } = deplacement
+        const ecart   = deplacement.ecart ?? { x: 0, y: 0 }
+        const racine  = element_toile('root')
+        const membres = [ deplacement, ...deplacement.suiveurs ]
+        // Avant le premier mouvement (saisie au doigt), la boîte visée est son parent
+        const parent    = document.resolve().nodes.get(deplacement.id)?.parent
+        const conteneur = deplacement.conteneur !== undefined ? deplacement.conteneur
+            : parent ? { id: parent.id, element: parent.id === 'root' ? null : element_toile(parent.id) } : null
+        const accueil = conteneur ? document.resolve().nodes.get(conteneur.id) : null
+        // Ceux qui iraient dans le flux de la boîte visée (même leur parent, sauf positionnés),
+        // à la place de leur rotation, qu ils gardent (voir taille_tournee)
+        const en_flux = (membre) =>
+        {
+            const noeud = document.resolve().nodes.get(membre.id)
+            if (!accueil || !noeud?.parent || !membre.taille || parent_libre(document, accueil))
+                return false
+            return noeud.parent.id === accueil.id ? !$noeud_positionne(document, membre.id) : peut_contenir(document, accueil.id, noeud)
+        }
+        const tailles = membres.filter(en_flux).map(membre => taille_tournee(membre.taille, lire_noeud(document, membre.id, 'rotation')))
+        placer_fantomes(deplacement, document, conteneur, tailles, new Set(membres.map(membre => membre.id)), deplacement.point ?? deplacement.depart)
+        for (const membre of membres)
+        {
+            const element = element_toile(membre.id) ?? membre.element
+            const noeud   = document.resolve().nodes.get(membre.id)
+            if (!element?.isConnected || !noeud?.parent)
+                continue
+            membre.apercu ??= creer_apercu(element)
+            membre.apercu.porteur.classList.toggle('saisi', !!deplacement.tactile)
+            element.classList.add('source-apercu')
+            const dans  = conteneur && peut_contenir(document, conteneur.id, noeud)
+            const hote  = dans ? conteneur.element ?? racine : element.parentElement.closest('.noeud')
+            // Dans un flux, il garde sa rotation, à laquelle s ajoute celle de la boîte ; ailleurs,
+            // son angle à l écran
+            const angle = dans && en_flux(membre)
+                ? (lire_noeud(document, membre.id, 'rotation') ?? 0) + angle_ecran(document, hote)
+                : angle_ecran(document, element)
+            const centre = centre_rect(membre.rect)
+            poser_apercu(membre.apercu, document, plan, hote, { x: centre.x + ecart.x, y: centre.y + ecart.y }, angle)
+        }
     }
 
     // Avec Maj, un glisser ne s écarte de son départ que par pas de 45° (voir aligner_forme)
@@ -4785,7 +5002,7 @@
 
     const relacher_deplacement = (evenement, abandon) =>
     {
-        const { plan, document, id, prise, demarre, element, rect, depart, suiveurs, boite } = deplacement
+        const { plan, document, id, demarre, element, rect, depart, suiveurs, boite, taille, flux } = deplacement
         const { x, y } = contraindre_glisser(evenement, depart)
         const noeud = demarre && !abandon && evenement?.type === 'pointerup' ? document.resolve().nodes.get(id) : null
         const conteneur = noeud ? conteneur_sous_pointeur(document, noeud, x, y) : null
@@ -4799,31 +5016,10 @@
         }
         if (!conteneur)
             return
-        const calage = calage_contraint(evenement, calage_deplacement(document, plan, conteneur, x, y, { id, element, rect, depart, suiveurs }), depart, x, y)
-        if (suiveurs.length)
-            return deposer_selection(document, plan, conteneur, [ { id, element, rect }, ...suiveurs ], x + calage.x - depart.x, y + calage.y - depart.y, x, y)
-
-        // Coin en haut à gauche visé, dans les unités des réglages du parent
-        const coin   = { x: x + calage.x - prise.x, y: y + calage.y - prise.y }
-        const coords = conteneur.id === 'root' ? point_plan(plan, coin.x, coin.y) : point_boite(conteneur.element, coin.x, coin.y)
-
-        if (conteneur.id !== noeud.parent.id)
-        {
-            const parent = document.resolve().nodes.get(conteneur.id)
-            const index  = parent_libre(document, parent) ? null : index_flux(document, parent, id, x, y)
-            return deplacer_dans(document, id, conteneur.id, index, coords)
-        }
-        if (!$noeud_positionne(document, id))
-            return
-        const carte = document.doc.getMap('nodes').get(id)
-        const nx = centieme(coords.x)
-        const ny = centieme(coords.y)
-        if (carte && (nx !== lire_noeud(document, id, 'x') || ny !== lire_noeud(document, id, 'y')))
-            document.doc.transact(() =>
-            {
-                carte.set('x', nx)
-                carte.set('y', ny)
-            })
+        const calage = calage_contraint(evenement, calage_deplacement(document, plan, conteneur, x, y, { id, element, rect, depart, suiveurs, taille }), depart, x, y)
+        // Dans un flux, à la place réservée (voir placer_fantomes)
+        const ref = flux?.accueil === conteneur.id ? flux.ref : null
+        deposer_selection(document, plan, conteneur, [ { id, element, rect, taille }, ...suiveurs ], x + calage.x - depart.x, y + calage.y - depart.y, ref)
     }
 
     // ─── Zone de sélection ───────────────────────────────────────────────────
@@ -4881,6 +5077,14 @@
         const actuel = zone.actuel = { x: evenement.clientX, y: evenement.clientY }
         if (!zone.cadre && Math.hypot(actuel.x - depart.x, actuel.y - depart.y) <= SEUIL_GLISSER)
             return
+        // Outil copie : l appui qui place les copies ne trace rien, et au doigt, glisser déplace
+        // la vue (voir sur_appui_copie)
+        if (zone.copie && (zone.tactile || zone.copie === 'placer'))
+        {
+            if (zone.tactile)
+                finir_zone()
+            return
+        }
         if (!zone.cadre)
         {
             zone.cadre = window.document.createElement('div')
@@ -4938,7 +5142,9 @@
     {
         if (evenement.pointerId !== zone?.pointeur)
             return
-        const { document, depart, actuel, avant, cadre, plan } = zone
+        const { document, depart, actuel, avant, cadre, plan, copie } = zone
+        if (copie)
+            return relacher_appui_copie(evenement)
         finir_zone()
         if (!cadre || evenement.type !== 'pointerup' || document.status === 'closed')
             return
@@ -4951,40 +5157,44 @@
             $selectionner_noeud(document, 'root')
     }
 
-    // Plusieurs nœuds lâchés : chacun va où va le nœud glissé (sauf si celui-ci ne peut pas
-    // l accueillir), décalé à l écran comme lui ; positionné, il garde sa place à l écran (et son
-    // angle, comme coords_gardees), dans le flux d une boîte il s insère près du pointeur. Un
-    // nœud du flux resté dans son parent ne bouge pas. Une seule transaction
-    const deposer_selection = (document, plan, conteneur, membres, dx, dy, x, y) =>
+    // Nœuds lâchés : chacun va où va le nœud glissé (sauf si celui-ci ne peut pas l accueillir),
+    // décalé à l écran comme lui ; positionné à l arrivée (boîte libre, ou son parent, où il
+    // avait une exception de position), il garde sa place à l écran (et son angle, comme
+    // coords_gardees) ; dans un flux, ceux qui y vont s insèrent à la suite, avant le frère ref
+    // (null : à la fin, voir placer_fantomes), même dans leur propre parent. Une seule transaction
+    const deposer_selection = (document, plan, conteneur, membres, dx, dy, ref = null) =>
     {
         const accueil = document.resolve().nodes.get(conteneur.id)
         const libre   = parent_libre(document, accueil)
-        const index   = libre ? null : index_flux(document, accueil, null, x, y)
         const noeuds  = document.doc.getMap('nodes')
-        document.doc.transact(() => membres.forEach((membre, rang) =>
+        document.doc.transact(() => membres.forEach((membre) =>
         {
             const noeud   = document.resolve().nodes.get(membre.id)
             const element = element_toile(membre.id) ?? membre.element
             if (!noeud?.parent || !element)
                 return
-            const taille = $taille_noeud(element)
+            const meme = noeud.parent.id === conteneur.id
+            if (!meme && !peut_contenir(document, conteneur.id, noeud))
+                return
+            if (!libre && !(meme && $noeud_positionne(document, membre.id)))
+                return inserer_avant(document, membre.id, conteneur.id, ref)
+            const taille = membre.taille ?? $taille_noeud(element)
             const centre = { x: membre.rect.left + membre.rect.width / 2 + dx, y: membre.rect.top + membre.rect.height / 2 + dy }
             const point  = conteneur.element ? point_boite(conteneur.element, centre.x, centre.y) : point_plan(plan, centre.x, centre.y)
             const coords = { x: point.x - taille.largeur / 2, y: point.y - taille.hauteur / 2 }
-            if (noeud.parent.id !== conteneur.id)
+            if (!meme)
             {
-                if (!peut_contenir(document, conteneur.id, noeud))
-                    return
                 const ancien   = element.parentElement?.closest('.noeud')
                 const rotation = modulo((lire_noeud(document, membre.id, 'rotation') ?? 0)
                     + (ancien ? angle_ecran(document, ancien) : 0)
                     - (conteneur.element ? angle_ecran(document, conteneur.element) : 0))
-                return deplacer_dans(document, membre.id, conteneur.id, index === null ? null : index + rang, libre ? { ...coords, rotation } : null)
+                return deplacer_dans(document, membre.id, conteneur.id, null, { ...coords, rotation })
             }
-            if (!$noeud_positionne(document, membre.id))
-                return
-            noeuds.get(membre.id)?.set('x', centieme(coords.x))
-            noeuds.get(membre.id)?.set('y', centieme(coords.y))
+            const [ nx, ny ] = [ centieme(coords.x), centieme(coords.y) ]
+            if (nx !== lire_noeud(document, membre.id, 'x'))
+                noeuds.get(membre.id)?.set('x', nx)
+            if (ny !== lire_noeud(document, membre.id, 'y'))
+                noeuds.get(membre.id)?.set('y', ny)
         }))
     }
 
@@ -5008,9 +5218,12 @@
         const entree = glisser_arbre?.demarre ? null : cible?.closest?.('.arbre-atelier .entree-arbre:not([data-id="root"])')
         // Avec un outil qui crée un nœud (boîte, aperçu, plume, texte), seule la boîte qui le
         // recevrait (la plus profonde sous le pointeur, voir sur_appui_trace et creer_forme)
-        // montre son cadre de survol, et rien à la racine de la toile
-        const creation = $outil_atelier !== 'selection' && !entree
-        survole = nom    ? element_toile(nom.dataset.boite)
+        // montre son cadre de survol, et rien à la racine de la toile ; l outil copie montre
+        // comme la sélection le nœud qu il copierait, et pendant que les copies suivent le
+        // pointeur, seulement le cadre de dépôt (voir placer_copies_portees)
+        const creation = ![ 'selection', 'copie' ].includes($outil_atelier) && !entree
+        survole = copie_portee && !entree ? null
+            : nom        ? element_toile(nom.dataset.boite)
             : entree     ? element_toile(entree.dataset.id)
             : creation   ? cible?.closest?.('.toile-atelier .noeud.en-edition[data-type="boite"]:not([data-id="root"])') ?? null
             : cible?.closest?.('.toile-atelier .noeud.en-edition:not([data-id="root"])') ?? null
@@ -5293,19 +5506,24 @@
         }
     }
 
+    // Des nœuds sont-ils glissés (voir Déplacement à la souris)
+    const noeuds_glisses = () => !!deplacement?.demarre
+
     const placer_cadres = (selection) =>
     {
         if (!cadres)
             return
         relayer_cadre_trace(selection)
-        const depot = deplacement?.cible_marquee ?? null
+        const depot = deplacement?.cible_marquee ?? copie_portee?.cible ?? null
         derniers.depot  = depot ?? derniers.depot
         derniers.selection = selection ?? derniers.selection
-        const membres = selection?.multiple ? selection.membres.map(membre => membre.element) : []
+        // En mode d édition d une forme, et pendant le glisser de nœuds (rendus comme les copies
+        // de l outil copie, sans cadre), le cadre de la sélection (et les poignées, voir
+        // placer_poignees) s efface, et revient en fondu ensuite
+        const cachee  = !!$forme_editee || noeuds_glisses()
+        const membres = selection?.multiple && !cachee ? selection.membres.map(membre => membre.element) : []
         suivre_cadres(cadres_membres, visees_par_id(membres), creer_cadre('cadre-atelier cadre-membre', cadres.selection))
-        // En mode d édition d une forme, le cadre de la sélection (et les poignées, voir
-        // placer_poignees) s efface sur elle, et revient en fondu à sa sortie
-        placer_selection(cadres.selection, $forme_editee ? null : selection, 'var(--l-contour)')
+        placer_selection(cadres.selection, cachee ? null : selection, 'var(--l-contour)')
         const seule = selection ?? derniers.selection
         tracer_forme_cadre(cadres.selection, seule?.multiple ? null : seule?.element, false)
         // Redimensionnée par un coin, proportions gardées (Maj) : sa diagonale, du coin fixe au
@@ -5316,7 +5534,7 @@
         suivre_cadres(cadres_apercu, visees_par_id(apercu), creer_cadre('cadre-atelier cadre-survol', cadres.survol), true)
         // Pendant le tracé d une zone, le survol cède la place à son aperçu
         const selectionne = selection?.membres.some(membre => membre.element === survole)
-        const survol      = !!survole?.isConnected && !selectionne && !zone?.cadre && !$forme_editee
+        const survol      = !!survole?.isConnected && !selectionne && !zone?.cadre && !cachee
         suivre_cadres(cadres_survol, visees_par_id(survol ? [ survole ] : []), creer_cadre('cadre-atelier cadre-survol', cadres.survol), true)
         placer_sur(cadres.depot, derniers.depot, 'var(--l-contour)', !!depot)
         contraster_cadres(selection)
@@ -6020,9 +6238,11 @@
         placer_guides()
         const selection = selection_toile()
         poignees?.closest('.toile-atelier')?.classList.toggle('selection-multiple', !!selection?.multiple)
+        placer_copies_portees()
+        placer_apercus_deplacement()
         placer_cadres(selection)
         if (poignees)
-            placer_selection(poignees, $forme_editee ? null : selection)
+            placer_selection(poignees, $forme_editee || noeuds_glisses() ? null : selection)
         placer_edition_forme()
         orienter_curseurs(selection)
         placer_autres()
@@ -6400,7 +6620,7 @@
             finir_renommage(true)
         const vise = nom_vise(evenement.target)
         const { document, id, ids = [] } = $selection_edition ?? {}
-        appui_nom = vise && evenement.button === 0 && evenement.isPrimary && document === $document_atelier && id === vise.id && ids.length === 1
+        appui_nom = vise && $outil_atelier === 'selection' && evenement.button === 0 && evenement.isPrimary && document === $document_atelier && id === vise.id && ids.length === 1
             && !evenement.target.closest('.plan-infini.espace')
             ? { ...vise, x: evenement.clientX, y: evenement.clientY }
             : null
@@ -7115,6 +7335,416 @@
         $selection_edition = null
     }
 
+    // ─── Outil copie ─────────────────────────────────────────────────────────
+
+    // Outil copie (C), variante de l outil sélection : un clic sur un nœud le copie (le nom d une
+    // boîte de toile, sa boîte), un glisser trace une zone dont les nœuds sont copiés (comme la
+    // zone de sélection, même partie d un nœud, sans leurs descendants, qu ils emportent) ;
+    // choisi avec des nœuds sélectionnés, il les copie aussitôt. Les copies (copies JSON, prises
+    // à ce moment-là) suivent le pointeur, montrées par des aperçus des nœuds copiés posés dans
+    // la boîte où elles iraient (voir creer_apercu), sous lui à l endroit du clic, ou centrées sur lui,
+    // jusqu au clic qui les place dans la boîte la plus profonde sous le pointeur qui peut toutes
+    // les recevoir, sinon dans la racine (voir placer_copies). Positionnées à l arrivée, elles
+    // gardent les décimales des coordonnées des nœuds copiés (voir calage_copies ; Maj : par pas
+    // de 45°). L outil reste choisi, prêt pour une autre copie, et les copies sont
+    // sélectionnées ; Échap abandonne les copies qui suivent le pointeur (une seconde fois,
+    // l outil), comme le choix d un autre outil.
+    // Espace maintenu déplace la vue sous elles (voir copie_sous_pointeur). Au doigt, un toucher
+    // copie ou place, et glisser déplace la vue
+    let copie_portee   = null
+    // Dernière position connue du pointeur (souris ou stylet) et de Maj
+    let pointeur_copie = null
+
+    const suivre_pointeur_copie = (evenement) =>
+    {
+        if (vue_glissee)
+        {
+            if (vue_glissee.etat === copie_portee && evenement.type === 'pointermove')
+                suivre_vue_glissee(copie_portee, evenement, () => {})
+            return
+        }
+        if (evenement.pointerType !== 'touch')
+            pointeur_copie = { x: evenement.clientX, y: evenement.clientY, maj: evenement.shiftKey }
+    }
+
+    // Espace maintenu seul quand des copies suivent un pointeur posé sur la toile (hors d un
+    // champ) : le pointeur est verrouillé, et la souris déplace la vue sous le curseur et les
+    // copies, qui restent à leur place dans la fenêtre (voir verrouiller_vue), jusqu à ce
+    // qu Espace soit relâché. Renvoie l état qui suit la vue, ou null
+    const copie_sous_pointeur = (evenement) =>
+    {
+        if (!copie_portee || !pointeur_copie || edite(evenement.target))
+            return null
+        if (!window.document.elementFromPoint(pointeur_copie.x, pointeur_copie.y)?.closest('.toile-atelier .plan-infini'))
+            return null
+        copie_portee.pointeur_vue = { x: pointeur_copie.x, y: pointeur_copie.y }
+        copie_portee.curseur      = { nom: 'copie', angle: 0 }
+        return copie_portee
+    }
+
+    const suivre_maj_copie = (evenement) =>
+    {
+        if (pointeur_copie && evenement.key === 'Shift')
+            pointeur_copie = { ...pointeur_copie, maj: evenement.type === 'keydown' }
+    }
+
+    const centre_rect = (rect) => ({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 })
+
+    // Aperçu d un nœud glissé (voir placer_apercus_deplacement) ou copié (voir
+    // placer_copies_portees) : un clone du nœud dans un porteur sans taille, posé dans la boîte
+    // où le nœud irait s il était lâché là (sinon dans la racine de la toile) ; il y est coupé
+    // par elle si elle rogne, passe au-dessus de ses enfants, et en hérite ce qu en héritera le
+    // nœud une fois placé. Le clone garde la taille du nœud, et sa rotation à l écran. Ni lui ni
+    // ses descendants ne sont des nœuds de la toile (sans en-edition ni data-id), ni
+    // modifiables, ni atteints par le pointeur. { porteur, clone }, pas encore posé
+    const creer_apercu = (element) =>
+    {
+        const style   = getComputedStyle(element)
+        const porteur = window.document.createElement('div')
+        porteur.className = 'porteur-apercu'
+        porteur.setAttribute('aria-hidden', 'true')
+        porteur.inert = true
+
+        const clone = element.cloneNode(true)
+        for (const noeud of [ clone, ...clone.querySelectorAll('.noeud') ])
+        {
+            noeud.classList.remove('en-edition', 'selectionne', 'saisi', 'cible-depot', 'source-apercu')
+            noeud.removeAttribute('data-id')
+        }
+        for (const editable of clone.querySelectorAll('[contenteditable]'))
+            editable.setAttribute('contenteditable', 'false')
+        // Ce qui ne sert qu à l édition, sorti du flux par les règles de .en-edition : resté dans
+        // le clone, le bord d un nœud (une bande vide) entrerait dans son flux, et l écart de
+        // son parent repousserait son contenu (le bas d un texte sortirait de sa boîte)
+        for (const edition of clone.querySelectorAll('.bord-noeud, .guides-noeud, .ProseMirror-yjs-cursor'))
+            edition.remove()
+        clone.classList.add('clone-apercu')
+        clone.style.removeProperty('translate')
+        Object.assign(clone.style, {
+            position : 'absolute',
+            left     : '0',
+            top      : '0',
+            margin   : '0',
+            width    : style.width,
+            height   : style.height
+        })
+        porteur.append(clone)
+        return { porteur, clone }
+    }
+
+    // Pose un aperçu dans une boîte de la toile (ou sa racine), son centre à ce point de l écran,
+    // tourné à l écran de cet angle (en degrés) : la rotation de la boîte en est retirée, et son
+    // décalage ramené dans elle
+    const poser_apercu = (apercu, document, plan, accueil, centre, angle) =>
+    {
+        if (!accueil?.isConnected)
+            return
+        const { porteur, clone } = apercu
+        if (porteur.parentElement !== accueil)
+            accueil.append(porteur)
+        const angle_accueil = angle_ecran(document, accueil)
+        clone.style.rotate = `${modulo(angle - angle_accueil)}deg`
+        porteur.style.removeProperty('translate')
+        const place = centre_rect(clone.getBoundingClientRect())
+        const zoom  = zoom_plan(plan)
+        const local = tourner(centre.x - place.x, centre.y - place.y, -angle_accueil * Math.PI / 180)
+        porteur.style.translate = `calc(${local.x / zoom} * var(--px-plan)) calc(${local.y / zoom} * var(--px-plan))`
+    }
+
+    const abandonner_copies = () =>
+    {
+        for (const membre of copie_portee?.membres ?? [])
+            membre.apercu?.porteur.remove()
+        retirer_fantomes(copie_portee)
+        if (copie_portee && vue_glissee?.etat === copie_portee)
+            relacher_vue()
+        copie_portee = null
+    }
+
+    // Nœuds à copier parmi ces identifiants : ceux de la toile, dans l ordre du document, sans
+    // ceux dont un ancêtre est aussi copié
+    const racines_copie = (document, ids) =>
+    {
+        const noeuds  = document.resolve().nodes
+        const choisis = new Set(ids.filter(id => id !== 'root' && noeuds.has(id)))
+        const ordre   = []
+        const parcourir = (noeud) => choisis.has(noeud.id) ? ordre.push(noeud.id) : noeud.children.forEach(parcourir)
+        parcourir(noeuds.get('root'))
+        return ordre
+    }
+
+    // Partie décimale d une coordonnée, au centième
+    const decimales = (valeur) => centieme((Number(valeur) || 0) - Math.floor(Number(valeur) || 0))
+
+    // Prend ces nœuds : leur copie JSON, et ce que leur placement demande (parent, taille,
+    // rotation de leur parent à l écran, décimales de leurs coordonnées s ils sont positionnés,
+    // sinon aucune) ; ancre : le point de l écran qui suit le pointeur (par défaut, le centre
+    // de leur ensemble), gardé en pixels du document (la vue peut changer)
+    const porter_copies = (document, ids, ancre = null) =>
+    {
+        abandonner_copies()
+        const plan   = window.document.querySelector('.toile-atelier .plan-infini')
+        const noeuds = document.resolve().nodes
+        const membres = racines_copie(document, ids)
+            .map(id => ({ id, element: element_toile(id), copie: copier_json(document, id) }))
+            .filter(membre => membre.element && membre.copie)
+            .map(membre =>
+            {
+                const positionne = $noeud_positionne(document, membre.id)
+                return {
+                    ...membre,
+                    parent       : noeuds.get(membre.id).parent.id,
+                    taille       : $taille_noeud(membre.element),
+                    angle_parent : angle_ecran(document, membre.element.parentElement.closest('.noeud')),
+                    decimales    : {
+                        x : positionne ? decimales(lire_noeud(document, membre.id, 'x')) : 0,
+                        y : positionne ? decimales(lire_noeud(document, membre.id, 'y')) : 0
+                    }
+                }
+            })
+        if (!plan || !membres.length)
+            return false
+        const point = ancre ?? boite_elements(membres.map(membre => membre.element))
+        copie_portee = { document, plan, membres, ancre: point_plan(plan, point.x, point.y), cible: null }
+        placer_copies_portees()
+        return true
+    }
+
+    const porter_selection = () =>
+    {
+        const document = $document_atelier
+        if (document && $selection_edition?.document === document)
+            porter_copies(document, $selection_edition.ids)
+    }
+
+    // Boîte qui recevrait les copies sous ce point de l écran : la plus profonde qui peut toutes
+    // les recevoir (voir accepte), la racine (element null), ou null hors de la toile
+    const conteneur_copie = (document, types, x, y) =>
+    {
+        const noeuds = document.resolve().nodes
+        for (const element of window.document.elementsFromPoint(x, y))
+        {
+            if (element.closest('.carte-atelier'))
+                return null
+            const boite = element.matches('.noeud.en-edition[data-type="boite"]') ? noeuds.get(element.dataset.id) : null
+            if (boite && !bord_flux(document, boite, element, x, y) && accepte(document, boite, types))
+                return { id: boite.id, element }
+        }
+        return accepte(document, noeuds.get('root'), types) ? { id: 'root', element: null } : null
+    }
+
+    // Une copie est-elle positionnée à son arrivée : dans une boîte libre (ou la racine), ou dans
+    // le parent du nœud copié, qui y avait une exception de position
+    const copie_positionnee = (document, conteneur, membre) =>
+        parent_libre(document, document.resolve().nodes.get(conteneur.id))
+        || (membre.parent === conteneur.id && membre.copie.positionne === true)
+
+    // Coordonnées dans la boîte d arrivée (pixels du document) d une copie dont le centre serait
+    // à ce point de l écran
+    const coords_copie = (plan, conteneur, membre, centre) =>
+    {
+        const point = conteneur.element ? point_boite(conteneur.element, centre.x, centre.y) : point_plan(plan, centre.x, centre.y)
+        return { x: point.x - membre.taille.largeur / 2, y: point.y - membre.taille.hauteur / 2 }
+    }
+
+    // Coordonnées arrondies au pixel, avec les décimales de celles du nœud copié
+    const garder_decimales = (coords, membre) => ({
+        x : centieme(Math.round(coords.x - membre.decimales.x) + membre.decimales.x),
+        y : centieme(Math.round(coords.y - membre.decimales.y) + membre.decimales.y)
+    })
+
+    // Calage des copies, pour un pointeur en x, y : le décalage à l écran qui donne à la copie la
+    // plus proche du pointeur (son centre), dans la boîte d arrivée, des coordonnées qui gardent
+    // les décimales de celles du nœud copié (voir garder_decimales) ; nul si aucune n y serait
+    // positionnée
+    const calage_copies = (conteneur, x, y, ancre) =>
+    {
+        const nul = { x: 0, y: 0 }
+        const { document, plan, membres } = copie_portee
+        if (!conteneur)
+            return nul
+        const centre     = (membre) =>
+        {
+            const actuel = centre_rect(membre.element.getBoundingClientRect())
+            return { x: actuel.x + x - ancre.x, y: actuel.y + y - ancre.y }
+        }
+        const positionnes = membres.filter(membre => membre.element.isConnected && copie_positionnee(document, conteneur, membre))
+        if (!positionnes.length)
+            return nul
+        const distance = (membre) => Math.hypot(centre(membre).x - x, centre(membre).y - y)
+        const meneur   = positionnes.reduce((proche, membre) => distance(membre) < distance(proche) ? membre : proche)
+        const coords   = coords_copie(plan, conteneur, meneur, centre(meneur))
+        const cible    = garder_decimales(coords, meneur)
+        const zoom     = zoom_plan(plan)
+        const angle    = conteneur.element ? angle_ecran(document, conteneur.element) : 0
+        return tourner((cible.x - coords.x) * zoom, (cible.y - coords.y) * zoom, angle * Math.PI / 180)
+    }
+
+    // Où vont les copies, d après le pointeur : la boîte qui les recevrait, et leur décalage à
+    // l écran depuis les nœuds copiés, celui du pointeur depuis l ancre (aligné par pas de 45°
+    // avec Maj), calé (voir calage_copies)
+    const visee_copies = (pointeur) =>
+    {
+        const { document, plan, membres } = copie_portee
+        const ancre = ecran_plan(plan, copie_portee.ancre)
+        if (!pointeur)
+            return { ecart: { x: 0, y: 0 }, conteneur: null, point: null }
+        const { x, y }  = pointeur.maj ? aligner_forme(ancre, pointeur) : pointeur
+        const conteneur = conteneur_copie(document, membres.map(membre => membre.copie.type), x, y)
+        const calage    = calage_contraint({ shiftKey: pointeur.maj }, calage_copies(conteneur, x, y, ancre), ancre, x, y)
+        return { ecart: { x: x + calage.x - ancre.x, y: y + calage.y - ancre.y }, conteneur, point: { x, y } }
+    }
+
+    // À chaque image : les aperçus des copies suivent le pointeur (décalés à l écran de l écart
+    // visé), dans la boîte qui les recevrait (voir poser_apercu), la racine sinon (là où ils
+    // étaient au-dessus d une carte), et cette boîte a le cadre de dépôt ; dans un flux, les
+    // copies qui y iraient ont leur place réservée (voir placer_fantomes)
+    const placer_copies_portees = () =>
+    {
+        if (!copie_portee)
+            return
+        const { document, plan, membres } = copie_portee
+        if ($outil_atelier !== 'copie' || document !== $document_atelier || document.status === 'closed' || !plan.isConnected)
+            return abandonner_copies()
+        const { ecart, conteneur, point } = visee_copies(pointeur_copie)
+        copie_portee.cible = conteneur?.element ?? null
+        const racine = element_toile('root')
+        // Celles qui iraient dans un flux, à la place de leur rotation, qu elles gardent (voir
+        // taille_tournee)
+        const en_flux = (membre) => !!conteneur && !copie_positionnee(document, conteneur, membre)
+        const tailles = membres.filter(en_flux).map(membre => taille_tournee(membre.taille, membre.copie.rotation))
+        placer_fantomes(copie_portee, document, conteneur, tailles, new Set(), point)
+        for (const membre of membres)
+        {
+            membre.element = element_toile(membre.id) ?? membre.element
+            if (!membre.element.isConnected)
+                continue
+            membre.apercu ??= creer_apercu(membre.element)
+            const hote    = conteneur ? conteneur.element ?? racine : membre.apercu.porteur.parentElement ?? racine
+            // Dans un flux, elle garde sa rotation, à laquelle s ajoute celle de la boîte ;
+            // ailleurs, l angle à l écran du nœud copié
+            const angle   = en_flux(membre)
+                ? (Number(membre.copie.rotation) || 0) + angle_ecran(document, hote)
+                : angle_ecran(document, membre.element)
+            const origine = centre_rect(membre.element.getBoundingClientRect())
+            poser_apercu(membre.apercu, document, plan, hote, { x: origine.x + ecart.x, y: origine.y + ecart.y }, angle)
+        }
+    }
+
+    // Place les copies sous le pointeur (voir visee_copies) : dans une boîte libre (ou la
+    // racine), chacune positionnée où son clone est affiché (les décimales des coordonnées du
+    // nœud copié gardées), son angle corrigé de la rotation des boîtes (comme
+    // deposer_selection), au-dessus des autres nœuds ; dans le flux d une boîte, elles
+    // s insèrent près du pointeur. Ailleurs que dans le parent du nœud copié, une copie perd son
+    // exception de position. Une seule transaction ; l outil reste choisi
+    const placer_copies = (pointeur) =>
+    {
+        const { document, plan, membres } = copie_portee
+        const { ecart, conteneur } = visee_copies(pointeur)
+        if (!conteneur || document.status === 'closed')
+            return
+        const accueil  = document.resolve().nodes.get(conteneur.id)
+        const libre    = parent_libre(document, accueil)
+        // Dans un flux, à la place réservée (voir placer_fantomes)
+        const flux     = copie_portee.flux
+        const index    = libre ? null : index_avant(accueil, flux?.accueil === accueil.id ? flux.ref : null)
+        const angle    = conteneur.element ? angle_ecran(document, conteneur.element) : 0
+        const nouveaux = []
+        document.doc.transact(() => membres.forEach((membre, rang) =>
+        {
+            const reglages = membre.parent === conteneur.id ? {} : { positionne: undefined }
+            if (copie_positionnee(document, conteneur, membre))
+            {
+                const present  = membre.element.isConnected
+                const clone    = membre.apercu?.clone
+                const source   = present ? membre.element : clone
+                if (!source)
+                    return
+                const centre   = centre_rect(source.getBoundingClientRect())
+                const vise     = present ? { x: centre.x + ecart.x, y: centre.y + ecart.y } : centre
+                const rotation = centieme(modulo((Number(membre.copie.rotation) || 0) + membre.angle_parent - angle))
+                Object.assign(reglages, garder_decimales(coords_copie(plan, conteneur, membre, vise), membre), {
+                    rotation : rotation % 360 === 0 ? undefined : rotation
+                })
+            }
+            nouveaux.push(inserer_copie(document, membre.copie, conteneur.id, libre ? rang : index === null ? null : index + rang, reglages))
+        }))
+        abandonner_copies()
+        selectionner_apres_affichage(document, nouveaux, false)
+    }
+
+    // En capture, avant le plan et la sélection : un appui (bouton principal, hors des commandes
+    // du plan) prend des nœuds ou place les copies, au relâchement (voir relacher_appui_copie),
+    // avec l état d une zone de sélection (voir sur_mouvement_zone) : prendre trace la zone en
+    // glissant. Au doigt, l appui passe au plan, qui déplace la vue si le doigt glisse
+    const sur_appui_copie = (evenement) =>
+    {
+        const plan = evenement.target.closest?.('.plan-infini')
+        if ($outil_atelier !== 'copie' || !$document_atelier || !plan
+            || evenement.button !== 0 || !evenement.isPrimary || zone || trace || deplacement
+            || evenement.target.closest('.commandes-plan'))
+            return
+        const tactile = evenement.pointerType === 'touch'
+        // Espace enfoncé : sans copies, le plan déplace la vue ; avec, la souris la déplace déjà
+        // (voir copie_sous_pointeur), et l appui ne fait rien
+        if (plan.classList.contains('espace'))
+        {
+            if (copie_portee && !tactile)
+            {
+                evenement.preventDefault()
+                evenement.stopPropagation()
+            }
+            return
+        }
+        if (!tactile)
+        {
+            evenement.preventDefault()
+            evenement.stopPropagation()
+        }
+        $quitter_texte(plan)
+        const nom    = evenement.target.closest('.nom-boite')
+        const noeud  = nom ? element_toile(nom.dataset.boite) : evenement.target.closest('.noeud.en-edition:not([data-id="root"])')
+        const depart = { x: evenement.clientX, y: evenement.clientY }
+        zone = {
+            plan,
+            document : $document_atelier,
+            pointeur : evenement.pointerId,
+            depart,
+            actuel   : depart,
+            avant    : [],
+            cadre    : null,
+            copie    : copie_portee ? 'placer' : 'prendre',
+            tactile,
+            noeud    : noeud?.dataset.id ?? null
+        }
+        window.addEventListener('pointermove', sur_mouvement_zone)
+        window.addEventListener('pointerup', sur_relache_zone)
+        window.addEventListener('pointercancel', sur_relache_zone)
+    }
+
+    // Relâché : la zone tracée (ou le nœud sous l appui) est prise, ou les copies sont placées
+    // au point du relâchement ; le clic qui suit ne sélectionne rien
+    const relacher_appui_copie = (evenement) =>
+    {
+        const { document, depart, actuel, cadre, plan, copie, tactile, noeud } = zone
+        finir_zone()
+        if (evenement.type !== 'pointerup' || document.status === 'closed' || document !== $document_atelier)
+            return
+        bloquer_clic(tactile ? DELAI_CLIC_TACTILE : 0)
+        if (copie === 'placer')
+        {
+            if (!copie_portee)
+                return
+            const point = tactile ? depart : { x: evenement.clientX, y: evenement.clientY }
+            pointeur_copie = { ...point, maj: evenement.shiftKey }
+            return placer_copies(pointeur_copie)
+        }
+        if (cadre)
+            return porter_copies(document, noeuds_dans_zone({ plan, depart, actuel }))
+        if (noeud)
+            porter_copies(document, [ noeud ], depart)
+    }
+
     // Annuler ou rétablir sélectionne les nœuds que la modification touche, une fois affichés :
     // chaque changement de la carte des nœuds (propriété, texte, liste, place) désigne le sien.
     // Un nœud qui disparaît (création annulée) laisse la sélection à son parent ; un nœud et ses
@@ -7162,8 +7792,9 @@
     $annuler_atelier  = () => faire_historique('can_undo', 'undo')
     $retablir_atelier = () => faire_historique('can_redo', 'redo')
 
-    // Raccourcis hors d un texte en cours d édition (où ProseMirror garde les siens) : V, T, B,
-    // A et P (outils sélection, texte, boîte, aperçu et plume ; ceux du mode d édition d une
+    // Raccourcis hors d un texte en cours d édition (où ProseMirror garde les siens) : V, C, T,
+    // B, A, R, E et P (outils sélection, copie, texte, boîte, aperçu, rectangle, ellipse et
+    // plume ; ceux du mode d édition d une
     // forme passent avant, voir sur_touche_forme ; Échap revient à la sélection et abandonne un tracé ;
     // les flèches sont dans base.avec), Suppr ou Retour arrière, Ctrl + C, Ctrl + X, Ctrl + V,
     // Ctrl + D, Ctrl + Z, Ctrl + Maj + Z et Ctrl + Y. Ctrl + C et Ctrl + X sans nœud sélectionné
@@ -7236,6 +7867,10 @@
             finir_zone()
             return
         }
+        // Avec l outil copie, Échap retire d abord les copies qui suivent le pointeur (l outil
+        // reste choisi), puis, une seconde fois, l outil
+        if (touche === 'escape' && copie_portee)
+            return abandonner_copies()
         if (touche === 'escape' && (trace || $outil_atelier !== 'selection'))
         {
             finir_trace()
@@ -7244,6 +7879,7 @@
         }
         const action   =
               !commande && touche === 'v'                                 ? () => $choisir_outil('selection')
+            : !commande && touche === 'c'                                 ? () => $choisir_outil('copie')
             : !commande && touche === 't'                                 ? () => $choisir_outil('texte')
             : !commande && touche === 'b'                                 ? () => $choisir_outil('boite')
             : !commande && touche === 'a'                                 ? () => $choisir_outil('apercu')
@@ -7749,6 +8385,7 @@
         $node.addEventListener('pointerdown', sur_appui_forme, { capture: true })
         $node.addEventListener('pointerdown', sur_appui_trace, { capture: true })
         $node.addEventListener('pointerdown', sur_appui_boite_selection, { capture: true })
+        $node.addEventListener('pointerdown', sur_appui_copie, { capture: true })
         $node.addEventListener('pointerdown', sur_appui_deplacement)
         $node.addEventListener('pointerdown', sur_appui_zone)
         poignees = $node.querySelector('.poignees-atelier')
@@ -7772,6 +8409,10 @@
         window.addEventListener('pointerout', oublier_pointeur_plume)
         window.addEventListener('keydown', suivre_maj_plume)
         window.addEventListener('keyup', suivre_maj_plume)
+        window.addEventListener('pointermove', suivre_pointeur_copie)
+        window.addEventListener('pointerdown', suivre_pointeur_copie, true)
+        window.addEventListener('keydown', suivre_maj_copie)
+        window.addEventListener('keyup', suivre_maj_copie)
         window.addEventListener('pointerdown', oublier_frere, true)
         window.addEventListener('pointerdown', sur_appui_nom, true)
         window.addEventListener('click', sur_clic_nom, true)
@@ -7797,6 +8438,10 @@
         window.removeEventListener('pointerout', oublier_pointeur_plume)
         window.removeEventListener('keydown', suivre_maj_plume)
         window.removeEventListener('keyup', suivre_maj_plume)
+        window.removeEventListener('pointermove', suivre_pointeur_copie)
+        window.removeEventListener('pointerdown', suivre_pointeur_copie, true)
+        window.removeEventListener('keydown', suivre_maj_copie)
+        window.removeEventListener('keyup', suivre_maj_copie)
         window.removeEventListener('pointerdown', oublier_frere, true)
         window.removeEventListener('pointerdown', sur_appui_nom, true)
         window.removeEventListener('click', sur_clic_nom, true)
@@ -7816,6 +8461,8 @@
         finir_trace()
         finir_deplacement()
         finir_zone()
+        abandonner_copies()
+        pointeur_copie = null
         finir_glisser_arbre()
         finir_glisser_toile()
         finir_geste()
@@ -7859,7 +8506,7 @@
 $titre = [$titre_atelier] ? "Atelier : $titre_atelier" : "Atelier"
 
 # Icônes que des noms calculés affichent (variantes des outils, dans la barre et leur menu)
-@preload [icone-boite, icone-apercu, icone-carre, icone-cercle]
+@preload [icone-curseur, icone-copie, icone-boite, icone-apercu, icone-carre, icone-cercle]
 $puce  = creer
 
 # Atelier d'une anicroche (/<id>/atelier, mise en page atelier) : ses toiles (sources de format
@@ -7874,6 +8521,7 @@ $puce  = creer
                 .toile-atelier
                 [$outil_atelier != selection] ? .outil-trace
                 [$outil_atelier = plume | $sous_outil_forme = plume] ? .outil-plume
+                [$outil_atelier = copie] ? .outil-copie
             >
                 @key [$toile_affichee.nom]
                     @if [$toile_affichee]
@@ -7933,8 +8581,13 @@ $puce  = creer
                         <button .bouton-outil type="button" title="Terminer la forme (Entrée)" aria-label="Terminer la forme" @click="$terminer_forme()">
                             icone-coche
                     @else
-                        <button .bouton-outil type="button" title="Sélection (V)" aria-label="Sélection" aria-pressed="$outil_presse('selection')" @click="$choisir_outil('selection')">
-                            icone-curseur
+                        # Sélection et copie : un seul bouton, à la variante choisie (la sélection
+                        # une fois l outil quitté)
+                        <span .groupe-outil>
+                            <button .bouton-outil type="button" title="$titre_variante('selection')" aria-label="$nom_variante('selection')" aria-pressed="$groupe_presse('selection')" @click="$choisir_groupe('selection')">
+                                @model ["-$icone_variante('selection')"]
+                            <button .bouton-variantes type="button" title="Variantes de l'outil sélection" aria-label="Variantes de l'outil sélection" aria-haspopup="menu" @click="$ouvrir_variantes($event, 'selection')">
+                                icone-petite-fleche-depliable
                         # Boîte et aperçu : un seul bouton, à la variante choisie (la boîte une fois
                         # l outil quitté)
                         <span .groupe-outil>
