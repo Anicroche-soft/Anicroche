@@ -1626,6 +1626,11 @@
     const SEUIL_GLISSER_TACTILE = 8
     const DELAI_CLIC_TACTILE    = 300
 
+    // Nom du champ dont la valeur se glisse (sans reglage-), ou null : il reste réglable tout
+    // le glissement, même s il passe par une valeur qui le griserait (une dimension nulle de la
+    // rubrique Sélection)
+    $glissement_reglage = null
+
     const glisser_valeur = (evenement, champ, toucher = null) =>
     {
         evenement.preventDefault()
@@ -1748,6 +1753,7 @@
                 if (document)
                     document.undo_manager.captureTimeout = Infinity
                 racine.classList.add('glissement-valeur')
+                $glissement_reglage = champ.name.replace(/^reglage-/, '')
                 if (!tactile)
                     verrouiller()
             }
@@ -1784,6 +1790,7 @@
                 window.document.exitPointerLock()
             retirer_dessin()
             racine.classList.remove('glissement-valeur')
+            $glissement_reglage = null
             if (document)
             {
                 document.undo_manager.captureTimeout = capture
@@ -2595,8 +2602,9 @@ $rangs_guides     = $rangs_de($reglages_panneau, 'guides')
                                 icone-guide-devant
 
         # Dans le mode d édition d une forme, le rectangle des points choisis (voir $groupe_forme),
-        # après les réglages de la forme : son coin en haut à gauche, puis sa largeur et sa hauteur
-        # si elles ne sont pas nulles (côte à côte, ou une seule sur toute la ligne)
+        # après les réglages de la forme : son coin en haut à gauche, puis sa largeur et sa hauteur,
+        # côte à côte, grisées si elles sont nulles (des points alignés, ou un seul point, ne
+        # s étirent pas sur cet axe)
         @if [$groupe_forme]
             rubrique ["Sélection"]
                 <div .ligne-reglage>
@@ -2624,9 +2632,6 @@ $rangs_guides     = $rangs_de($reglages_panneau, 'guides')
                             value="$groupe_forme.y"
                             @change="$regler_selection()"
                         >
-                @if [$groupe_forme.largeur > 0 | $groupe_forme.hauteur > 0]
-                    <div .ligne-reglage>
-                        @if [$groupe_forme.largeur > 0]
-                            champ-reglage-nombre ["Largeur de la sélection", largeur_selection, icone-largeur-fixe, $valeur : $groupe_forme.largeur, $action : $regler_selection, $min : 0]
-                        @if [$groupe_forme.hauteur > 0]
-                            champ-reglage-nombre ["Hauteur de la sélection", hauteur_selection, icone-hauteur-fixe, $valeur : $groupe_forme.hauteur, $action : $regler_selection, $min : 0]
+                <div .ligne-reglage>
+                    champ-reglage-nombre ["Largeur de la sélection", largeur_selection, icone-largeur-fixe, $valeur : $groupe_forme.largeur, $action : $regler_selection, $min : 0, $inactif : [$groupe_forme.largeur <= 0 & $glissement_reglage != largeur_selection] ? :) : :(]
+                    champ-reglage-nombre ["Hauteur de la sélection", hauteur_selection, icone-hauteur-fixe, $valeur : $groupe_forme.hauteur, $action : $regler_selection, $min : 0, $inactif : [$groupe_forme.hauteur <= 0 & $glissement_reglage != hauteur_selection] ? :) : :(]

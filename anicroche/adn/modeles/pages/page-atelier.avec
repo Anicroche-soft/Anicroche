@@ -276,6 +276,18 @@
     .page-atelier .poignee-rotation[data-coin="se"] { transform: translate(0.5rem, 0.5rem); }
     .page-atelier .poignee-rotation[data-coin="sw"] { transform: translate(-0.5rem, 0.5rem); }
 
+    /* Dans le mode d édition d une forme, les poignées entourent les points choisis (voir
+       boite_groupe_forme), à l écart d eux, avec leur cadre (.cadre-groupe) : seules leurs
+       zones de rotation servent, poussées hors des coins, pour ne pas recouvrir les points */
+    .page-atelier .poignees-atelier.rotation-seule > :is(.poignee-taille, .poignee-cote) {
+        display: none;
+    }
+
+    .page-atelier .poignees-atelier.rotation-seule > .poignee-rotation[data-coin="nw"] { transform: translate(-0.75rem, -0.75rem); }
+    .page-atelier .poignees-atelier.rotation-seule > .poignee-rotation[data-coin="ne"] { transform: translate(0.75rem, -0.75rem); }
+    .page-atelier .poignees-atelier.rotation-seule > .poignee-rotation[data-coin="se"] { transform: translate(0.75rem, 0.75rem); }
+    .page-atelier .poignees-atelier.rotation-seule > .poignee-rotation[data-coin="sw"] { transform: translate(-0.75rem, 0.75rem); }
+
     /* Contours des nœuds, toujours au premier plan : tracés dans un calque au-dessus de la
        toile (placés à chaque image, voir placer_cadre), et non sur les nœuds (noeud-document),
        que leurs frères suivants et leurs enfants positionnés recouvriraient. À cheval sur le
@@ -1798,10 +1810,25 @@
             evenement.preventDefault()
     }
 
+    // À la souris ou au stylet, un clic droit pendant le glisser d un nœud (dans la toile ou
+    // l arborescence), ou avec des copies qui suivent le pointeur, les abandonne au lieu
+    // d ouvrir le menu, comme Échap (l outil copie reste choisi) ; le clic du bouton encore
+    // enfoncé, une fois relâché, ne sélectionne rien
     const bloquer_menu_glisser = (evenement) =>
     {
         if (glisser_tactile())
-            evenement.preventDefault()
+            return evenement.preventDefault()
+        const glisser = (deplacement && !deplacement.tactile) || (glisser_arbre && !glisser_arbre.tactile)
+        if (!glisser && !copie_portee)
+            return
+        evenement.preventDefault()
+        if (deplacement)
+            sur_relache_deplacement(null, true)
+        if (glisser_arbre)
+            sur_relache_arbre(null)
+        abandonner_copies()
+        if (glisser)
+            window.addEventListener('pointerup', () => bloquer_clic(), { capture: true, once: true })
     }
 
     // ─── Ordre des toiles ────────────────────────────────────────────────────
@@ -3070,7 +3097,7 @@
         $outil_atelier    = 'selection'
         $forme_editee     = id
         $sous_outil_forme = sous_outil
-        edition = { document, id, dernier, points: new Set(), traits: new Set(), clic: null, glisser: null, zone: null, tirage: null, poignee: null, a_part: null, prete: false }
+        edition = { document, id, dernier, points: new Set(), traits: new Set(), clic: null, glisser: null, rotation: null, zone: null, tirage: null, poignee: null, a_part: null, prete: false }
         selectionner_apres_affichage(document, id, false)
     }
 
@@ -3079,6 +3106,7 @@
         if (!edition)
             return
         finir_glisser_forme()
+        finir_rotation_forme()
         finir_zone_forme()
         finir_tirage()
         fixer_a_part()
@@ -3683,6 +3711,154 @@
         conclure_changements(glisser.suivi)
     }
 
+    // ─── Rotation des points choisis ─────────────────────────────────────────
+
+    // Avec le sous-outil de sélection, au moins deux points choisis (ou les bouts des traits
+    // choisis) sont entourés d un cadre, à l écart d eux (MARGE_GROUPE, voir poser_calque) :
+    // celui de leur rectangle à l écran, droit, à la place des poignées de la forme, sans
+    // poignée de taille. Autour de chacun de ses coins, une zone de rotation : les points
+    // choisis tournent autour du centre du rectangle (Maj : par pas de 15°, aimant : au degré),
+    // avec les poignées de leurs traits, et le cadre avec eux. Comme pour le glisser des points,
+    // la boîte de la forme ne s ajuste qu au relâchement, et tout le geste ne fait qu une
+    // modification annulable
+    const MARGE_GROUPE       = '1rem'
+    const MARGE_CADRE_GROUPE = '1.125rem'
+
+    // Boîte du cadre des points choisis à l écran ({ x, y } son centre, largeur, hauteur, angle),
+    // ou null ; pendant leur rotation, celle du départ, tournée avec eux
+    const boite_groupe_forme = () =>
+    {
+        if (edition?.rotation)
+            return edition.rotation.boite
+        if (!edition || $sous_outil_forme !== 'selection' || edition.glisser || edition.zone || edition.tirage)
+            return null
+        const element = element_toile(edition.id)
+        if (!element)
+            return null
+        const { points } = lire_forme(edition.document, edition.id)
+        const ecrans = [ ...points_choisis() ].filter(cle => points.has(cle)).map(cle => ecran_forme(element, points.get(cle)))
+        if (ecrans.length < 2)
+            return null
+        const gauche = Math.min(...ecrans.map(point => point.x))
+        const droite = Math.max(...ecrans.map(point => point.x))
+        const haut   = Math.min(...ecrans.map(point => point.y))
+        const bas    = Math.max(...ecrans.map(point => point.y))
+        return { x: (gauche + droite) / 2, y: (haut + bas) / 2, largeur: droite - gauche, hauteur: bas - haut, angle: 0 }
+    }
+
+    const saisir_rotation_forme = (evenement) =>
+    {
+        const poignee = evenement.target.closest('.poignee-rotation')
+        const boite   = boite_groupe_forme()
+        const element = element_toile(edition.id)
+        if (evenement.button !== 0 || !evenement.isPrimary || !poignee || !boite || !element || edition.rotation)
+            return
+        evenement.preventDefault()
+        evenement.stopPropagation()
+        const { document, id } = edition
+        const { points } = lire_forme(document, id)
+        const tournent   = new Map([ ...points_choisis() ].filter(cle => points.has(cle)).map(cle => [ cle, points.get(cle) ]))
+        // Poignées de départ des traits dont un bout tourne
+        const traits = new Map((lire_noeud(document, id, 'traits') ?? [])
+            .filter(trait => tournent.has(trait.debut) || tournent.has(trait.fin))
+            .map(trait => [ $clef_trait(trait.debut, trait.fin), { debut: $poignee_trait(trait, 'debut'), fin: $poignee_trait(trait, 'fin') } ]))
+        edition.rotation = {
+            poignee      : decrire_poignee(poignee),
+            pointeur     : evenement.pointerId,
+            depart       : boite,
+            boite,
+            centre       : point_boite(element, boite.x, boite.y),
+            angle_depart : Math.atan2(evenement.clientY - boite.y, evenement.clientX - boite.x),
+            points       : tournent,
+            traits,
+            capture      : document.undo_manager.captureTimeout,
+            suivi        : suivre_changements(document)
+        }
+        document.undo_manager.captureTimeout = Infinity
+        window.document.querySelector('.toile-atelier')?.classList.add('deplacement-noeud', 'geste-poignee')
+        window.addEventListener('pointermove', tourner_points_forme)
+        window.addEventListener('pointerup', finir_rotation_forme)
+        window.addEventListener('pointercancel', finir_rotation_forme)
+        window.addEventListener('keydown', suivre_maj_rotation)
+        window.addEventListener('keyup', suivre_maj_rotation)
+    }
+
+    const tourner_points_forme = (evenement) =>
+    {
+        const rotation = edition?.rotation
+        if (!rotation || evenement.pointerId !== rotation.pointeur)
+            return
+        rotation.dernier = { pointerId: evenement.pointerId, clientX: evenement.clientX, clientY: evenement.clientY }
+        const { depart, centre } = rotation
+        const angle = Math.atan2(evenement.clientY - depart.y, evenement.clientX - depart.x)
+        let degres  = (angle - rotation.angle_depart) * 180 / Math.PI
+        degres = evenement.shiftKey ? Math.round(degres / 15) * 15 : grille(degres)
+        rotation.boite = { ...depart, angle: degres }
+        // Tourner à l écran ou dans le repère de la forme (tourné, à la même échelle sur ses
+        // deux axes), c est tourner du même angle
+        const radians = degres * Math.PI / 180
+        const tourne  = (vecteur) => tourner(vecteur.x, vecteur.y, radians)
+        const { document, id } = edition
+        document.doc.transact(() =>
+        {
+            (lire_noeud(document, id, 'points') ?? []).forEach((point, rang) =>
+            {
+                const avant = rotation.points.get(point.cle)
+                if (!avant)
+                    return
+                const place = tourne({ x: avant.x - centre.x, y: avant.y - centre.y })
+                document.list_update(id, 'points', rang, { x: arrondi_forme(centre.x + place.x), y: arrondi_forme(centre.y + place.y) })
+            })
+            ;(lire_noeud(document, id, 'traits') ?? []).forEach((trait, rang) =>
+            {
+                const avant = rotation.traits.get($clef_trait(trait.debut, trait.fin))
+                if (!avant)
+                    return
+                const bout = (nom) =>
+                {
+                    const poignee = rotation.points.has(trait[nom]) ? tourne(avant[nom]) : avant[nom]
+                    return { x: arrondi_forme(poignee.x), y: arrondi_forme(poignee.y) }
+                }
+                document.list_update(id, 'traits', rang, $champs_poignees({ debut: bout('debut'), fin: bout('fin') }))
+            })
+        })
+    }
+
+    // Maj enfoncée ou relâchée sans bouger : la rotation reprend le dernier mouvement
+    const suivre_maj_rotation = (evenement) =>
+    {
+        const dernier = edition?.rotation?.dernier
+        if (evenement.key === 'Shift' && dernier)
+            tourner_points_forme({ ...dernier, shiftKey: evenement.type === 'keydown' })
+    }
+
+    // Relâchée : les points tournés qui tombent sur d autres ne font qu un avec eux (voir
+    // fusionner_points_forme), et la boîte de la forme s ajuste
+    const finir_rotation_forme = (evenement) =>
+    {
+        const rotation = edition?.rotation
+        if (!rotation || (evenement?.pointerId !== undefined && evenement.pointerId !== rotation.pointeur))
+            return
+        window.removeEventListener('pointermove', tourner_points_forme)
+        window.removeEventListener('pointerup', finir_rotation_forme)
+        window.removeEventListener('pointercancel', finir_rotation_forme)
+        window.removeEventListener('keydown', suivre_maj_rotation)
+        window.removeEventListener('keyup', suivre_maj_rotation)
+        window.document.querySelector('.toile-atelier')?.classList.remove('deplacement-noeud', 'geste-poignee')
+        edition.rotation = null
+        const { document, id } = edition
+        if (rotation.dernier && !document.closed && document.resolve().nodes.has(id))
+            document.doc.transact(() =>
+            {
+                const a_part = edition.a_part ?? new Set()
+                edition.a_part = null
+                fusionner_points_forme(document, id, new Set([ ...rotation.points.keys(), ...a_part ]))
+                ajuster_edition(document, id)
+            })
+        document.undo_manager.captureTimeout = rotation.capture
+        conclure_changements(rotation.suivi)
+    }
+
     // Zone de sélection des points : glisser à côté de la forme trace une zone (comme celle des
     // nœuds) dont les points, et les traits aux deux bouts dedans, sont choisis à mesure qu elle
     // change, à la place des choix d avant ou, avec Maj, en plus d eux ; un clic sans glisser
@@ -4151,14 +4327,23 @@
             return decaler_points_forme(nom === 'x' ? ecart : 0, nom === 'y' ? ecart : 0)
         }
         const axe = nom === 'largeur' ? 'x' : 'y'
-        if (!(rect[nom] > 0) || valeur < 0)
+        if (valeur < 0)
             return
-        const rapport = valeur / rect[nom]
+        // Pendant le glissement de la valeur (voir glisser_valeur, dans reglages-noeud), chaque
+        // pas étire depuis l état du départ, et la boîte de la forme ne s ajuste qu à la fin :
+        // passée par 0, la sélection se rouvre
+        const glisse = window.document.documentElement.classList.contains('glissement-valeur')
+        if (!glisse || etirement_groupe?.nom !== nom || etirement_groupe.edition !== edition)
+            etirement_groupe = glisse ? commencer_etirement(nom, places, rect) : null
+        const base = etirement_groupe ?? commencer_etirement(nom, places, rect)
+        if (!(base.rect[nom] > 0))
+            return
+        const rapport = valeur / base.rect[nom]
         const { document, id } = edition
         const radians = -(lire_noeud(document, id, 'rotation') ?? 0) * Math.PI / 180
-        const decales = new Map([ ...places ].map(([ cle, point ]) =>
+        const decales = new Map([ ...base.places ].map(([ cle, point ]) =>
         {
-            const ecart = (point[axe] - rect[axe]) * (rapport - 1)
+            const ecart = (point[axe] - base.rect[axe]) * (rapport - 1)
             return [ cle, tourner(axe === 'x' ? ecart : 0, axe === 'y' ? ecart : 0, radians) ]
         }))
         // Les poignées des traits dont les deux bouts s étirent s étirent aussi, sur l axe du parent
@@ -4168,23 +4353,61 @@
             parent[axe] *= rapport
             return tourner(parent.x, parent.y, radians)
         }
-        modifier_forme((document, id) =>
+        const ecrire = (document, id) =>
         {
             (lire_noeud(document, id, 'points') ?? []).forEach((point, rang) =>
             {
                 const decale = decales.get(point.cle)
-                if (decale)
-                    document.list_update(id, 'points', rang, { x: arrondi_forme(point.x + decale.x), y: arrondi_forme(point.y + decale.y) })
+                const depart = base.points.get(point.cle)
+                if (decale && depart)
+                    document.list_update(id, 'points', rang, { x: arrondi_forme(depart.x + decale.x), y: arrondi_forme(depart.y + decale.y) })
             })
             ;(lire_noeud(document, id, 'traits') ?? []).forEach((trait, rang) =>
             {
-                const debut = $poignee_trait(trait, 'debut')
-                const fin   = $poignee_trait(trait, 'fin')
-                if (decales.has(trait.debut) && decales.has(trait.fin) && (debut.x || debut.y || fin.x || fin.y))
-                    document.list_update(id, 'traits', rang, $champs_poignees({ debut: etirer(debut), fin: etirer(fin) }))
+                const depart = base.traits.get($clef_trait(trait.debut, trait.fin))
+                if (depart)
+                    document.list_update(id, 'traits', rang, $champs_poignees({ debut: etirer(depart.debut), fin: etirer(depart.fin) }))
             })
-        })
+        }
+        if (etirement_groupe)
+            document.doc.transact(() => ecrire(document, id))
+        else
+            modifier_forme(ecrire)
         edition.a_part = new Set([ ...(edition.a_part ?? []), ...decales.keys() ])
+    }
+
+    // Étirement des points choisis en cours de glissement (voir $placer_groupe_forme) : leur
+    // place dans le parent et leur rectangle au départ, leurs coordonnées dans la forme et les
+    // poignées des traits dont les deux bouts s étirent. Le geste fini (relâché, avant que le
+    // glissement ne clôture sa modification annulable), la boîte de la forme s ajuste
+    let etirement_groupe = null
+
+    const commencer_etirement = (nom, places, rect) =>
+    {
+        const { document, id } = edition
+        const points = new Map((lire_noeud(document, id, 'points') ?? [])
+            .filter(point => places.has(point.cle))
+            .map(point => [ point.cle, { x: point.x, y: point.y } ]))
+        const traits = new Map((lire_noeud(document, id, 'traits') ?? [])
+            .filter(trait => places.has(trait.debut) && places.has(trait.fin))
+            .map(trait => [ $clef_trait(trait.debut, trait.fin), { debut: $poignee_trait(trait, 'debut'), fin: $poignee_trait(trait, 'fin') } ])
+            .filter(([ , poignees ]) => poignees.debut.x || poignees.debut.y || poignees.fin.x || poignees.fin.y))
+        const etat = { nom, edition, places, rect, points, traits }
+        if (!window.document.documentElement.classList.contains('glissement-valeur'))
+            return etat
+        const finir = () =>
+        {
+            window.removeEventListener('pointerup', finir, true)
+            window.removeEventListener('pointercancel', finir, true)
+            if (etirement_groupe !== etat)
+                return
+            etirement_groupe = null
+            if (edition === etat.edition && !document.closed && document.resolve().nodes.has(id))
+                modifier_forme(() => {})
+        }
+        window.addEventListener('pointerup', finir, true)
+        window.addEventListener('pointercancel', finir, true)
+        return etat
     }
 
     const echap_forme = () =>
@@ -4270,6 +4493,7 @@
             : touche === 'enter'                              ? quitter_edition_forme
             : touche === 'v'                                  ? () => $choisir_sous_outil_forme('selection')
             : touche === 'p'                                  ? () => $choisir_sous_outil_forme('plume')
+            : touche === 'c' && traits_choisis(lire_forme(edition.document, edition.id).traits).length ? porter_traits_forme
             : touche === 'delete' || touche === 'backspace'   ? supprimer_choix_forme
             : fleche                                          ? () => decaler_choix_forme(fleche, evenement.shiftKey)
             : null
@@ -5863,6 +6087,7 @@
         else
         {
             poser(cadres.selection, selection?.element)
+            poser(cadres.groupe, selection?.element)
             if (poignees)
                 poser(poignees, selection?.element)
         }
@@ -6423,10 +6648,19 @@
         placer_copies_portees()
         placer_apercus_deplacement()
         placer_cadres(selection)
-        if (poignees)
-            placer_selection(poignees, $forme_editee || noeuds_glisses() ? null : selection)
         placer_edition_forme()
-        orienter_curseurs(selection)
+        const groupe = boite_groupe_forme()
+        if (cadres)
+            placer_boite(cadres.groupe, groupe, MARGE_CADRE_GROUPE)
+        if (poignees)
+        {
+            poignees.classList.toggle('rotation-seule', !!$forme_editee)
+            if ($forme_editee)
+                placer_boite(poignees, groupe, MARGE_GROUPE)
+            else
+                placer_selection(poignees, noeuds_glisses() ? null : selection)
+        }
+        orienter_curseurs(selection, groupe)
         placer_autres()
     }
 
@@ -6468,14 +6702,16 @@
             element.style.removeProperty(variable)
     }
 
-    const orienter_curseurs = (selection) =>
+    const orienter_curseurs = (selection, groupe = null) =>
     {
-        const angle = !selection ? 0 : selection.multiple ? geste?.boite?.angle ?? 0 : angle_ecran(selection.document, selection.element)
-        if (selection && poignees)
+        const angle = groupe ? groupe.angle
+            : !selection ? 0 : selection.multiple ? geste?.boite?.angle ?? 0 : angle_ecran(selection.document, selection.element)
+        if ((selection || groupe) && poignees)
             for (const poignee of poignees.querySelectorAll('[data-coin], [data-cote]'))
                 poser_variable(poignee, '--curseur-poignee', curseur_poignee(decrire_poignee(poignee), angle))
         const toile = poignees?.closest('.toile-atelier')
-        poser_variable(toile, '--curseur-geste', geste ? curseur_poignee(geste.poignee, angle) : null)
+        const tenue = geste?.poignee ?? edition?.rotation?.poignee
+        poser_variable(toile, '--curseur-geste', tenue ? curseur_poignee(tenue, angle) : null)
 
         // Le curseur de texte du nœud de texte survolé suit son sens (rotation comprise)
         if (survole?.matches(':has(> .editeur-texte)'))
@@ -6487,6 +6723,8 @@
 
     $saisir_poignee = (evenement) =>
     {
+        if (edition)
+            return saisir_rotation_forme(evenement)
         const poignee   = evenement.target.closest('[data-coin], [data-cote]')
         const selection = selection_toile()
         if (evenement.button !== 0 || !evenement.isPrimary || !poignee || !selection || geste)
@@ -7661,14 +7899,17 @@
     // Prend ces nœuds : leur copie JSON, et ce que leur placement demande (parent, taille,
     // rotation de leur parent à l écran, décimales de leurs coordonnées s ils sont positionnés,
     // sinon aucune) ; ancre : le point de l écran qui suit le pointeur (par défaut, le centre
-    // de leur ensemble), gardé en pixels du document (la vue peut changer)
-    const porter_copies = (document, ids, ancre = null) =>
+    // de leur ensemble), gardé en pixels du document (la vue peut changer). partielles : par
+    // identifiant, une copie à prendre à la place de celle du nœud (une forme réduite à
+    // certains de ses traits, voir porter_traits_forme), dessinée telle quelle dans son aperçu
+    // et ajustée à son dessin une fois placée
+    const porter_copies = (document, ids, ancre = null, partielles = {}) =>
     {
         abandonner_copies()
         const plan   = window.document.querySelector('.toile-atelier .plan-infini')
         const noeuds = document.resolve().nodes
         const membres = racines_copie(document, ids)
-            .map(id => ({ id, element: element_toile(id), copie: copier_json(document, id) }))
+            .map(id => ({ id, element: element_toile(id), copie: partielles[id] ?? copier_json(document, id), partielle: id in partielles }))
             .filter(membre => membre.element && membre.copie)
             .map(membre =>
             {
@@ -7697,6 +7938,33 @@
         const document = $document_atelier
         if (document && $selection_edition?.document === document)
             porter_copies(document, $selection_edition.ids)
+    }
+
+    // C dans le mode d édition d une forme, des traits étant choisis (ou les deux bouts de
+    // certains, voir traits_choisis) : l outil copie, qui porte une nouvelle forme faite de ces
+    // seuls traits et de leurs points (copie de la forme, ses tracés compris), centrée sur le
+    // pointeur ; sans trait choisi, rien (l outil copie porte alors toute la forme). Renvoie vrai
+    // si les traits sont portés
+    const porter_traits_forme = () =>
+    {
+        const { document, id } = edition
+        const gardes = new Set(traits_choisis(lire_forme(document, id).traits).map(trait => $clef_trait(trait.debut, trait.fin)))
+        const dessin = forme_dans_toile(document, id, traits_choisis)
+        const plan   = element_toile(id)?.closest('.plan-infini')
+        const copie  = copier_json(document, id)
+        if (!gardes.size || !dessin || !plan || !copie)
+            return false
+        copie.traits = (copie.traits ?? []).filter(trait => gardes.has($clef_trait(trait.debut, trait.fin)))
+        const relies = new Set(copie.traits.flatMap(trait => [ trait.debut, trait.fin ]))
+        copie.points = (copie.points ?? []).filter(point => relies.has(point.cle))
+        // Centre des traits gardés (points et points de contrôle), à l écran
+        const reperes = [ ...dessin.points, ...dessin.traits.flatMap(trait => [ trait.c1, trait.c2 ]).filter(Boolean) ]
+        const centre  = ecran_plan(plan, {
+            x : (Math.min(...reperes.map(point => point.x)) + Math.max(...reperes.map(point => point.x))) / 2,
+            y : (Math.min(...reperes.map(point => point.y)) + Math.max(...reperes.map(point => point.y))) / 2
+        })
+        $choisir_outil('copie')
+        return porter_copies(document, [ id ], centre, { [id]: copie })
     }
 
     // Boîte qui recevrait les copies sous ce point de l écran : la plus profonde qui peut toutes
@@ -7813,7 +8081,14 @@
             membre.element = element_toile(membre.id) ?? membre.element
             if (!membre.element.isConnected)
                 continue
-            membre.apercu ??= creer_apercu(membre.element)
+            if (!membre.apercu)
+            {
+                membre.apercu = creer_apercu(membre.element)
+                // Une copie partielle (voir porter_copies) montre son seul dessin, dans la boîte
+                // du nœud copié
+                if (membre.partielle)
+                    $actualiser_forme(membre.apercu.clone, membre.copie)
+            }
             const hote    = conteneur ? conteneur.element ?? racine : membre.apercu.porteur.parentElement ?? racine
             // Dans un flux, elle garde sa rotation, à laquelle s ajoute celle de la boîte ;
             // ailleurs, l angle à l écran du nœud copié
@@ -7861,7 +8136,12 @@
                     rotation : rotation % 360 === 0 ? undefined : rotation
                 })
             }
-            nouveaux.push(inserer_copie(document, membre.copie, conteneur.id, libre ? rang : index === null ? null : index + rang, reglages))
+            const nouveau = inserer_copie(document, membre.copie, conteneur.id, libre ? rang : index === null ? null : index + rang, reglages)
+            // Une copie partielle (voir porter_copies) garde la boîte du nœud copié : elle est
+            // ramenée à son dessin, qui ne bouge pas
+            if (membre.partielle)
+                $ajuster_forme(document, nouveau)
+            nouveaux.push(nouveau)
         }))
         abandonner_copies()
         selectionner_apres_affichage(document, nouveaux, false)
@@ -8588,6 +8868,7 @@
         calque_forme  = $node.querySelector('.edition-forme')
         cadres   = {
             selection : $node.querySelector('.cadre-selection'),
+            groupe    : $node.querySelector('.cadre-groupe'),
             survol    : $node.querySelector('.cadre-survol'),
             depot     : $node.querySelector('.cadre-depot'),
             sonde     : $node.querySelector('.sonde-couleurs')
@@ -8733,6 +9014,7 @@ $puce  = creer
                 <div .cadre-atelier .cadre-survol>
                 <div .cadre-atelier .cadre-depot>
                 <div .cadre-atelier .cadre-selection>
+                <div .cadre-atelier .cadre-groupe>
                 <svg .edition-forme aria-hidden="true">
                 <span .sonde-couleurs hidden>
                 <div .poignees-atelier data-garder-selection @pointerdown="$saisir_poignee($event)">

@@ -8,7 +8,6 @@ Tâches :
 - formes : remplissage des formes fermées (peintures, comme les boîtes)
 - ajouter aux nœuds la transform origin
 - ajouter aux nœuds les inversions
-- pouvoir tourner une sélection de points ou de traits dans l'édition de forme
 
 Tâches dépendantes :
 - quand les étiquettes existeront : dans le signalement d'un thème non indiqué (section-signalement.avec), choisir le thème parmi les étiquettes qui ont une limite d'âge ou un avertissement, et non plus le saisir en texte libre
