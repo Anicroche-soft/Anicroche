@@ -129,10 +129,6 @@
     /* Grille de la rubrique Disposition : deux champs par ligne, puis la colonne d un bouton qui
        bascule un réglage (retour à la ligne, marges par côté) ; la direction prend les deux
        premières colonnes, et un champ seul la première */
-    /* Bouton qui divise les formes sélectionnées, sous leurs tracés : de sa seule hauteur */
-    .reglages-noeud .diviser-formes {
-        flex: none;
-    }
 
     .reglages-noeud .grille-reglages {
         display: grid;
@@ -2200,11 +2196,10 @@ $texte_panneau    = $lire_texte($texte_actif, $version_texte, $selection_edition
 $rangs_peintures  = $rangs_de($reglages_panneau, 'peintures')
 $rangs_traces     = $rangs_de($reglages_panneau, 'traces')
 $rangs_guides     = $rangs_de($reglages_panneau, 'guides')
-$formes_division  = $formes_divisibles($selection_edition, $version_reglages)
 
 # Icônes que des noms calculés affichent (action des rubriques, choix de la disposition, format
 # de la source d un aperçu)
-@preload [icone-diviser, icone-toile, icone-texte, icone-apercu, icone-noeud-autonome, icone-plus, icone-noeuds-desordonnes, icone-noeuds-verticaux, icone-noeuds-horizontaux, icone-largeur-fixe, icone-largeur-ajuster, icone-largeur-remplir, icone-hauteur-fixe, icone-hauteur-ajuster, icone-hauteur-remplir, icone-largeur-minimale, icone-largeur-maximale, icone-hauteur-minimale, icone-hauteur-maximale, icone-rayon, icone-rayon-haut-gauche, icone-rayon-haut-droite, icone-rayon-bas-droite, icone-rayon-bas-gauche, icone-point, icone-ecart-vertical-auto, icone-ecart-horizontal-auto, icone-ecart-vertical, icone-ecart-horizontal, icone-marges-horizontales, icone-marges-verticales, icone-marge-haute, icone-marge-droite, icone-marge-basse, icone-marge-gauche, icone-trace-interieur, icone-trace-centre, icone-trace-exterieur, icone-angle-carre, icone-angle-arrondi, icone-angle-biseaute, icone-petite-fleche-depliable, icone-guide-grille, icone-guide-verticales, icone-guide-horizontales, icone-guide-points]
+@preload [icone-toile, icone-texte, icone-apercu, icone-noeud-autonome, icone-plus, icone-noeuds-desordonnes, icone-noeuds-verticaux, icone-noeuds-horizontaux, icone-largeur-fixe, icone-largeur-ajuster, icone-largeur-remplir, icone-hauteur-fixe, icone-hauteur-ajuster, icone-hauteur-remplir, icone-largeur-minimale, icone-largeur-maximale, icone-hauteur-minimale, icone-hauteur-maximale, icone-rayon, icone-rayon-haut-gauche, icone-rayon-haut-droite, icone-rayon-bas-droite, icone-rayon-bas-gauche, icone-point, icone-ecart-vertical-auto, icone-ecart-horizontal-auto, icone-ecart-vertical, icone-ecart-horizontal, icone-marges-horizontales, icone-marges-verticales, icone-marge-haute, icone-marge-droite, icone-marge-basse, icone-marge-gauche, icone-trace-interieur, icone-trace-centre, icone-trace-exterieur, icone-angle-carre, icone-angle-arrondi, icone-angle-biseaute, icone-petite-fleche-depliable, icone-guide-grille, icone-guide-verticales, icone-guide-horizontales, icone-guide-points]
 
 <div .reglages-noeud @keydown="$quitter_valeur($event)">
     @if [! $reglages_panneau]
@@ -2557,16 +2552,6 @@ $formes_division  = $formes_divisibles($selection_edition, $version_reglages)
                             champ-reglage-nombre ["Épaisseur", "epaisseur_trace_$rang", $reglages_panneau.traces[$rang].icone_position, $valeur : $reglages_panneau.traces[$rang].epaisseur, $action : $regler_epaisseur_trace, $min : 0, $bouton : [$reglages_panneau.regles_traces.position] ? $ouvrir_menu_position_trace : :(, $icone_bouton : icone-petite-fleche-depliable, $titre_bouton : "Position du tracé", $menu : :)]
                             @if [$reglages_panneau.regles_traces.extremites]
                                 choix-unique ["Extrémités et angles", "extremites_trace_$rang", $choix_reglages.extremites, $action : $regler_extremites_trace, $valeur : $reglages_panneau.traces[$rang].extremites, $compact : :)]
-                # Formes sélectionnées qui ont des tracés (dans l atelier seulement, où sont les
-                # formes) : chaque tracé devient une forme (voir $diviser_formes de page-atelier)
-                @if [_ $formes_division > 0]
-                    bouton-action.diviser-formes [$diviser_formes]
-                        icone-diviser
-                        <span>
-                            @if [_ $formes_division > 1]
-                                "Diviser les formes"
-                            @else
-                                "Diviser la forme"
 
         # Guides (dans l atelier seulement) : chacun sa couleur (comme une peinture), puis son
         # écart, avec l icône de sa forme, que la flèche de son champ choisit, et à sa droite le

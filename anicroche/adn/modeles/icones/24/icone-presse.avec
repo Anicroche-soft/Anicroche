@@ -1,0 +1,9 @@
+@style [
+    .icone-presse {
+        width: calc(var(--l-fonte) * 1.5);
+        height: calc(var(--l-fonte) * 1.5);
+    }
+]
+
+<svg .icone .icone-presse viewBox="0 0 24 24">
+    <path d="M1 20.5A11 2.5 0 0 0 23 20.5A11 2.5 0 0 0 1 20.5ZM3 19V9C3 4.58 6.58 1 11 1H14C15.66 1 17 2.34 17 4V5M7 18.2V9C7 6.79 8.79 5 11 5H13M13 5H20A1 1 0 0 1 21 6L22 11A1.5 1.5 0 0 1 20.5 12.5H12.5A1.5 1.5 0 0 1 11 11L12 6A1 1 0 0 1 13 5ZM11.5 18.7C11.5 15.8 21.5 15.8 21.5 18.7">

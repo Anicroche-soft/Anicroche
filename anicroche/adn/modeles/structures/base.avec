@@ -896,10 +896,11 @@
     }
 
     // Morceau de courbe d un trait dans son sens de parcours dans une ligne (voir
-    // lignes_forme) : { a, c1, c2, b, courbe }, comme un segment
+    // lignes_forme) : { a, c1, c2, b, courbe }, comme un segment, et les clefs des points de ses
+    // bouts (cle_debut, cle_fin)
     const morceau_pas = ({ segment, sens }) => sens
-        ? { a: segment.a, c1: segment.c1, c2: segment.c2, b: segment.b, courbe: segment.courbe }
-        : { a: segment.b, c1: segment.c2, c2: segment.c1, b: segment.a, courbe: segment.courbe }
+        ? { a: segment.a, c1: segment.c1, c2: segment.c2, b: segment.b, courbe: segment.courbe, cle_debut: segment.debut, cle_fin: segment.fin }
+        : { a: segment.b, c1: segment.c2, c2: segment.c1, b: segment.a, courbe: segment.courbe, cle_debut: segment.fin, cle_fin: segment.debut }
 
     // Longueur d un morceau, et pour une courbe ses longueurs cumulées à chacun de ses
     // ECHANTILLONS_LONGUEUR pas
@@ -969,7 +970,9 @@
     // courbe), et les deux coupes reliées par un arc qui les prolonge (un arc de cercle de rayon
     // r entre deux traits droits, une courbe de Bézier qui en approche un sinon). Un trait trop
     // court pour les coupes de ses deux bouts les réduit en proportion, et chaque angle prend
-    // la plus petite des deux, pour garder un arc symétrique
+    // la plus petite des deux, pour garder un arc symétrique. Chaque morceau garde la clef du
+    // point d un bout qui n a pas été coupé (cle_debut, cle_fin, voir morceau_pas) ; un arc est
+    // marqué (arc)
     const ANGLE_PLAT = 1e-3
 
     const arrondir_ligne = (ligne, rayons) =>
@@ -1021,7 +1024,11 @@
             if (!debut && !fin)
                 return morceau
             const mesure = mesures[rang]
-            return partie_morceau(morceau, parametre_distance(mesure, debut), parametre_distance(mesure, mesure.longueur - fin))
+            return {
+                ...partie_morceau(morceau, parametre_distance(mesure, debut), parametre_distance(mesure, mesure.longueur - fin)),
+                cle_debut : debut ? null : morceau.cle_debut,
+                cle_fin   : fin ? null : morceau.cle_fin
+            }
         })
         // Arc d une coupe à la suivante : ses poignées le long des deux traits, de longueur
         // 4 / 3 tan(φ / 4) r pour un arc de cercle d angle φ, r tiré de la corde
@@ -1040,7 +1047,8 @@
                 c1     : { x: p1.x + t1.x * poignee, y: p1.y + t1.y * poignee },
                 c2     : { x: p2.x - t2.x * poignee, y: p2.y - t2.y * poignee },
                 b      : p2,
-                courbe : true
+                courbe : true,
+                arc    : true
             }
         }
         const vide = (morceau) => [ morceau.c1, morceau.c2, morceau.b ].every(point => Math.hypot(point.x - morceau.a.x, point.y - morceau.a.y) < 1e-6)
@@ -1455,6 +1463,147 @@
     {
         const lire = (nom) => document.trame.read(document.doc, id, nom)
         return { points: lire('points') ?? [], traits: lire('traits') ?? [], largeur: lire('largeur') ?? 0, hauteur: lire('hauteur') ?? 0 }
+    }
+
+    // ─── Écrasement des formes ───────────────────────────────────────────────
+
+    // Lignes d une forme (voir lignes_forme), chacune avec ses morceaux, angles arrondis (voir
+    // arrondir_ligne), ceux des seuls points de cles s il est donné (un ensemble de clefs) ; sans
+    // rayon, aucune
+    const lignes_arrondies = (noeud, cles = null) =>
+    {
+        const rayons = new Map([ ...rayons_forme(noeud) ].filter(([ cle ]) => !cles || cles.has(cle)))
+        if (!rayons.size)
+            return []
+        return lignes_forme($segments_forme(noeud), rayons).lignes.map(ligne => ({ ligne, morceaux: arrondir_ligne(ligne, rayons) }))
+    }
+
+    // Une forme s écrase si elle est tournée ou si l un de ses angles est arrondi ; avec cles,
+    // seulement si l un des angles de ces points l est
+    const ecrasable = (noeud, cles = null) => (!cles && (Number(noeud.rotation) || 0) % 360 !== 0)
+        || lignes_arrondies(noeud, cles).some(({ morceaux }) => morceaux.some(morceau => morceau.arc))
+
+    // Formes de la sélection (identifiants)
+    $formes_selection = (selection) =>
+    {
+        const document = selection?.document
+        if (!document || document.status === 'closed')
+            return []
+        return (selection.ids ?? [ selection.id ]).filter(id => document.resolve().nodes.get(id)?.type === 'forme')
+    }
+
+    // Formes de la sélection que l atelier peut écraser (voir $ecraser_formes de page-atelier) ;
+    // cles : seulement les angles de ces points
+    $formes_ecrasables = (selection, cles = null) =>
+    {
+        const document = selection?.document
+        const lire     = (id, nom) => document.trame.read(document.doc, id, nom)
+        return $formes_selection(selection).filter(id =>
+            ecrasable({ rotation: lire(id, 'rotation'), points: lire(id, 'points') ?? [], traits: lire(id, 'traits') ?? [] }, cles))
+    }
+
+    // Écrase une forme, dans une transaction, sans que son dessin bouge à l écran : sa rotation
+    // passe dans ses points et ses poignées (tournés autour du centre de sa boîte, autour duquel
+    // elle tournait), puis revient à 0 ; ses angles arrondis deviennent des traits du chemin :
+    // chacun est remplacé par deux points, aux coupes de ses traits, reliés par l arc qui
+    // l arrondissait (voir arrondir_ligne), une courbe partant de ces points ; enfin, sa boîte
+    // épouse son dessin (voir $ajuster_forme), sauf avec ajuster faux (le mode d édition
+    // l ajuste lui-même). Les autres points gardent leur clef (et leur rayon, sans effet : ce ne
+    // sont pas des angles). Avec cles (un ensemble de clefs de points), seuls les angles de ces
+    // points sont écrasés, et la rotation reste. Renvoie les clefs des nouveaux points
+    $ecraser_forme = (document, id, { cles = null, ajuster = true } = {}) =>
+    {
+        const carte = document.doc.getMap('nodes').get(id)
+        if (!carte)
+            return []
+        const lire    = (nom) => document.trame.read(document.doc, id, nom)
+        const arrondi = (valeur) => Math.round(valeur * 100) / 100
+        const nouveaux = []
+        document.doc.transact(() =>
+        {
+            let   points   = lire('points') ?? []
+            let   traits   = lire('traits') ?? []
+            const rotation = cles ? 0 : Number(lire('rotation')) || 0
+            if (rotation % 360 !== 0)
+            {
+                const radians = rotation * Math.PI / 180
+                const tourner = ({ x, y }) => ({ x: x * Math.cos(radians) - y * Math.sin(radians), y: x * Math.sin(radians) + y * Math.cos(radians) })
+                const centre  = { x: (lire('largeur') ?? 0) / 2, y: (lire('hauteur') ?? 0) / 2 }
+                points = points.map(point =>
+                {
+                    const ecart = tourner({ x: point.x - centre.x, y: point.y - centre.y })
+                    return { ...point, x: centre.x + ecart.x, y: centre.y + ecart.y }
+                })
+                traits = traits.map(trait => ({ ...trait, ...$champs_poignees({ debut: tourner($poignee_trait(trait, 'debut')), fin: tourner($poignee_trait(trait, 'fin')) }) }))
+            }
+
+            const lignes = lignes_arrondies({ points, traits }, cles)
+            if (lignes.some(({ morceaux }) => morceaux.some(morceau => morceau.arc)))
+            {
+                // Le chemin refait ligne par ligne : chaque morceau devient un trait, entre les
+                // points de ses bouts, ceux d origine s ils n ont pas été coupés, sinon de
+                // nouveaux, partagés par les morceaux qui s y rejoignent
+                const origines = new Map(points.map(point => [ point.cle, point ]))
+                const places   = new Map()
+                const poser    = (cle, { x, y }) => places.has(cle) || places.set(cle, { ...(origines.get(cle) ?? { cle }), x: arrondi(x), y: arrondi(y) })
+                const ecart    = (p, q) => ({ x: p.x - q.x, y: p.y - q.y })
+                traits = lignes.flatMap(({ ligne, morceaux }) =>
+                {
+                    const nombre = morceaux.length
+                    const cles   = morceaux.map((morceau, rang) =>
+                        morceau.cle_debut ?? (rang > 0 ? morceaux[rang - 1] : ligne.fermee ? morceaux[nombre - 1] : null)?.cle_fin ?? $nouvelle_clef())
+                    const fin    = ligne.fermee ? cles[0] : morceaux[nombre - 1].cle_fin ?? $nouvelle_clef()
+                    return morceaux.map((morceau, rang) =>
+                    {
+                        const debut = cles[rang]
+                        const bout  = rang < nombre - 1 ? cles[rang + 1] : fin
+                        poser(debut, morceau.a)
+                        poser(bout, morceau.b)
+                        const nul = { x: 0, y: 0 }
+                        return {
+                            debut,
+                            fin : bout,
+                            ...$champs_poignees(morceau.courbe ? { debut: ecart(morceau.c1, morceau.a), fin: ecart(morceau.c2, morceau.b) } : { debut: nul, fin: nul })
+                        }
+                    })
+                })
+                points = [ ...places.values() ]
+            }
+
+            // Réécriture des listes : les points gardés à leur rang, les autres retirés (du
+            // dernier au premier), les nouveaux ajoutés ; les traits remplacés
+            const lus     = lire('points') ?? []
+            const suivants = new Map(points.map(point => [ point.cle, point ]))
+            for (let rang = lus.length - 1; rang >= 0; rang--)
+            {
+                const point = suivants.get(lus[rang]?.cle)
+                if (!point)
+                    document.list_remove(id, 'points', rang)
+                else if (point.x !== lus[rang].x || point.y !== lus[rang].y)
+                    document.list_update(id, 'points', rang, { x: arrondi(point.x), y: arrondi(point.y) })
+            }
+            const gardes = new Set(lus.map(point => point.cle))
+            points.filter(point => !gardes.has(point.cle)).forEach(point =>
+            {
+                document.list_insert(id, 'points', null, { cle: point.cle, x: point.x, y: point.y, rayon: point.rayon ?? 0 })
+                nouveaux.push(point.cle)
+            })
+            for (let rang = (lire('traits') ?? []).length - 1; rang >= 0; rang--)
+                document.list_remove(id, 'traits', rang)
+            traits.forEach(trait => document.list_insert(id, 'traits', null, {
+                debut           : trait.debut,
+                fin             : trait.fin,
+                poignee_debut_x : trait.poignee_debut_x ?? 0,
+                poignee_debut_y : trait.poignee_debut_y ?? 0,
+                poignee_fin_x   : trait.poignee_fin_x ?? 0,
+                poignee_fin_y   : trait.poignee_fin_y ?? 0
+            }))
+            if (rotation !== 0)
+                carte.set('rotation', 0)
+            if (ajuster)
+                $ajuster_forme(document, id)
+        })
+        return nouveaux
     }
 
     // ─── Division des formes ─────────────────────────────────────────────────

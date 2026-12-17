@@ -29,11 +29,25 @@
             liste.style.top  = `${Math.max(ecart, Math.min(haut, innerHeight - hauteur - ecart))}px`
         }
 
+        // Dernière interaction : au clavier, ou au pointeur (souris, stylet, doigt)
+        let clavier = false
+        const au_clavier  = () => { clavier = true }
+        const au_pointeur = () => { clavier = false }
+        window.addEventListener('keydown', au_clavier, true)
+        window.addEventListener('pointerdown', au_pointeur, true)
+        menu.retirer_ecoutes = () =>
+        {
+            window.removeEventListener('keydown', au_clavier, true)
+            window.removeEventListener('pointerdown', au_pointeur, true)
+        }
+
         // Ouvert une fois ses entrées construites : placé, puis montré, le focus sur l entrée
-        // active (sinon la première)
+        // active (sinon la première). Ouvert au pointeur (un clic droit), l entrée n a pas de
+        // contour de focus, jusqu à la première touche
         menu.addEventListener('ouvrir-menu-contextuel', ({ detail: { x, y } }) =>
         {
             menu.classList.remove('montre', 'fermeture')
+            menu.classList.toggle('sans-contour', !clavier)
             if (!menu.open)
                 menu.showModal()
             requestAnimationFrame(() =>
@@ -41,7 +55,7 @@
                 placer(x, y)
                 menu.classList.add('montre')
                 const actives = entrees()
-                ;(actives.find(entree => entree.classList.contains('actif')) ?? actives[0])?.focus()
+                ;(actives.find(entree => entree.classList.contains('actif')) ?? actives[0])?.focus({ focusVisible: clavier })
             })
         })
 
@@ -92,10 +106,41 @@
                 fermer()
         })
 
+        // Molette : le menu modal couvre la page, qui ne la recevrait pas (et Ctrl + molette
+        // zoomerait tout le navigateur). Hors de la liste, ou avec Ctrl (⌘), le menu se ferme et
+        // la molette passe à l élément sous le pointeur (la toile de l atelier, qui zoome ou se
+        // déplace) ; dans la liste, sans Ctrl, elle la fait défiler
+        menu.addEventListener('wheel', (evenement) =>
+        {
+            if (!hors_liste(evenement) && !evenement.ctrlKey && !evenement.metaKey)
+                return
+            evenement.preventDefault()
+            fermer()
+            const dessous = document.elementsFromPoint(evenement.clientX, evenement.clientY).find(element => !menu.contains(element) && element !== menu)
+            dessous?.dispatchEvent(new WheelEvent('wheel', {
+                bubbles   : true,
+                cancelable: true,
+                composed  : true,
+                clientX   : evenement.clientX,
+                clientY   : evenement.clientY,
+                screenX   : evenement.screenX,
+                screenY   : evenement.screenY,
+                deltaX    : evenement.deltaX,
+                deltaY    : evenement.deltaY,
+                deltaZ    : evenement.deltaZ,
+                deltaMode : evenement.deltaMode,
+                ctrlKey   : evenement.ctrlKey,
+                metaKey   : evenement.metaKey,
+                shiftKey  : evenement.shiftKey,
+                altKey    : evenement.altKey
+            }))
+        }, { passive: false })
+
         // Flèches haut et bas : d une entrée à l autre, en boucle ; début et fin : la première et
         // la dernière
         menu.addEventListener('keydown', (evenement) =>
         {
+            menu.classList.remove('sans-contour')
             const liste_entrees = entrees()
             const rang = liste_entrees.indexOf(document.activeElement)
             const cible = {
@@ -113,6 +158,7 @@
 
     $demonter_menu_contextuel = () =>
     {
+        $node.retirer_ecoutes?.()
         if ($node.open)
             $node.close()
     }
@@ -201,6 +247,11 @@
         cursor: var(--curseur-main, pointer);
     }
 
+    /* Une entrée dont l icône fait 24 × 24 : de sa hauteur */
+    .menu-contextuel .entree-menu-contextuel:has(> .icone[viewBox="0 0 24 24"]) {
+        height: 1.5rem;
+    }
+
     /* Trait placé devant une entrée qui ouvre un nouveau groupe */
     .menu-contextuel .separateur-menu-contextuel {
         flex: none;
@@ -211,6 +262,11 @@
         border-radius: 0.0625rem;
 
         --f-fond: color-mix(in oklch, var(--c-inverse) 20%, transparent);
+    }
+
+    /* Ouvert au pointeur : pas de contour de focus, jusqu à la première touche */
+    .menu-contextuel.sans-contour .entree-menu-contextuel:focus-visible {
+        outline: none;
     }
 
     .menu-contextuel .entree-menu-contextuel > .icone {

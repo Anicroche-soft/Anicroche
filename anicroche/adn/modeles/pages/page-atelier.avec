@@ -880,9 +880,16 @@
         border-radius: 0.1875rem;
     }
 
-    /* Actions de la carte de droite : leur barre au centre, comme celle de la carte de gauche */
-    .page-atelier .actions-droite > .barre-actions-atelier {
-        grid-column: 2;
+    /* Actions de la carte de droite : à gauche celles des nœuds sélectionnés, à droite celles
+       de la toile (l aimant) */
+    .page-atelier .actions-droite > .actions-noeud {
+        grid-column: 1;
+        justify-self: start;
+    }
+
+    .page-atelier .actions-droite > .actions-toile {
+        grid-column: 3;
+        justify-self: end;
     }
 
     /* Aimant activé : son icône en --c-moins, en transition */
@@ -2848,10 +2855,10 @@
     //   déplacent, Tab et Maj + Tab passent de point en trait dans l ordre du chemin ; les
     //   poignées des bouts choisis se montrent et se glissent, et le trait survolé montre des
     //   points factices : en son milieu (à mi-longueur), qui le coupe, et à ses croisements avec
-    //   d autres traits, qui les relient ;
+    //   d autres traits, qui les relient tous (ceux qui passent par le même point) ;
     // - plume (P) : un clic dans le vide pose un point, relié au dernier posé (Maj : par pas de
     //   45° dans la toile) ; un clic sur un trait le coupe et y pose le point (au croisement de
-    //   deux traits, il les coupe tous deux et les relie par ce point) ; un clic sur un
+    //   traits, deux ou plus, il les coupe tous et les relie par ce point) ; un clic sur un
     //   point y relie le dernier, ce qui termine le tracé, ou, sans tracé en cours, le reprend
     //   depuis lui. Glisser avant de relâcher tire les poignées du point : la courbe du trait
     //   qui y arrive et celle du suivant (voir tirer_poignee). Prise avec un seul point choisi,
@@ -3129,10 +3136,29 @@
         return trouves
     }
 
-    // Croisements d un trait avec les autres : [ { point, traits : [ { clef, t }, { clef, t } ] } ]
-    const croisements_trait = (segments, segment) => segments
-        .filter(autre => autre.clef !== segment.clef)
-        .flatMap(autre => croiser(segment, autre).map(({ point, t1, t2 }) => ({ point, traits: [ { clef: segment.clef, t: t1 }, { clef: autre.clef, t: t2 } ] })))
+    // Croisements d un trait avec les autres : [ { point, traits : [ { clef, t }, … ] } ], le
+    // trait en premier. Les traits qui passent par un même point (à ECART_CROISEMENT pixels près,
+    // à l écran) y croisent tous ce trait : ils forment un seul croisement, qui les relie tous
+    const ECART_CROISEMENT = 0.5
+
+    const croisements_trait = (segments, segment) =>
+    {
+        const croisements = []
+        for (const autre of segments)
+        {
+            if (autre.clef === segment.clef)
+                continue
+            for (const { point, t1, t2 } of croiser(segment, autre))
+            {
+                const meme = croisements.find(croisement => Math.hypot(croisement.point.x - point.x, croisement.point.y - point.y) <= ECART_CROISEMENT)
+                if (!meme)
+                    croisements.push({ point, traits: [ { clef: segment.clef, t: t1 }, { clef: autre.clef, t: t2 } ] })
+                else if (!meme.traits.some(trait => trait.clef === autre.clef))
+                    meme.traits.push({ clef: autre.clef, t: t2 })
+            }
+        }
+        return croisements
+    }
 
     // Croisement de deux traits à portée d un point (à RAYON_POINT_FORME pixels, à l écran) : le
     // plus proche, { point, traits }, ou null ; entre les traits qui passent près du point
@@ -3331,7 +3357,7 @@
         const visee   = element ? cible_forme(x, y) : null
         if (visee?.point)
             return { point: visee.point, toile: toile_forme(element, plan, lire_forme(edition.document, edition.id).points.get(visee.point)) }
-        // Au croisement de deux traits, pour les relier
+        // Au croisement de traits, pour les relier tous
         const croisement = element ? croisement_proche(segments_ecran(element), { x, y }) : null
         if (croisement)
             return { point: null, croisement: croisement.traits, toile: point_plan(plan, croisement.point.x, croisement.point.y) }
@@ -3465,18 +3491,27 @@
         return cle
     }
 
-    // Relie deux traits à leur croisement, dans une modification de la forme : tous deux coupés
-    // (voir couper_trait), leurs nouveaux points réunis en un, dont la clef est renvoyée
-    const relier_croisement = (document, id, [ un, deux ]) =>
+    // Relie les traits d un croisement (deux ou plus, voir croisements_trait), dans une
+    // modification de la forme : tous coupés (voir couper_trait), leurs nouveaux points réunis
+    // en un, celui du premier, dont la clef est renvoyée
+    const relier_croisement = (document, id, [ premier_trait, ...autres_traits ]) =>
     {
-        const premier = couper_trait(document, id, un.clef, un.t)
-        const second  = premier && couper_trait(document, id, deux.clef, deux.t)
-        if (second)
+        const premier = couper_trait(document, id, premier_trait.clef, premier_trait.t)
+        if (!premier)
+            return null
+        const autres = new Set(autres_traits
+            .map(trait => couper_trait(document, id, trait.clef, trait.t))
+            .filter(Boolean))
+        if (autres.size)
         {
             const lus   = lire_noeud(document, id, 'points') ?? []
             const place = lus.find(point => point.cle === premier)
-            document.list_update(id, 'points', lus.findIndex(point => point.cle === second), { x: place.x, y: place.y })
-            fusionner_points_forme(document, id, new Set([ second ]))
+            lus.forEach((point, rang) =>
+            {
+                if (autres.has(point.cle))
+                    document.list_update(id, 'points', rang, { x: place.x, y: place.y })
+            })
+            fusionner_points_forme(document, id, autres)
         }
         return premier
     }
@@ -3639,7 +3674,7 @@
                 plume    : false
             })
         }
-        // Le point factice coupe son trait en son milieu, ou relie deux traits à leur croisement :
+        // Le point factice coupe son trait en son milieu, ou relie les traits de son croisement :
         // le nouveau point est choisi (ajouté aux choix avec Maj), et saisi
         if (cible.factice)
         {
@@ -4583,6 +4618,9 @@
         return etat
     }
 
+    // Échap, dans le mode d édition d une forme, défait une chose à la fois : la zone en cours,
+    // le tracé de la plume, puis le choix des points et des traits, le sous-outil plume, enfin
+    // le mode lui-même
     const echap_forme = () =>
     {
         if (edition.zone)
@@ -4593,6 +4631,8 @@
             edition.poignee = null
             return modifier_forme(() => {})
         }
+        if (edition.points.size || edition.traits.size)
+            return oublier_choix()
         if ($sous_outil_forme !== 'selection')
             return $choisir_sous_outil_forme('selection')
         quitter_edition_forme()
@@ -4656,19 +4696,21 @@
         const modifiee = commande || evenement.altKey
         const fleche   = { arrowleft: [ -1, 0 ], arrowright: [ 1, 0 ], arrowup: [ 0, -1 ], arrowdown: [ 0, 1 ] }[touche]
         const action   =
-              touche === 'escape'                             ? echap_forme
-            : commande && !evenement.altKey && touche === 'a' ? tout_choisir_forme
-            : commande && !evenement.altKey && touche === 'c' ? copier_forme
-            : commande && !evenement.altKey && touche === 'x' ? couper_forme
-            : commande && !evenement.altKey && touche === 'v' ? coller_forme
-            : modifiee                                        ? null
-            : touche === 'tab'                                ? () => parcourir_forme(evenement.shiftKey ? -1 : 1)
-            : touche === 'enter'                              ? quitter_edition_forme
-            : touche === 'v'                                  ? () => $choisir_sous_outil_forme('selection')
-            : touche === 'p'                                  ? () => $choisir_sous_outil_forme('plume')
+              touche === 'escape'                               ? echap_forme
+            : commande && !evenement.altKey && touche === 'a'   ? tout_choisir_forme
+            : commande && !evenement.altKey && touche === 'c'   ? copier_forme
+            : commande && !evenement.altKey && touche === 'x'   ? couper_forme
+            : commande && !evenement.altKey && touche === 'v'   ? coller_forme
+            : commande && evenement.shiftKey && touche === 'o'  ? $diviser_formes
+            : commande && !evenement.shiftKey && touche === 'e' ? $ecraser_formes
+            : modifiee                                          ? null
+            : touche === 'tab'                                  ? () => parcourir_forme(evenement.shiftKey ? -1 : 1)
+            : touche === 'enter'                                ? quitter_edition_forme
+            : touche === 'v'                                    ? () => $choisir_sous_outil_forme('selection')
+            : touche === 'p'                                    ? () => $choisir_sous_outil_forme('plume')
             : touche === 'c' && traits_choisis(lire_forme(edition.document, edition.id).traits).length ? porter_traits_forme
-            : touche === 'delete' || touche === 'backspace'   ? supprimer_choix_forme
-            : fleche                                          ? () => decaler_choix_forme(fleche, evenement.shiftKey)
+            : touche === 'delete' || touche === 'backspace'     ? supprimer_choix_forme
+            : fleche                                            ? () => decaler_choix_forme(fleche, evenement.shiftKey)
             : null
         if (!action)
             return
@@ -4742,7 +4784,10 @@
             const survol    = pointeur && !edition.glisser && !edition.zone && !edition.tirage ? cible_forme(pointeur.x, pointeur.y) : null
             const choisis   = points_choisis()
             dessin.traits   = segments.map(courbe).join('')
-            dessin.choisis  = segments.filter(segment => edition.traits.has(segment.clef) || survol?.trait === segment.clef).map(courbe).join('')
+            // Le trait survolé, et au survol du point factice d un croisement, tous les traits qui
+            // y passent (voir croisements_trait), qu il relierait
+            const survoles  = new Set([ survol?.trait, ...(survol?.croisement ?? []).map(trait => trait.clef) ].filter(Boolean))
+            dessin.choisis  = segments.filter(segment => edition.traits.has(segment.clef) || survoles.has(segment.clef)).map(courbe).join('')
             dessin.points   = [ ...ecran ].map(([ cle, point ]) => ({
                 ...point,
                 classe : [ 'point-forme', choisis.has(cle) ? 'choisi' : '', survol?.point === cle ? 'survole' : '' ].filter(Boolean).join(' ')
@@ -8001,6 +8046,9 @@
         const ids      = $formes_divisibles($selection_edition?.document === document ? $selection_edition : null)
         if (!document || !ids.length)
             return
+        // Dans le mode d édition, la forme entière : le mode est d abord quitté
+        if (edition)
+            quitter_edition_forme()
         let contours = null
         try
         {
@@ -8069,9 +8117,48 @@
         }
     }
 
+    // ─── Écrasement des formes ───────────────────────────────────────────────
+
+    // Écraser la forme (Ctrl + E, menu contextuel ou bouton des actions des nœuds) : chaque
+    // forme sélectionnée tournée ou aux angles arrondis voit sa rotation passer dans ses points
+    // et ses arrondis devenir des traits de son chemin, sans que son dessin bouge (voir
+    // $ecraser_forme). Une seule modification annulable. Dans le mode d édition d une forme,
+    // avec des points choisis (ou des traits, leurs bouts), seuls leurs angles le sont, la
+    // rotation restant, et les points qui les remplacent sont choisis ; sans choix, toute la
+    // forme
+    const cles_ecrasement = (forme_editee, choisis) => forme_editee && choisis?.length ? new Set(choisis) : null
+
+    $ecraser_formes = () =>
+    {
+        const document = $document_atelier
+        const cles     = cles_ecrasement($forme_editee, $points_choisis_forme)
+        const ids      = $formes_ecrasables(selection_atelier($selection_edition), cles)
+        if (!document || !ids.length)
+            return
+        if (!edition)
+            return document.doc.transact(() => ids.forEach(id => $ecraser_forme(document, id)))
+        let nouveaux = []
+        modifier_forme((document, id) => nouveaux = $ecraser_forme(document, id, { cles, ajuster: false }))
+        if (cles && nouveaux.length)
+        {
+            oublier_choix()
+            nouveaux.forEach(cle => edition.points.add(cle))
+        }
+    }
+
+    // Actions des nœuds (voir actions-noeud-atelier) : celles des formes, montrées s il y en a
+    // dans la sélection, et chacune grisée si aucune ne s y prête ; version (celle des
+    // réglages), forme_editee et choisis (voir $points_choisis_forme) les font relire
+    const selection_atelier = (selection) => selection?.document === $document_atelier ? selection : null
+
+    $actions_formes      = (selection, version) => $formes_selection(selection_atelier(selection)).length > 0
+    $division_possible   = (selection, version) => $formes_divisibles(selection_atelier(selection)).length > 0
+    $ecrasement_possible = (selection, version, forme_editee, choisis) =>
+        $formes_ecrasables(selection_atelier(selection), cles_ecrasement(forme_editee, choisis)).length > 0
+
     // Menu contextuel d un nœud de la toile (clic droit, souris ou stylet) : le nœud cliqué est
-    // d abord sélectionné, s il ne l est pas ; s il y a des formes à diviser, le menu propose de
-    // le faire, sinon celui du navigateur s ouvre
+    // d abord sélectionné, s il ne l est pas ; s il y a des formes à diviser ou à écraser, le
+    // menu propose de le faire, sinon celui du navigateur s ouvre
     const ouvrir_menu_noeud = (evenement) =>
     {
         const document = $document_atelier
@@ -8081,16 +8168,26 @@
             return
         if ($selection_edition?.document !== document || !$selection_edition.ids.includes(cible.dataset.id))
             $selectionner_noeud(document, cible.dataset.id)
-        const formes = $formes_divisibles($selection_edition)
-        if (!formes.length)
+        const divisibles = $formes_divisibles($selection_edition)
+        const ecrasables = $formes_ecrasables($selection_edition)
+        const entrees    = [
+            ...(divisibles.length ? [ {
+                etiquette : divisibles.length > 1 ? "Diviser les formes" : "Diviser la forme",
+                icone     : 'icone-ciseaux',
+                titre     : "Changer chaque tracé en une forme qui en dessine la silhouette (Ctrl + Maj + O)",
+                action    : $diviser_formes
+            } ] : []),
+            ...(ecrasables.length ? [ {
+                etiquette : ecrasables.length > 1 ? "Écraser les formes" : "Écraser la forme",
+                icone     : 'icone-presse',
+                titre     : "Ramener la rotation à 0 et changer les angles arrondis en traits, sans changer le dessin (Ctrl + E)",
+                action    : $ecraser_formes
+            } ] : [])
+        ]
+        if (!entrees.length)
             return
         evenement.preventDefault()
-        $ouvrir_menu_contextuel(evenement.clientX, evenement.clientY, [ {
-            etiquette : formes.length > 1 ? "Diviser les formes" : "Diviser la forme",
-            icone     : 'icone-diviser',
-            titre     : "Changer chaque tracé en une forme qui en dessine la silhouette (Ctrl + Maj + O)",
-            action    : $diviser_formes
-        } ])
+        $ouvrir_menu_contextuel(evenement.clientX, evenement.clientY, entrees)
     }
 
     // ─── Outil copie ─────────────────────────────────────────────────────────
@@ -8610,7 +8707,8 @@
     // plume ; ceux du mode d édition d une
     // forme passent avant, voir sur_touche_forme ; Échap revient à la sélection et abandonne un tracé ;
     // les flèches sont dans base.avec), Suppr ou Retour arrière, Ctrl + C, Ctrl + X, Ctrl + V,
-    // Ctrl + D, Ctrl + Maj + O (diviser les formes, voir $diviser_formes), Ctrl + Z, Ctrl + Maj + Z
+    // Ctrl + D, Ctrl + Maj + O (diviser les formes, voir $diviser_formes), Ctrl + E (écraser les
+    // formes, voir $ecraser_formes), Ctrl + Z, Ctrl + Maj + Z
     // et Ctrl + Y. Ctrl + C et Ctrl + X sans nœud sélectionné
     // laissent faire le navigateur (copie d un texte sélectionné ailleurs). Ctrl + 0 fait comme
     // un clic sur le pourcentage du zoom (100 %, puis cadrage sur le contenu), même depuis un
@@ -8704,6 +8802,7 @@
             : commande && touche === 'a'                                  ? tout_selectionner
             : commande && touche === 'd'                                  ? $dupliquer_noeud
             : commande && evenement.shiftKey && touche === 'o'            ? $diviser_formes
+            : commande && !evenement.shiftKey && touche === 'e'           ? $ecraser_formes
             : commande && touche === 'c' && noeuds_selectionnes().length  ? $copier_noeud
             : commande && touche === 'x' && noeuds_selectionnes().length  ? $couper_noeud
             : commande && touche === 'v' && dernier_presse_papiers === 'forme' ? coller_nouvelle_forme
@@ -9342,7 +9441,7 @@
 $titre = [$titre_atelier] ? "Atelier : $titre_atelier" : "Atelier"
 
 # Icônes que des noms calculés affichent (variantes des outils, dans la barre et leur menu)
-@preload [icone-curseur, icone-ajout, icone-copie, icone-boite, icone-apercu, icone-carre, icone-cercle, icone-diviser]
+@preload [icone-curseur, icone-ajout, icone-copie, icone-boite, icone-apercu, icone-carre, icone-cercle, icone-ciseaux, icone-presse]
 $puce  = creer
 
 # Le clic sur un nœud ajoute à la sélection avec l outil ajout (voir noeud-document)
@@ -9406,9 +9505,10 @@ $ajout_selection = [$outil_atelier = ajout] ? :) : :(
 
             @if [$format = grand]
                 <aside .carte-atelier .carte-droite .panneau-reglages data-garder-selection>
-                    # Actions de la toile, au centre, en face de celles de la carte de gauche
+                    # Actions des nœuds sélectionnés à gauche, de la toile à droite
                     <div .actions-atelier .actions-droite>
-                        <div .barre-actions-atelier>
+                        actions-noeud-atelier
+                        <div .barre-actions-atelier .actions-toile>
                             <button .bouton-aimant type="button" title="$titre_aimant" aria-label="Aimant" aria-pressed="$aimant_presse()" @click="$basculer_aimant()">
                                 icone-aimant
                     defilement [vertical]
@@ -9463,11 +9563,15 @@ $ajout_selection = [$outil_atelier = ajout] ? :) : :(
                     # Sur petit écran, sans carte de droite, ses actions passent en haut du tiroir
                     # de l arborescence
                     <div .actions-atelier .actions-droite>
-                        <div .barre-actions-atelier>
+                        <div .barre-actions-atelier .actions-toile>
                             <button .bouton-aimant type="button" title="$titre_aimant" aria-label="Aimant" aria-pressed="$aimant_presse()" @click="$basculer_aimant()">
                                 icone-aimant
                     toiles-atelier
+                # Et celles des nœuds sélectionnés, en haut du tiroir des réglages
                 tiroir [reglages, $extensible : :)]
+                    @if [$actions_formes($selection_edition, $version_reglages)]
+                        <div .actions-atelier .actions-droite>
+                            actions-noeud-atelier
                     <div .reglages-atelier>
                         defilement [vertical]
                             reglages-noeud
