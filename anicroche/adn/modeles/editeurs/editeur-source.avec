@@ -38,9 +38,10 @@
     const schema    = $types_formats[source.format]?.schema
     $schema_editeur = schema
 
-    // Arbre affiché : la copie JSON sans ses textes (ils s éditent dans leur Y.XmlFragment). Les
-    // éditeurs ne sont reconstruits que si la structure change, jamais à la frappe ; un réglage
-    // modifié ne fait que restyler son nœud (voir $style_noeud). Les textes sont les propriétés
+    // Arbre affiché : la copie JSON sans ses textes (ils s éditent dans leur Y.XmlFragment). Il
+    // ne change que si la structure change, jamais à la frappe, et ne construit alors que les
+    // nœuds ajoutés (voir partager) ; un réglage modifié ne fait que restyler son nœud (voir
+    // $style_noeud). Les textes sont les propriétés
     // rich_text du schéma : une liste vide (tracés, peintures) a la forme d un texte riche vide,
     // et doit rester (un nœud qui a des tracés, même aucun, a son calque des tracés)
     const texte_riche = (noeud, clef, valeur) =>
@@ -119,13 +120,17 @@
         return index
     }
 
-    const restyler = (racine) =>
+    // Restyle les nœuds modifiés ; avec ids, seulement ceux-là, quoi qu il ait été posé sur eux
+    // (voir partager)
+    const restyler = (racine, ids = null) =>
     {
         const elements = indexer('.noeud[data-id]', 'id')
         const noms     = indexer('.nom-boite[data-boite]', 'boite')
         const parcourir = (noeud, parent = null) =>
         {
-            const element = elements.get(noeud.id)
+            const element = ids && !ids.has(noeud.id) ? null : elements.get(noeud.id)
+            if (element && ids)
+                poses.delete(element)
             const nom     = parent?.id === 'root' ? noms.get(noeud.id) : null
             const pose    = element ? poses.get(element) : null
             const style   = element ? $style_noeud(noeud, parent, $schema_editeur) : null
@@ -139,16 +144,20 @@
                     $suivre_rotation(element)
                 }
                 // La vue d un aperçu suit la sienne (voir apercu-source)
-                element.querySelector(':scope > .vue-apercu')?.apercu?.actualiser(noeud)
+                element.querySelector(':scope > .vue-apercu')?.apercu?.actualiser(noeud, !!ids)
                 // Une forme redessine ses traits (voir $actualiser_forme)
                 if (noeud.type === 'forme')
                     $actualiser_forme(element, noeud)
                 // Nom d une boîte de toile, posé à côté d elle (voir noeud-document)
+                // (le texte du gabarit, qui le suit aussi, reste en place)
                 if (nom)
                 {
-                    const texte       = nom.querySelector('.texte-nom')
-                    texte.textContent = $nom_noeud(noeud)
-                    texte.title       = texte.textContent
+                    const texte   = nom.querySelector('.texte-nom')
+                    const libelle = $nom_noeud(noeud)
+                    texte.firstChild?.nodeType === 3 && !texte.firstChild.nextSibling
+                        ? texte.firstChild.data = libelle
+                        : texte.textContent = libelle
+                    texte.title = libelle
                     $placer_nom_boite(nom)
                 }
             }
@@ -158,6 +167,27 @@
                 parcourir(enfant, noeud)
         }
         parcourir(racine)
+    }
+
+    // Arbre affiché suivant, qui reprend les objets des nœuds de l arbre précédent (avant) qui
+    // n ont pas changé, réglages et enfants compris : les boucles de noeud-document gardent les
+    // éléments de leurs nœuds (voir leurs clefs), et seuls ceux dont l objet change en reçoivent
+    // le nouveau, ce qui réécrit leurs attributs (style, nom…) depuis le gabarit. Ce qui leur a
+    // été posé à la main (marges d une rotation, place du nom, dessin d une forme…) l est donc
+    // de nouveau : ils sont ajoutés à modifies, pour restyler
+    const partager = (avant, apres, modifies) =>
+    {
+        if (!avant || avant.id !== apres.id)
+            return apres
+        const precedents = new Map((avant.children ?? []).map(enfant => [ enfant.id, enfant ]))
+        const enfants    = (apres.children ?? []).map(enfant => partager(precedents.get(enfant.id), enfant, modifies))
+        const memes      = enfants.length === (avant.children?.length ?? 0)
+            && enfants.every((enfant, rang) => enfant === avant.children[rang])
+            && reglages_seuls(avant) === reglages_seuls(apres)
+        if (memes)
+            return avant
+        modifies.add(apres.id)
+        return apres.children ? { ...apres, children: enfants } : apres
     }
 
     if (schema)
@@ -236,7 +266,9 @@
                 {
                     signature_structure = structure_suivante
                     signature_reglages  = reglages_suivants
-                    $racine_editeur     = racine
+                    const modifies      = new Set()
+                    $racine_editeur     = partager($racine_editeur, racine, modifies)
+                    restyler($racine_editeur, modifies)
                     $version_edition   += 1
                     $relire_reglages()
                 }

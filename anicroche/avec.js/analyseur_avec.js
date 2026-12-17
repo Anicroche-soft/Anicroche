@@ -215,8 +215,9 @@ const valider_bloc_avec = (bloc, str, pos, fichier) =>
         }
         else if (bloc.args[0] == `@for-each`)
         {
-            if (bloc.args.length != 4 || (bloc.args[2] != 'in' && bloc.args[2] != 'of'))
-                erreur(`${bloc.args[0]} doit avoir trois arguments : ${bloc.args[0]} [variable] in|of [variable]`, fichier, str, pos)
+            const avec_clef = bloc.args.length == 6 && bloc.args[4] == 'by'
+            if ((bloc.args.length != 4 && !avec_clef) || (bloc.args[2] != 'in' && bloc.args[2] != 'of'))
+                erreur(`${bloc.args[0]} doit avoir trois arguments, puis une clef facultative : ${bloc.args[0]} [variable] in|of [variable] (by [clef])`, fichier, str, pos)
             if (bloc.enfants.length <= 0)
                 erreur(`${bloc.args[0]} doit avoir au moins un enfant`, fichier, str, pos)
         }

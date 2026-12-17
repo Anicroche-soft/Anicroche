@@ -265,6 +265,17 @@ Les variables de clé/indice sont automatiquement exposées comme **variables CS
         # --var-idx contient l'indice en CSS
 ```
 
+#### Clefs des tours (`by`)
+
+Sans clef, tout changement de la collection démonte puis reconstruit tous les tours. Avec `by [clef]`, chaque tour a une clef, évaluée avec ses variables :
+
+```
+@for-each [$enfant] of [$enfants] by [$enfant.id]
+    noeud-document [$enfant]
+```
+
+Quand la collection change, un tour dont la clef y reste est **gardé** : ses variables prennent leur nouvelle valeur (ce qui en dépend se met à jour, comme pour tout changement de variable : les arguments des modèles, les conditionnelles, les boucles imbriquées…), sans que ses nœuds soient reconstruits ni ses scripts exécutés de nouveau, et il est déplacé à sa nouvelle place si l'ordre a changé. Seuls les tours des nouvelles clefs sont construits et montés ; ceux dont la clef a disparu sont démontés (leurs `@unmount` attendus), puis retirés. Les clefs se comparent par leur contenu, comme celles de `@key`. Si une clef manque (`:o`, `:x`) ou se répète, la boucle est reconstruite entière, comme sans clef.
+
 ### `@key`
 
 Reconstruit son contenu chaque fois que la **valeur** de son expression change. Une conditionnelle ne reconstruit une branche que si une autre branche est choisie : sans `@key`, une même page pour une autre adresse reste en place, et seul son contenu réactif change. Avec `@key`, l'ancien contenu est démonté (les `@unmount` sont attendus, ce qui laisse jouer une animation de sortie), puis le nouveau est construit et monté : ses scripts sont exécutés de nouveau et ses variables repartent de leur valeur initiale.

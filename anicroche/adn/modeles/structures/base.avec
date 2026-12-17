@@ -1147,8 +1147,16 @@
     // Chemin SVG des traits d une forme (voir lignes_forme et $segments_forme)
     $chemin_forme = (noeud, transformer = null) => lignes_forme($segments_forme(noeud, transformer), rayons_forme(noeud, transformer)).d
 
-    // Enveloppe convexe de points, en chemin SVG fermé (balayage monotone)
+    // Enveloppe convexe de points, en chemin SVG fermé (voir tour_enveloppe)
     const enveloppe = (points) =>
+    {
+        const tour   = tour_enveloppe(points)
+        const nombre = (valeur) => String(Math.round(valeur * 1000) / 1000)
+        return tour.length > 2 ? `M${tour.map(point => `${nombre(point.x)} ${nombre(point.y)}`).join('L')}Z` : ''
+    }
+
+    // Enveloppe convexe de points : ses sommets, dans l ordre (balayage monotone)
+    const tour_enveloppe = (points) =>
     {
         const tries = [ ...points ].sort((p, q) => p.x - q.x || p.y - q.y)
         const cote  = (o, a, b) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x)
@@ -1163,9 +1171,7 @@
             }
             return pile.slice(0, -1)
         }
-        const tour = [ ...moitie(tries), ...moitie([ ...tries ].reverse()) ]
-        const nombre = (valeur) => String(Math.round(valeur * 1000) / 1000)
-        return tour.length > 2 ? `M${tour.map(point => `${nombre(point.x)} ${nombre(point.y)}`).join('L')}Z` : ''
+        return [ ...moitie(tries), ...moitie([ ...tries ].reverse()) ]
     }
 
     // Rond de rayon r en chemin SVG
@@ -1180,22 +1186,28 @@
     // stroke-miterlimit, pas au-delà de 4 fois l épaisseur)
     const LIMITE_POINTE = 4
 
-    const jonctions_forme = (bouts, epaisseur, extremites) =>
+    const jonctions_forme = (bouts, epaisseur, extremites) => pieces_jonctions(bouts, epaisseur, extremites)
+        .map(piece => piece.rond ? rond(piece.rond.centre, piece.rond.rayon) : enveloppe(piece.enveloppe))
+        .join('')
+
+    // Pièces des bouts et carrefours (voir jonctions_forme) : { rond : { centre, rayon } } ou
+    // { enveloppe : points }, l enveloppe convexe de ces points
+    const pieces_jonctions = (bouts, epaisseur, extremites) =>
     {
         const demi = epaisseur / 2
-        return bouts.map(({ point, directions }) =>
+        return bouts.flatMap(({ point, directions }) =>
         {
             if (!directions.length)
-                return ''
+                return []
             if (extremites === 'arrondis')
-                return rond(point, demi)
+                return [ { rond: { centre: point, rayon: demi } } ]
             const bords = directions.flatMap(d => [ { x: point.x - d.y * demi, y: point.y + d.x * demi }, { x: point.x + d.y * demi, y: point.y - d.x * demi } ])
             if (directions.length === 1)
             {
                 if (extremites !== 'carres')
-                    return ''
+                    return []
                 const [ d ] = directions
-                return enveloppe([ ...bords, ...bords.map(bord => ({ x: bord.x - d.x * demi, y: bord.y - d.y * demi })) ])
+                return [ { enveloppe: [ ...bords, ...bords.map(bord => ({ x: bord.x - d.x * demi, y: bord.y - d.y * demi })) ] } ]
             }
             const pointes = []
             if (extremites === 'carres')
@@ -1212,8 +1224,8 @@
                     }
                 })
             }
-            return enveloppe([ point, ...bords, ...pointes ])
-        }).join('')
+            return [ { enveloppe: [ point, ...bords, ...pointes ] } ]
+        })
     }
 
     // Angles d un tracé de forme (jonctions de ses traits)
@@ -1318,9 +1330,12 @@
             }
             return groupe
         })
-        const prise = dessin.querySelector(':scope > .prise-forme')
-        prise?.setAttribute('d', $chemin_forme(noeud))
-        dessin.replaceChildren(...groupes, ...(prise ? [ prise ] : []))
+        dessin.querySelector(':scope > .prise-forme')?.setAttribute('d', $chemin_forme(noeud))
+        // Les tracés remplacent les précédents entre les ancres de leur boucle, qui restent : le
+        // gabarit les redessine lui-même quand son nœud change (voir partager, dans editeur-source)
+        const fin = [ ...dessin.childNodes ].find(enfant => enfant.nodeType === 8 && enfant.data === '/@for-each')
+        dessin.querySelectorAll(':scope > g').forEach(groupe => groupe.remove())
+        fin ? fin.before(...groupes) : dessin.prepend(...groupes)
     }
 
     // Retire d une forme, dans une transaction, ses points reliés à aucun trait (sauf ceux de
@@ -1440,6 +1455,567 @@
     {
         const lire = (nom) => document.trame.read(document.doc, id, nom)
         return { points: lire('points') ?? [], traits: lire('traits') ?? [], largeur: lire('largeur') ?? 0, hauteur: lire('hauteur') ?? 0 }
+    }
+
+    // ─── Division des formes ─────────────────────────────────────────────────
+
+    // Formes de la sélection que l atelier peut diviser (voir $diviser_formes de page-atelier) :
+    // celles qui ont des traits et au moins un tracé d une épaisseur non nulle
+    $formes_divisibles = (selection) =>
+    {
+        const document = selection?.document
+        if (!document || document.status === 'closed')
+            return []
+        const lire = (id, nom) => document.trame.read(document.doc, id, nom)
+        return (selection.ids ?? [ selection.id ]).filter(id => document.resolve().nodes.get(id)?.type === 'forme'
+            && (lire(id, 'traits') ?? []).length > 0
+            && (lire(id, 'traces') ?? []).some(trace => Number(trace?.epaisseur ?? 1) > 0))
+    }
+
+    // Contours d une forme (une copie JSON, voir $points_forme), un par tracé, dans l ordre de
+    // ses tracés : la silhouette que chacun peint (ses lignes de son épaisseur, avec leurs
+    // angles, et ses bouts et carrefours, comme $traces_forme), en points et traits d une forme,
+    // dans le repère de la forme (son coin en haut à gauche, avant sa rotation), ses trous
+    // compris ; null pour un tracé sans épaisseur ou qui ne peint rien. Les morceaux de la
+    // silhouette sont d abord des polygones (courbes et ronds en petits pas), réunis par
+    // polygon-clipping ; les côtés qui suivent une courbe sont notés, pour qu une suite d entre
+    // eux redevienne des courbes de Bézier (voir ajuster_courbes)
+    $contours_forme = async (noeud) =>
+    {
+        const segments = $segments_forme(noeud)
+        const traces   = Array.isArray(noeud?.traces) ? noeud.traces : []
+        if (!segments.length || !traces.length)
+            return traces.map(() => null)
+        const rayons             = rayons_forme(noeud)
+        const { lignes, bouts }  = lignes_forme(segments, rayons)
+        const morceaux           = lignes.map(ligne => ({ fermee: ligne.fermee, morceaux: arrondir_ligne(ligne, rayons) }))
+        const { default: outils } = await import('polygon-clipping')
+        return traces.map(trace =>
+        {
+            const epaisseur = Number(trace?.epaisseur ?? 1)
+            if (!(epaisseur > 0))
+                return null
+            const extremites = ANGLES_TRACES[trace.extremites] ? trace.extremites : 'carres'
+            const { polygones, courbes } = silhouette_trace(morceaux, bouts, epaisseur / 2, extremites)
+            if (!polygones.length)
+                return null
+            const anneaux = outils.union(...polygones).flat()
+                .map(anneau => anneau_en_morceaux(anneau, courbes, epaisseur))
+                .filter(anneau => anneau.length > 1)
+            return anneaux.length ? forme_de_anneaux(anneaux) : null
+        })
+    }
+
+    // Côtés d un rond entier ; nombre de pas d une courbe (au moins, au plus, et sa longueur en
+    // pixels du document par pas) ; écart permis, en pixels du document, des courbes refaites
+    // (un centième de l épaisseur du tracé, entre ces deux limites, voir tolerance_contour) ;
+    // angle au-delà duquel deux côtés de la silhouette font un coin
+    const COTES_ROND         = 48
+    const PAS_COURBE_MIN     = 8
+    const PAS_COURBE_MAX     = 64
+    const LONGUEUR_PAS       = 2
+    const TOLERANCE_COURBES  = 0.05
+    const TOLERANCE_COURBES_MAX = 0.25
+    const ANGLE_COIN         = 25 * Math.PI / 180
+
+    // Coordonnées des polygones calées sur une grille fine (en puissance de 2, exacte en
+    // virgule flottante) : polygon-clipping se perd sur des points presque confondus
+    const GRILLE_UNION = 4096
+    const calage_union = (valeur) => Math.round(valeur * GRILLE_UNION) / GRILLE_UNION + 0
+
+    const arrondi_cle = (valeur) => Math.round(valeur * 1e4) / 1e4 + 0
+    const cle_sommet  = ([ x, y ]) => `${arrondi_cle(x)} ${arrondi_cle(y)}`
+    const cle_cote    = (p, q) =>
+    {
+        const [ a, b ] = [ cle_sommet(p), cle_sommet(q) ]
+        return a < b ? `${a}|${b}` : `${b}|${a}`
+    }
+
+    // Les segments [a, b] et [c, d] se croisent-ils (ou se touchent-ils)
+    const croisent = (a, b, c, d) =>
+    {
+        const cote = (p, q, r) => Math.sign((q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x))
+        return cote(a, b, c) * cote(a, b, d) <= 0 && cote(c, d, a) * cote(c, d, b) <= 0
+    }
+
+    const unitaire = (x, y) =>
+    {
+        const longueur = Math.hypot(x, y)
+        return longueur > 1e-12 ? { x: x / longueur, y: y / longueur } : null
+    }
+
+    // Pas d un morceau (voir arrondir_ligne) : ses points, chacun avec sa tangente unitaire dans
+    // le sens du morceau (les deux bouts seuls pour un trait droit)
+    const pas_morceau = (morceau) =>
+    {
+        const { a, b, c1, c2 } = morceau
+        const debut = direction_segment(morceau, true)
+        const fin   = direction_segment(morceau, false)
+        if (!debut || !fin)
+            return []
+        if (!morceau.courbe)
+            return [ { point: a, tangente: debut }, { point: b, tangente: debut } ]
+        const nombre = Math.min(PAS_COURBE_MAX, Math.max(PAS_COURBE_MIN, Math.ceil(mesurer_morceau(morceau).longueur / LONGUEUR_PAS)))
+        const derivee = (t) =>
+        {
+            const u = 1 - t
+            const k = [ u * u, 2 * u * t, t * t ]
+            return {
+                x : k[0] * (c1.x - a.x) + k[1] * (c2.x - c1.x) + k[2] * (b.x - c2.x),
+                y : k[0] * (c1.y - a.y) + k[1] * (c2.y - c1.y) + k[2] * (b.y - c2.y)
+            }
+        }
+        return Array.from({ length: nombre + 1 }, (_, rang) =>
+        {
+            const t = rang / nombre
+            const d = derivee(t)
+            const tangente = rang === 0 ? debut
+                : rang === nombre ? { x: -fin.x, y: -fin.y }
+                : unitaire(d.x, d.y) ?? (() =>
+                {
+                    const [ avant, apres ] = [ $point_bezier(a, c1, c2, b, t - 1e-4), $point_bezier(a, c1, c2, b, t + 1e-4) ]
+                    return unitaire(apres.x - avant.x, apres.y - avant.y) ?? debut
+                })()
+            return { point: $point_bezier(a, c1, c2, b, t), tangente }
+        })
+    }
+
+    // Côtés des polygones qui suivent une courbe ([ x, y ] de leurs bouts) : noter(p, q) en
+    // ajoute un ; contient(p, q) dit si un côté de la silhouette réunie en est un, ou une partie
+    // (polygon-clipping coupe un côté là où un autre polygone le touche) : le même, sinon un
+    // côté dans son prolongement, dont le milieu est sur lui. Rangés dans une grille, par case
+    // de CASE_COURBES pixels du document
+    const CASE_COURBES = 8
+
+    const cotes_courbes = () =>
+    {
+        const cles   = new Set()
+        const grille = new Map()
+        const cases  = (p, q) =>
+        {
+            const [ x1, x2 ] = [ Math.floor(Math.min(p[0], q[0]) / CASE_COURBES), Math.floor(Math.max(p[0], q[0]) / CASE_COURBES) ]
+            const [ y1, y2 ] = [ Math.floor(Math.min(p[1], q[1]) / CASE_COURBES), Math.floor(Math.max(p[1], q[1]) / CASE_COURBES) ]
+            const liste = []
+            for (let x = x1; x <= x2; x++)
+                for (let y = y1; y <= y2; y++)
+                    liste.push(`${x} ${y}`)
+            return liste
+        }
+        const noter = (p, q) =>
+        {
+            cles.add(cle_cote(p, q))
+            for (const place of cases(p, q))
+                grille.set(place, [ ...(grille.get(place) ?? []), [ p, q ] ])
+        }
+        const contient = (p, q) =>
+        {
+            if (cles.has(cle_cote(p, q)))
+                return true
+            const milieu = [ (p[0] + q[0]) / 2, (p[1] + q[1]) / 2 ]
+            const sens   = unitaire(q[0] - p[0], q[1] - p[1])
+            if (!sens)
+                return false
+            return (grille.get(cases(milieu, milieu)[0]) ?? []).some(([ a, b ]) =>
+            {
+                const [ dx, dy ] = [ b[0] - a[0], b[1] - a[1] ]
+                const longueur   = Math.hypot(dx, dy)
+                if (longueur < 1e-9 || Math.abs(sens.x * dy - sens.y * dx) / longueur > 1e-3)
+                    return false
+                const t = ((milieu[0] - a[0]) * dx + (milieu[1] - a[1]) * dy) / (longueur * longueur)
+                return t > 0 && t < 1 && Math.abs((milieu[0] - a[0]) * dy - (milieu[1] - a[1]) * dx) / longueur < 1e-3
+            })
+        }
+        return { noter, contient }
+    }
+
+    // Polygones de la silhouette d un tracé (anneaux de [ x, y ], au format de polygon-clipping)
+    // et côtés qui suivent une courbe (voir cotes_courbes)
+    const silhouette_trace = (lignes, bouts, demi, extremites) =>
+    {
+        const polygones = []
+        const courbes   = cotes_courbes()
+        const ajouter   = (points) =>
+        {
+            const anneau = points.map(point => [ calage_union(point.x), calage_union(point.y) ])
+            const aire   = anneau.reduce((somme, [ x, y ], rang) =>
+            {
+                const [ x2, y2 ] = anneau[(rang + 1) % anneau.length]
+                return somme + x * y2 - x2 * y
+            }, 0)
+            if (Math.abs(aire) > 1e-9)
+                polygones.push([ anneau ])
+        }
+        const noter  = (p, q) => courbes.noter([ calage_union(p.x), calage_union(p.y) ], [ calage_union(q.x), calage_union(q.y) ])
+        const decale = (point, tangente, cote) => ({ x: point.x - tangente.y * demi * cote, y: point.y + tangente.x * demi * cote })
+        const rond_plein = (centre) =>
+        {
+            const points = Array.from({ length: COTES_ROND }, (_, rang) =>
+            {
+                const angle = rang * 2 * Math.PI / COTES_ROND
+                return { x: centre.x + Math.cos(angle) * demi, y: centre.y + Math.sin(angle) * demi }
+            })
+            points.forEach((point, rang) => noter(point, points[(rang + 1) % points.length]))
+            ajouter(points)
+        }
+
+        // Lignes : une bande de part et d autre de chaque morceau (un rectangle pour un trait
+        // droit, des triangles de pas en pas pour une courbe), puis leurs angles
+        const angle = (point, entree, sortie) =>
+        {
+            if (!entree || !sortie)
+                return
+            const cosinus = Math.max(-1, Math.min(1, entree.x * sortie.x + entree.y * sortie.y))
+            const ecart   = Math.acos(cosinus)
+            if (ecart < 1e-3)
+                return
+            if (extremites === 'arrondis')
+                return rond_plein(point)
+            // Le côté extérieur du virage : l opposé de celui vers lequel il tourne
+            const cote = entree.x * sortie.y - entree.y * sortie.x > 0 ? -1 : 1
+            const a    = decale(point, entree, cote)
+            const b    = decale(point, sortie, cote)
+            // Pointe (stroke-miterlimit) : sa longueur sur l épaisseur vaut 1 / cos(écart / 2)
+            const rapport = 1 / Math.cos(ecart / 2)
+            if (extremites === 'carres' && rapport <= LIMITE_POINTE)
+            {
+                const milieu = unitaire(a.x + b.x - 2 * point.x, a.y + b.y - 2 * point.y)
+                if (milieu)
+                    return ajouter([ point, a, { x: point.x + milieu.x * demi * rapport, y: point.y + milieu.y * demi * rapport }, b ])
+            }
+            ajouter([ point, a, b ])
+        }
+        for (const ligne of lignes)
+        {
+            ligne.morceaux.forEach((morceau, rang) =>
+            {
+                const pas = pas_morceau(morceau)
+                for (let i = 0; i + 1 < pas.length; i++)
+                {
+                    const [ p, q ] = [ pas[i], pas[i + 1] ]
+                    const [ g1, g2 ] = [ decale(p.point, p.tangente, 1), decale(q.point, q.tangente, 1) ]
+                    const [ d1, d2 ] = [ decale(p.point, p.tangente, -1), decale(q.point, q.tangente, -1) ]
+                    // Deux triangles là où une courbe serrée replie la bande (ses côtés de part
+                    // et d autre du pas se croisent) : un quadrilatère s y recouperait
+                    if (!morceau.courbe || !croisent(g1, d1, g2, d2))
+                        ajouter([ g1, g2, d2, d1 ])
+                    else
+                    {
+                        ajouter([ g1, g2, d2 ])
+                        ajouter([ g1, d2, d1 ])
+                    }
+                    if (morceau.courbe)
+                    {
+                        noter(g1, g2)
+                        noter(d1, d2)
+                    }
+                }
+                const suivant = rang + 1 < ligne.morceaux.length ? ligne.morceaux[rang + 1] : ligne.fermee ? ligne.morceaux[0] : null
+                if (suivant)
+                {
+                    const fin = direction_segment(morceau, false)
+                    angle(morceau.b, fin && { x: -fin.x, y: -fin.y }, direction_segment(suivant, true))
+                }
+            })
+        }
+
+        // Bouts et carrefours
+        for (const piece of pieces_jonctions(bouts, demi * 2, extremites))
+            if (piece.rond)
+                rond_plein(piece.rond.centre)
+            else
+            {
+                const tour = tour_enveloppe(piece.enveloppe)
+                if (tour.length > 2)
+                    ajouter(tour)
+            }
+        return { polygones, courbes }
+    }
+
+    // Anneau de la silhouette réunie (fermé, [ x, y ]) en morceaux { a, c1, c2, b, courbe },
+    // d un tracé de cette épaisseur : ses côtés droits gardés (ceux alignés réunis), ses suites
+    // de côtés qui suivent une courbe refaites en courbes de Bézier, d un coin à l autre (où
+    // l anneau tourne de plus d ANGLE_COIN) ou jusqu à un côté droit. Les détails que l œil ne
+    // voit pas sont lissés : les sommets plus proches que la tolérance (voir tolerance_contour)
+    // ne font qu un, et un côté droit très court (voir COTE_COURT) entre des courbes, comme la
+    // petite pointe d un angle entre deux arcs presque dans le prolongement l un de l autre, est
+    // pris dans la courbe
+    const COTE_COURT = 0.15
+
+    const tolerance_contour = (epaisseur) => Math.min(TOLERANCE_COURBES_MAX, Math.max(TOLERANCE_COURBES, epaisseur * 0.01))
+
+    const anneau_en_morceaux = (anneau, courbes, epaisseur) =>
+    {
+        const tolerance = tolerance_contour(epaisseur)
+        const ecart     = (p, q) => Math.hypot(p.x - q.x, p.y - q.y)
+        let sommets = []
+        for (const [ x, y ] of anneau)
+            if (!sommets.length || ecart(sommets.at(-1).point, { x, y }) > 1e-6)
+                sommets.push({ point: { x, y }, cle: [ x, y ] })
+        while (sommets.length > 1 && ecart(sommets[0].point, sommets.at(-1).point) <= 1e-6)
+            sommets.pop()
+        if (sommets.length < 3)
+            return []
+        // Côté i : du sommet i au suivant
+        const courbe = (liste, rang) => courbes.contient(liste[rang].cle, liste[(rang + 1) % liste.length].cle)
+        sommets = sommets.map((sommet, rang, liste) => ({ ...sommet, courbe: courbe(liste, rang) }))
+        // Sommets presque confondus réunis : le côté qui part du premier est celui du second
+        const reunis = []
+        for (const sommet of sommets)
+            if (reunis.length && ecart(reunis.at(-1).point, sommet.point) < tolerance)
+                reunis[reunis.length - 1] = { ...reunis.at(-1), courbe: sommet.courbe }
+            else
+                reunis.push(sommet)
+        while (reunis.length > 1 && ecart(reunis[0].point, reunis.at(-1).point) < tolerance)
+            reunis.pop()
+        // Sommets alignés entre deux côtés droits retirés
+        sommets = reunis.filter((sommet, rang, liste) =>
+        {
+            const avant = liste[(rang - 1 + liste.length) % liste.length]
+            const apres = liste[(rang + 1) % liste.length]
+            if (avant.courbe || sommet.courbe)
+                return true
+            const longueur = ecart(apres.point, avant.point)
+            const decalage = Math.abs((apres.point.x - avant.point.x) * (sommet.point.y - avant.point.y) - (apres.point.y - avant.point.y) * (sommet.point.x - avant.point.x))
+            return longueur < 1e-9 || decalage / longueur > tolerance
+        })
+        if (sommets.length < 3)
+            return []
+        // Côtés droits très courts contre une courbe : dans la courbe
+        const court = Math.max(4 * tolerance, epaisseur * COTE_COURT)
+        sommets = sommets.map((sommet, rang, liste) =>
+        {
+            const avant = liste[(rang - 1 + liste.length) % liste.length]
+            const apres = liste[(rang + 1) % liste.length]
+            return !sommet.courbe && (avant.courbe || apres.courbe) && ecart(sommet.point, apres.point) < court ? { ...sommet, courbe: true } : sommet
+        })
+        const nombre     = sommets.length
+        const point      = (rang) => sommets[((rang % nombre) + nombre) % nombre].point
+        const direction  = (rang) => unitaire(point(rang + 1).x - point(rang).x, point(rang + 1).y - point(rang).y) ?? { x: 1, y: 0 }
+        const est_courbe = (rang) => sommets[((rang % nombre) + nombre) % nombre].courbe
+        const virage     = (rang) =>
+        {
+            const [ avant, apres ] = [ direction(rang - 1), direction(rang) ]
+            return Math.acos(Math.max(-1, Math.min(1, avant.x * apres.x + avant.y * apres.y)))
+        }
+        const coin    = (rang) => virage(rang) > ANGLE_COIN
+        const coupure = (rang) => coin(rang) || est_courbe(rang - 1) !== est_courbe(rang)
+        let depart = sommets.findIndex((_, rang) => coupure(rang))
+        if (depart < 0)
+            depart = 0
+
+        // Tangente de la courbe à un sommet où elle commence (vers l avant) ou finit (vers
+        // l arrière) : celle du côté droit qui la prolonge sans coin, sinon la moyenne des deux
+        // côtés autour d un sommet sans coin, sinon celle de son propre côté
+        const tangente = (rang, debut) =>
+        {
+            const propre = debut ? direction(rang) : direction(rang - 1)
+            const autre  = debut ? direction(rang - 1) : direction(rang)
+            const resultat = coin(rang) ? propre
+                : est_courbe(debut ? rang - 1 : rang) ? unitaire(propre.x + autre.x, propre.y + autre.y) ?? propre
+                : autre
+            return debut ? resultat : { x: -resultat.x, y: -resultat.y }
+        }
+
+        const morceaux = []
+        for (let pas = 0; pas < nombre;)
+        {
+            const rang = depart + pas
+            if (!est_courbe(rang))
+            {
+                morceaux.push({ a: point(rang), c1: point(rang), c2: point(rang + 1), b: point(rang + 1), courbe: false })
+                pas++
+                continue
+            }
+            let fin = pas + 1
+            while (fin < nombre && est_courbe(depart + fin) && !coupure(depart + fin))
+                fin++
+            const points = Array.from({ length: fin - pas + 1 }, (_, i) => point(rang + i))
+            for (const [ a, c1, c2, b ] of ajuster_courbes(points, tangente(rang, true), tangente(depart + fin, false), tolerance))
+                morceaux.push({ a, c1, c2, b, courbe: true })
+            pas = fin
+        }
+        return morceaux
+    }
+
+    // Courbes de Bézier cubiques qui passent au plus près de points (à tolerance près), de la
+    // tangente de départ t1 (vers l avant) à celle d arrivée t2 (vers l arrière), en
+    // [ a, c1, c2, b ] : chacune ajustée par la méthode de Schneider (paramètres selon les
+    // longueurs, moindres carrés sur les poignées, retouche des paramètres par la méthode de
+    // Newton), leurs jonctions tangentes à la suite de points
+    const ajuster_courbes = (points, t1, t2, tolerance) =>
+    {
+        const plus  = (p, q) => ({ x: p.x + q.x, y: p.y + q.y })
+        const moins = (p, q) => ({ x: p.x - q.x, y: p.y - q.y })
+        const fois  = (p, k) => ({ x: p.x * k, y: p.y * k })
+        const scal  = (p, q) => p.x * q.x + p.y * q.y
+        const dist  = (p, q) => Math.hypot(p.x - q.x, p.y - q.y)
+        const bezier = (courbe, t) => $point_bezier(...courbe, t)
+        const derivees = (courbe, t) =>
+        {
+            const [ p0, p1, p2, p3 ] = courbe
+            const u = 1 - t
+            const premiere = plus(plus(fois(moins(p1, p0), 3 * u * u), fois(moins(p2, p1), 6 * u * t)), fois(moins(p3, p2), 3 * t * t))
+            const seconde  = plus(fois(plus(moins(p2, fois(p1, 2)), p0), 6 * u), fois(plus(moins(p3, fois(p2, 2)), p1), 6 * t))
+            return { premiere, seconde }
+        }
+        // Une courbe pour une suite de points, de la tangente ta à tb : { courbe, erreur } (le
+        // carré du plus grand écart)
+        const ajuster_une = (suite, ta, tb) =>
+        {
+            const premier = suite[0]
+            const dernier = suite.at(-1)
+            if (suite.length === 2)
+            {
+                const tiers = dist(premier, dernier) / 3
+                return { courbe: [ premier, plus(premier, fois(ta, tiers)), plus(dernier, fois(tb, tiers)), dernier ], erreur: 0 }
+            }
+            const generer = (parametres) =>
+            {
+                let [ c00, c01, c11, x0, x1 ] = [ 0, 0, 0, 0, 0 ]
+                parametres.forEach((t, rang) =>
+                {
+                    const u  = 1 - t
+                    const b  = [ u * u * u, 3 * u * u * t, 3 * u * t * t, t * t * t ]
+                    const a1 = fois(ta, b[1])
+                    const a2 = fois(tb, b[2])
+                    c00 += scal(a1, a1)
+                    c01 += scal(a1, a2)
+                    c11 += scal(a2, a2)
+                    const reste = moins(suite[rang], plus(fois(premier, b[0] + b[1]), fois(dernier, b[2] + b[3])))
+                    x0 += scal(a1, reste)
+                    x1 += scal(a2, reste)
+                })
+                const determinant = c00 * c11 - c01 * c01
+                let alpha1 = Math.abs(determinant) < 1e-12 ? 0 : (x0 * c11 - x1 * c01) / determinant
+                let alpha2 = Math.abs(determinant) < 1e-12 ? 0 : (c00 * x1 - c01 * x0) / determinant
+                const corde = dist(premier, dernier)
+                if (alpha1 < 1e-6 * corde || alpha2 < 1e-6 * corde)
+                    alpha1 = alpha2 = corde / 3
+                return [ premier, plus(premier, fois(ta, alpha1)), plus(dernier, fois(tb, alpha2)), dernier ]
+            }
+            const erreur = (courbe, parametres) => Math.max(...parametres.map((t, rang) => dist(bezier(courbe, t), suite[rang]) ** 2))
+            const longueurs = suite.reduce((cumuls, point, rang) => [ ...cumuls, rang ? cumuls.at(-1) + dist(point, suite[rang - 1]) : 0 ], [])
+            let parametres  = longueurs.map(longueur => longueur / (longueurs.at(-1) || 1))
+            let courbe      = generer(parametres)
+            let meilleure   = { courbe, erreur: erreur(courbe, parametres) }
+            for (let essai = 0; essai < 6 && meilleure.erreur > tolerance ** 2; essai++)
+            {
+                parametres = parametres.map((t, i) =>
+                {
+                    const { premiere, seconde } = derivees(courbe, t)
+                    const decalage     = moins(bezier(courbe, t), suite[i])
+                    const denominateur = scal(premiere, premiere) + scal(decalage, seconde)
+                    return Math.abs(denominateur) < 1e-12 ? t : Math.min(1, Math.max(0, t - scal(decalage, premiere) / denominateur))
+                })
+                courbe = generer(parametres)
+                const ecart = erreur(courbe, parametres)
+                if (ecart < meilleure.erreur)
+                    meilleure = { courbe, erreur: ecart }
+            }
+            return meilleure
+        }
+
+        const dernier  = points.length - 1
+        // Tangente à un point intérieur de la suite, vers l avant
+        const tangente = (rang) => unitaire(points[rang + 1].x - points[rang - 1].x, points[rang + 1].y - points[rang - 1].y) ?? t1
+        const arriere  = (vecteur) => fois(vecteur, -1)
+        // Virage cumulé de la suite à chaque point, et longueur cumulée
+        const virages   = [ 0 ]
+        const longueurs = [ 0 ]
+        for (let rang = 1; rang <= dernier; rang++)
+        {
+            longueurs.push(longueurs.at(-1) + dist(points[rang], points[rang - 1]))
+            const avant = rang > 1 ? unitaire(points[rang - 1].x - points[rang - 2].x, points[rang - 1].y - points[rang - 2].y) : null
+            const apres = unitaire(points[rang].x - points[rang - 1].x, points[rang].y - points[rang - 1].y)
+            virages.push(virages.at(-1) + (avant && apres ? Math.acos(Math.max(-1, Math.min(1, scal(avant, apres)))) : 0))
+        }
+        // Une suite trop loin d une seule courbe est coupée là où elle a tourné de la moitié de
+        // son virage (un demi-rond en deux quarts de rond ; une partie qui tourne vite, coupée
+        // plus serré que le reste), au milieu de sa longueur si elle ne tourne pas
+        const couper = (debut, fin, ta, tb) =>
+        {
+            const { courbe, erreur } = ajuster_une(points.slice(debut, fin + 1), ta, tb)
+            if (erreur <= tolerance ** 2 || fin - debut < 2)
+                return [ { debut, fin, ta, tb, courbe } ]
+            const [ cumul, mesure ] = virages[fin] - virages[debut] > 1e-6 ? [ virages, virages[fin] - virages[debut] ] : [ longueurs, longueurs[fin] - longueurs[debut] ]
+            let coupe = debut + 1
+            while (coupe < fin - 1 && cumul[coupe] - cumul[debut] < mesure / 2)
+                coupe++
+            const milieu = tangente(coupe)
+            return [ ...couper(debut, coupe, ta, arriere(milieu)), ...couper(coupe, fin, milieu, tb) ]
+        }
+        const parts = couper(0, dernier, t1, t2)
+        // Deux voisines réunies tant qu une seule courbe les suit
+        for (let rang = 0; rang + 1 < parts.length;)
+        {
+            const [ une, autre ] = [ parts[rang], parts[rang + 1] ]
+            const { courbe, erreur } = ajuster_une(points.slice(une.debut, autre.fin + 1), une.ta, autre.tb)
+            if (erreur <= tolerance ** 2)
+                parts.splice(rang, 2, { debut: une.debut, fin: autre.fin, ta: une.ta, tb: autre.tb, courbe })
+            else
+                rang++
+        }
+        return parts.map(part => part.courbe)
+    }
+
+    // Points et traits d une forme faite d anneaux de morceaux (voir anneau_en_morceaux), au
+    // centième : chaque anneau, une ligne fermée ; deux points confondus une fois arrondis n en
+    // font qu un, et un trait entre eux disparaît
+    const forme_de_anneaux = (anneaux) =>
+    {
+        const arrondi = (valeur) => Math.round(valeur * 100) / 100 + 0
+        const points  = []
+        const traits  = []
+        for (const anneau of anneaux)
+        {
+            const cles  = []
+            const ajout = (point) =>
+            {
+                const place = { x: arrondi(point.x), y: arrondi(point.y) }
+                const avant = cles.length ? points.at(-1) : null
+                if (avant && avant.x === place.x && avant.y === place.y)
+                    return null
+                const cle = $nouvelle_clef()
+                points.push({ cle, ...place })
+                cles.push(cle)
+                return cle
+            }
+            const premier = points.length
+            const pris    = []
+            for (const morceau of anneau)
+                if (ajout(morceau.a))
+                    pris.push(morceau)
+                // Le morceau d avant, réduit à un point, laisse sa place à celui-ci
+                else if (pris.length)
+                    pris[pris.length - 1] = { ...morceau, a: pris.at(-1).a, c1: morceau.courbe ? morceau.c1 : pris.at(-1).a }
+            // Le dernier point confondu avec le premier
+            const dernier = points.at(-1)
+            if (cles.length > 1 && dernier.x === points[premier].x && dernier.y === points[premier].y)
+            {
+                points.pop()
+                cles.pop()
+                pris.pop()
+            }
+            if (cles.length < 2)
+            {
+                points.splice(premier)
+                continue
+            }
+            pris.forEach((morceau, rang) =>
+            {
+                const debut = points[premier + rang]
+                const fin   = points[premier + (rang + 1) % cles.length]
+                traits.push({
+                    debut : debut.cle,
+                    fin   : fin.cle,
+                    ...(morceau.courbe ? $champs_poignees({
+                        debut : { x: morceau.c1.x - debut.x, y: morceau.c1.y - debut.y },
+                        fin   : { x: morceau.c2.x - fin.x, y: morceau.c2.y - fin.y }
+                    }) : {})
+                })
+            })
+        }
+        return { points, traits }
     }
 
     // Titre d une version : sa source de titre, sinon celui de l exception à sa création (pour

@@ -359,7 +359,7 @@
         <canvas .guides-noeud aria-hidden="true">
     @if [$document]
         <span .bord-noeud>
-    @for-each [$texte] of [$textes_noeud($noeud, $schema, $document)]
+    @for-each [$texte] of [$textes_noeud($noeud, $schema, $document)] by [$texte.nom]
         @if [$document]
             editeur-texte [$document, $noeud.id, $texte.nom, $texte.propriete]
         @else
@@ -376,7 +376,7 @@
                 <path .prise-forme d="$chemin_forme($noeud)">
     @if [$a_traces($noeud)]
         <span .traces-noeud>
-    @for-each [$enfant] of [$enfants_noeud($noeud)]
+    @for-each [$enfant] of [$enfants_noeud($noeud)] by [$enfant.id]
         @if [$document & $noeud.id = root & $enfant.type -{ ["boite", "apercu"]]
             <span .nom-boite data-boite="$enfant.id" data-objet-plan style="$style_nom_boite($enfant)">
                 <span .ancre-nom>

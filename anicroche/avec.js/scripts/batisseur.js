@@ -1207,10 +1207,13 @@ const construire_for_each = (bloc, donnees) =>
         throw new Error(`@for-each invalide : trop de variables dans ${variable_brut}`)
     }
 
-    let noeuds_rendus = []
+    // Avec by [expression], chaque tour a sa clef (voir mettre_a_jour_tours)
+    const cle_brute = bloc.args[4] === `by` ? bloc.args[5] : null
+
     let deps_source = new Set()
 
-    const construire_noeuds = () =>
+    // Entrées { key, value } de la source, évaluée en suivant ses dépendances
+    const lire_entrees = () =>
     {
         definir_noeud_courant(ancre_debut)
         const expr = decapsuler_si_crochets_expression_unique(source_brute)
@@ -1252,73 +1255,176 @@ const construire_for_each = (bloc, donnees) =>
             for (let i = 0; i < arr.length; i++)
                 entries.push({ key: i, value: arr[i] })
         }
+        return entries
+    }
 
-        const noeuds = []
+    // Variables d'un tour : avec 'in', la seule variable reçoit la clé ; avec 'of', la valeur
+    const variables_tour = (entry) =>
+        cle_nom ? { [cle_nom]: entry.key, [valeur_nom]: entry.value }
+        : operateur === 'in' ? { [valeur_nom]: entry.key }
+        : { [valeur_nom]: entry.value }
 
+    // Exposer la variable de clé comme variable CSS
+    // Avec deux variables [$cle, $val], expose --var-$cle
+    // Avec une variable [$i] et opérateur 'in', expose --var-$i
+    const var_clef = cle_nom || (operateur === 'in' ? valeur_nom : null)
+    const poser_variable_css = (noeuds, entry) =>
+    {
+        if (!var_clef)
+            return
+        const nom_css = `--var-${var_clef.slice(1)}`
+        const valeur_css = String(entry.key)
+        for (const n of noeuds)
+        {
+            if (n.nodeType === 1)
+                n.style.setProperty(nom_css, valeur_css)
+        }
+    }
+
+    // Construit un tour : { scope, noeuds }
+    const construire_tour = (entry) =>
+    {
+        const scope_enfant = creer_scope(donnees.scope)
+        Object.assign(scope_enfant.variables, variables_tour(entry))
+        const nouveaux = construire_enfants({ enfants: bloc.enfants }, { ...donnees, scope: scope_enfant })
+        poser_variable_css(nouveaux, entry)
+        return { scope: scope_enfant, noeuds: nouveaux }
+    }
+
+    // Boucle avec clefs : chaque tour, entre deux ancres, garde ses nœuds tant que sa clef reste
+    // dans la source (voir mettre_a_jour_tours). Empreintes des clefs des entrées (voir
+    // empreinte_cle), évaluées dans une portée de passage, sans suivre de dépendance ; null si
+    // l'une manque ou se répète : la boucle est alors reconstruite entière
+    const clefs_entrees = (entries) =>
+    {
+        const vues = new Set()
+        const clefs = []
+        effacer_noeud_courant()
         for (const entry of entries)
         {
-            const scope_enfant = creer_scope(donnees.scope)
-
-            if (cle_nom)
-            {
-                scope_enfant.variables[cle_nom] = entry.key
-                scope_enfant.variables[valeur_nom] = entry.value
-            }
-            else if (operateur === 'in')
-            {
-                // Avec 'in', la seule variable reçoit la clé
-                scope_enfant.variables[valeur_nom] = entry.key
-            }
-            else
-            {
-                // Avec 'of', la seule variable reçoit la valeur
-                scope_enfant.variables[valeur_nom] = entry.value
-            }
-
-            const donnees_enfant = {
-                ...donnees,
-                scope: scope_enfant
-            }
-
-            const nouveaux = construire_enfants({ enfants: bloc.enfants }, donnees_enfant)
-
-            // Exposer la variable de clé comme variable CSS
-            // Avec deux variables [$cle, $val], expose --var-$cle
-            // Avec une variable [$i] et opérateur 'in', expose --var-$i
-            const var_clef = cle_nom || (operateur === 'in' ? valeur_nom : null)
-            if (var_clef)
-            {
-                const nom_css = `--var-${var_clef.slice(1)}`
-                const valeur_css = String(entry.key)
-                for (const n of nouveaux)
-                {
-                    if (n.nodeType === 1)
-                        n.style.setProperty(nom_css, valeur_css)
-                }
-            }
-
-            noeuds.push(...nouveaux)
+            const portee = { id: -1, parent: donnees.scope, variables: Object.assign(Object.create(null), variables_tour(entry)) }
+            const valeur = evaluer_valeur(decapsuler_si_crochets_expression_unique(cle_brute), { ...donnees, scope: portee })
+            const clef = empreinte_cle(valeur)
+            if (valeur == null || valeur === `:x` || vues.has(clef))
+                return null
+            vues.add(clef)
+            clefs.push(clef)
         }
-
-        return noeuds
+        return clefs
     }
+
+    const construire_tour_encadre = (entry, clef) =>
+    {
+        const { scope, noeuds } = construire_tour(entry)
+        const debut = document.createComment(`@for-each:tour`)
+        const fin = document.createComment(`/@for-each:tour`)
+        return { clef, scope, debut, fin, noeuds: [debut, ...noeuds, fin] }
+    }
+
+    // Tours de la boucle avec clefs : { clef, scope, debut, fin }
+    let tours = []
+
+    const construire_tous = (entries) =>
+    {
+        if (!cle_brute)
+            return entries.flatMap(entry => construire_tour(entry).noeuds)
+        const clefs = clefs_entrees(entries)
+        const construits = entries.map((entry, rang) => construire_tour_encadre(entry, clefs?.[rang] ?? null))
+        tours = construits.map(({ clef, scope, debut, fin }) => ({ clef, scope, debut, fin }))
+        return construits.flatMap(tour => tour.noeuds)
+    }
+
+    const monter_plus_tard = (noeuds) =>
+        queueMicrotask(() => {
+            noeuds.forEach(n => {
+                if (n.nodeType === 1 && document.contains(n))
+                    monter_noeud(n)
+            })
+        })
 
     const rendre = async () =>
     {
         await vider_entre_ancres(ancre_debut, ancre_fin)
 
-        noeuds_rendus = construire_noeuds()
-        ancre_fin.before(...noeuds_rendus)
-
-        queueMicrotask(() => {
-            noeuds_rendus.forEach(n => {
-                if (n.nodeType === 1 && document.contains(n))
-                    monter_noeud(n)
-            })
-        })
+        const noeuds = construire_tous(lire_entrees())
+        ancre_fin.before(...noeuds)
+        monter_plus_tard(noeuds)
     }
 
-    noeuds_rendus = construire_noeuds()
+    // Les tours dont la clef reste sont gardés : leurs variables prennent leurs nouvelles valeurs
+    // (ce qui en dépend se met à jour, sans reconstruction) et ils sont déplacés à leur nouvelle
+    // place au besoin ; les nouveaux sont construits et montés. Tout cela se fait aussitôt, dans
+    // la réaction au changement, sans attendre les tours qui disparaissent, démontés ensuite
+    // (leurs @unmount attendus), puis retirés. Renvoie faux, sans rien changer, si la boucle doit
+    // être reconstruite entière (clef manquante ou répétée, maintenant ou au rendu précédent)
+    const mettre_a_jour_tours = () =>
+    {
+        const entries = lire_entrees()
+        const clefs = clefs_entrees(entries)
+        if (!clefs || tours.some(tour => tour.clef === null))
+            return false
+
+        const anciens = new Map(tours.map(tour => [tour.clef, tour]))
+        const suivants = entries.map((entry, rang) =>
+        {
+            const ancien = anciens.get(clefs[rang])
+            if (!ancien)
+                return { ...construire_tour_encadre(entry, clefs[rang]), entry, garde: false }
+            anciens.delete(clefs[rang])
+            return { ...ancien, entry, garde: true }
+        })
+
+        // Les tours retirés restent à leur place le temps de leur démontage (marqués aussitôt)
+        const retires = new Map([...anciens.values()].map(tour => [tour.debut, tour]))
+        for (const tour of retires.values())
+        {
+            tour.debut._avec_retrait = true
+            tour.fin._avec_retrait = true
+            vider_entre_ancres(tour.debut, tour.fin)
+                .then(() =>
+                {
+                    for (const ancre of [tour.debut, tour.fin])
+                        ancre.parentNode?.removeChild(ancre)
+                })
+                .catch(erreur => console.error(erreur))
+        }
+
+        // Chaque tour à sa place, dans l'ordre : seuls ceux qui n'y sont pas bougent (les tours
+        // retirés plus tôt et pas encore démontés restent où ils sont)
+        let curseur = ancre_debut.nextSibling
+        const sauter_retires = () =>
+        {
+            while (retires.has(curseur))
+                curseur = retires.get(curseur).fin.nextSibling
+        }
+        for (const tour of suivants)
+        {
+            sauter_retires()
+            if (tour.debut === curseur)
+            {
+                curseur = tour.fin.nextSibling
+                continue
+            }
+            const noeuds = tour.garde ? [tour.debut, ...noeuds_entre(tour.debut, tour.fin), tour.fin] : tour.noeuds
+            for (const n of noeuds)
+                curseur.parentNode.insertBefore(n, curseur)
+        }
+
+        tours = suivants.map(({ clef, scope, debut, fin }) => ({ clef, scope, debut, fin }))
+
+        for (const tour of suivants)
+        {
+            if (!tour.garde)
+                continue
+            for (const [nom, valeur] of Object.entries(variables_tour(tour.entry)))
+                ecrire_variable(tour.scope, null, nom, valeur)
+            poser_variable_css(noeuds_entre(tour.debut, tour.fin), tour.entry)
+        }
+        monter_plus_tard(suivants.filter(tour => !tour.garde).flatMap(tour => tour.noeuds))
+        return true
+    }
+
+    const noeuds_rendus = construire_tous(lire_entrees())
 
     let rendu_en_cours = false
     let rerendu_en_attente = false
@@ -1330,6 +1436,9 @@ const construire_for_each = (bloc, donnees) =>
             rerendu_en_attente = true
             return
         }
+
+        if (cle_brute && mettre_a_jour_tours())
+            return
 
         rendu_en_cours = true
         await rendre()

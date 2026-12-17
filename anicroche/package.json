@@ -9,6 +9,7 @@
     },
     "dependencies": {
         "lib0": "^0.2.120",
+        "polygon-clipping": "^0.15.7",
         "prosemirror-commands": "^1.7.2",
         "prosemirror-keymap": "^1.2.3",
         "prosemirror-model": "^1.25.13",

@@ -475,13 +475,14 @@
 
         return {
             // Nœud modifié dans le document (sa vue, sa taille…) : la vue suit, sauf pendant
-            // qu elle s écrit
-            actualiser : (suivant) =>
+            // qu elle s écrit ; avec aussitot, elle est appliquée sans attendre l image suivante
+            // (le gabarit a réécrit le style du calque, voir partager, dans editeur-source)
+            actualiser : (suivant, aussitot = false) =>
             {
                 id = suivant.id
                 if (ecriture === null && !pointeurs.size)
                     vue = vue_noeud(suivant)
-                prevoir()
+                aussitot ? appliquer() : prevoir()
             },
             vue_affichee : () =>
             {

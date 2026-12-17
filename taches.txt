@@ -5,9 +5,12 @@ Tâches :
 - ajout des comptes sous contrôle parental
 - nœuds figure (« Figure », forme contrainte) construits à partir de formes de construction (ne pas les appeler « guides », déjà pris) reliées par des contraintes (parallèle, égal, perpendiculaire…), dont certains traits sont choisis pour former la figure
 - formes : vérifier le comportement tactile du mode d'édition (glisser au doigt trace une zone au lieu de déplacer la vue, double appui, pincement, poignées et plume au doigt ou au stylet)
-- formes : remplissage des formes fermées (peintures, comme les boîtes)
+- formes : remplissage des formes fermées (peintures, comme les boîtes), puis division des peintures : chacune devient une forme, comme les tracés ($diviser_formes)
 - ajouter aux nœuds la transform origin
 - ajouter aux nœuds les inversions
+- ajouter une onction d'écrasement de forme (remet l'angle à 0 tout en laissant la forme dans le sens actuel et passe les arrondis dûs au rayon d'angle en arrondis faisant partie du chemin avec les courbes partant de points)
+- si un point factice d'intersection a plus de deux traits qui passent par ce point, cliquer sur le point factice devrait relier tous les traits y passant
+- au survol d'un point factice qui propose l'intersection entre plusieurs traits d'une forme, les traits concernés devraient tous avoir l'apparence de survol (plus épais)
 
 Tâches dépendantes :
 - quand les étiquettes existeront : dans le signalement d'un thème non indiqué (section-signalement.avec), choisir le thème parmi les étiquettes qui ont une limite d'âge ou un avertissement, et non plus le saisir en texte libre

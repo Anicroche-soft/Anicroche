@@ -624,6 +624,59 @@
         vector-effect: non-scaling-stroke;
     }
 
+    /* Dimensions d un cadre (de la sélection, des points choisis d une forme, d une zone tracée,
+       voir montrer_dimensions) : largeur × hauteur dans une gélule de sa couleur, sous son côté
+       le plus bas à l écran, tournée avec lui de son quart de tour (data-quart, posé par
+       poser_calque) pour rester lisible. Une ancre sans taille au milieu de ce côté, tournée
+       vers l extérieur, porte la gélule. Elle apparaît et s efface en fondu avec son cadre */
+    .page-atelier .dimensions-cadre {
+        position: absolute;
+        left: 50%;
+        top: 100%;
+        width: 0;
+        height: 0;
+
+        opacity: 0;
+        transition: opacity var(--d-animation);
+    }
+
+    .page-atelier :is(.cadre-atelier.visible, .trace-outil) > .dimensions-cadre.visible {
+        opacity: 1;
+    }
+
+    @starting-style {
+        .page-atelier :is(.cadre-atelier.visible, .trace-outil) > .dimensions-cadre.visible {
+            opacity: 0;
+        }
+    }
+
+    .page-atelier [data-quart="1"] > .dimensions-cadre { left: 100%; top: 50%; rotate: -90deg; }
+    .page-atelier [data-quart="2"] > .dimensions-cadre { left: 50%;  top: 0;   rotate: 180deg; }
+    .page-atelier [data-quart="3"] > .dimensions-cadre { left: 0;    top: 50%; rotate: 90deg; }
+
+    /* Le contour du cadre d une zone tracée est autour de son contenu */
+    .page-atelier .trace-outil > .dimensions-cadre {
+        top: calc(100% + 0.125rem);
+    }
+
+    .page-atelier .dimensions-cadre > span {
+        position: absolute;
+        left: 0;
+        top: 0.375rem;
+        translate: -50% 0;
+
+        padding: 0.125rem 0.375rem;
+        border-radius: 0.5rem;
+        white-space: nowrap;
+        font-variant-numeric: tabular-nums;
+        background: var(--c-cadre, var(--c-vif));
+        transition: background-color var(--d-animation);
+
+        --l-fonte: 0.75rem;
+        --e-fonte: var(--e-gras);
+        --c-flux:  var(--f-poignee, var(--c-creme));
+    }
+
     .page-atelier .zone-selection {
         position: absolute;
         z-index: 1;
@@ -2079,9 +2132,12 @@
     // Sélectionne les nœuds qui viennent d être ajoutés (un identifiant ou une liste), une fois
     // affichés, et met le texte du premier en édition (editer : un texte neuf, vide ; pas une
     // copie, déjà remplie). Son éditeur de texte se monte après coup (ProseMirror se charge à
-    // part) : il est attendu d image en image, une seconde au plus
+    // part) : il est attendu d image en image, une seconde au plus. Sans texte à éditer, ils sont
+    // sélectionnés aussitôt, dans la même image que la modification : un nœud sélectionné qu
+    // elle retire (une forme divisée) ne laisse pas la sélection passer à la racine (voir
+    // selectionner_toile_par_defaut), ce qui afficherait ses réglages une image pour rien
     const selectionner_apres_affichage = (document, ids, editer = true, essais = 60) =>
-        requestAnimationFrame(() =>
+        !editer ? $selectionner_noeuds(document, [].concat(ids)) : requestAnimationFrame(() =>
         {
             const liste = [].concat(ids)
             const noeud = window.document.querySelector(`.toile-atelier .noeud.en-edition[data-id="${CSS.escape(liste[0])}"]`)
@@ -2307,8 +2363,8 @@
 
     // ─── Aimant ──────────────────────────────────────────────────────────────
 
-    // Aimant ($aimant_atelier, basculé par son bouton en haut de la carte de droite, ou de la
-    // barre des actions sur petit écran) : les placements, déplacements, créations et
+    // Aimant ($aimant_atelier, basculé par son bouton en haut de la carte de droite, ou en haut du
+    // tiroir de l arborescence sur petit écran) : les placements, déplacements, créations et
     // redimensionnements se calent sur la grille des pixels de la toile (la demi-unité pour les
     // points des formes, le degré pour les rotations). Ctrl (⌘ sur macOS) tenu inverse le
     // choix, même au milieu d un geste, qui se recale aussitôt (voir suivre_commande) ; sans
@@ -2399,7 +2455,7 @@
             conteneur,
             id        : evenement.pointerId,
             appui,
-            depart    : caler_point_trace(plan, conteneur, appui),
+            origine   : local_trace(plan, conteneur, appui),
             maj       : evenement.shiftKey,
             cadre     : null
         }
@@ -2415,21 +2471,64 @@
     // Avec l aimant, les coins d une zone tracée sont sur des points de la grille de son parent (un pixel
     // entier de la toile, ou de la boîte la plus profonde sous l appui, même tournée) : le
     // premier dès l appui, le second à chaque mouvement (le cadre glisse d un point à l autre,
-    // voir trace-outil) ; le cadre est celui du nœud tracé. Un point de l écran
-    const caler_point_trace = (plan, conteneur, appui) =>
+    // voir trace-outil) ; le cadre est celui du nœud tracé. Un point de l écran, calé dans le
+    // repère du parent (en pixels du document)
+    const local_trace = (plan, conteneur, ecran) =>
+    {
+        const point = conteneur ? point_boite(conteneur, ecran.x, ecran.y) : point_plan(plan, ecran.x, ecran.y)
+        return { x: grille(point.x), y: grille(point.y) }
+    }
+
+    // Un point du repère du parent, à l écran
+    const ecran_trace = (plan, conteneur, point) =>
     {
         if (!conteneur)
-        {
-            const point = point_plan(plan, appui.x, appui.y)
-            return ecran_plan(plan, { x: grille(point.x), y: grille(point.y) })
-        }
-        const point   = point_boite(conteneur, appui.x, appui.y)
+            return ecran_plan(plan, point)
         const rect    = conteneur.getBoundingClientRect()
         const zoom    = $echelle_ecran(conteneur)
         const taille  = $taille_noeud(conteneur)
         const radians = angle_ecran($document_atelier, conteneur) * Math.PI / 180
-        const ecart   = tourner((grille(point.x) - taille.largeur / 2) * zoom, (grille(point.y) - taille.hauteur / 2) * zoom, radians)
+        const ecart   = tourner((point.x - taille.largeur / 2) * zoom, (point.y - taille.hauteur / 2) * zoom, radians)
         return { x: rect.left + rect.width / 2 + ecart.x, y: rect.top + rect.height / 2 + ecart.y }
+    }
+
+    const caler_point_trace = (plan, conteneur, ecran) => ecran_trace(plan, conteneur, local_trace(plan, conteneur, ecran))
+
+    // Le premier coin, gardé dans le repère du parent (trace.origine) : il reste à sa place dans
+    // la toile quand la vue bouge (zoom, déplacement), et se replace à l écran
+    const depart_trace = () => ecran_trace(trace.plan, trace.conteneur, trace.origine)
+
+    // Position de la vue d un plan (décalage et zoom de son calque, voir plan-infini)
+    const vue_plan = (plan) =>
+    {
+        const calque = plan.querySelector(':scope > .calque-plan')
+        return [ calque?.dataset.x, calque?.dataset.y, calque?.dataset.zoom ].join(' ')
+    }
+
+    // Premier coin d une zone de sélection (des nœuds, ou des points de la forme éditée), gardé
+    // dans la toile (zone.origine, en pixels du document) : replacé à l écran (zone.depart), il
+    // reste à sa place quand la vue bouge. Renvoie la zone
+    const ancrer_zone = (zone) =>
+    {
+        zone.depart = ecran_plan(zone.plan, zone.origine)
+        zone.vue    = vue_plan(zone.plan)
+        return zone
+    }
+
+    // La vue a bougé pendant le tracé d une zone (voir placer_atelier) : son cadre suit (celui
+    // d un outil de création sans glisser), ses deux coins se replaçant (le premier à sa place
+    // dans la toile, le second sous le pointeur), comme ce qu elle sélectionnerait
+    const suivre_vue_zones = () =>
+    {
+        if (trace?.cadre && vue_plan(trace.plan) !== trace.vue)
+        {
+            trace.saut = true
+            placer_trace()
+        }
+        if (zone?.cadre && vue_plan(zone.plan) !== zone.vue)
+            placer_zone()
+        if (edition?.zone?.cadre && vue_plan(edition.zone.plan) !== edition.zone.vue)
+            placer_zone_forme()
     }
 
     // Le glisser commence quand le pointeur s éloigne assez de l appui (et non des coins calés)
@@ -2440,7 +2539,8 @@
     // diagonale en pointillés, qui apparaît et s efface en fondu
     const coin_trace = () =>
     {
-        const { plan, conteneur, depart } = trace
+        const { plan, conteneur } = trace
+        const depart   = depart_trace()
         const pointeur = caler_point_trace(plan, conteneur, trace.pointeur)
         if (!trace.maj)
             return pointeur
@@ -2476,7 +2576,9 @@
             }
             trace.plan.parentElement.append(trace.cadre)
         }
-        const { depart, actuel, cadre } = trace
+        const { actuel, cadre } = trace
+        const depart = depart_trace()
+        trace.vue    = vue_plan(trace.plan)
         const boite = trace.plan.parentElement.getBoundingClientRect()
         // Sans aimant, ou après un saut de plus d une case, il suit le pointeur sans glisser
         cadre.classList.toggle('suit-pointeur', !aimante() || !!trace.saut)
@@ -2488,6 +2590,9 @@
         })
         // Du départ au coin opposé
         placer_diagonale(cadre, trace.maj, (actuel.x - depart.x) * (actuel.y - depart.y) >= 0)
+        // Taille du nœud qui serait tracé, dans son parent (voir sur_relache_trace)
+        const point = (ecran) => trace.conteneur ? point_boite(trace.conteneur, ecran.x, ecran.y) : point_plan(trace.plan, ecran.x, ecran.y)
+        montrer_dimensions(cadre, cotes_trace(point(depart), point(actuel), trace.maj))
     }
 
     // Diagonale en pointillés d un cadre (créée au besoin), montrée ou non (classe carre) :
@@ -2586,7 +2691,8 @@
     {
         if (evenement.pointerId !== trace?.id)
             return
-        const { plan, type, conteneur, depart, actuel } = trace
+        const { plan, type, conteneur, actuel } = trace
+        const depart  = depart_trace()
         const glisser = !!trace.cadre
         const carre   = glisser && trace.maj
         // Le cadre tracé reste jusqu à ce que le nœud soit sélectionné (voir garder_cadre_trace)
@@ -3929,6 +4035,7 @@
             plan,
             pointeur : evenement.pointerId,
             depart,
+            origine  : point_plan(plan, depart.x, depart.y),
             actuel   : depart,
             avant    : { points: new Set(edition.points), traits: new Set(edition.traits) },
             maj      : evenement.shiftKey,
@@ -3946,8 +4053,15 @@
         const zone = edition?.zone
         if (!zone || evenement.pointerId !== zone.pointeur)
             return
-        const { depart } = zone
-        const actuel = zone.actuel = { x: evenement.clientX, y: evenement.clientY }
+        zone.actuel = { x: evenement.clientX, y: evenement.clientY }
+        placer_zone_forme()
+    }
+
+    const placer_zone_forme = () =>
+    {
+        const zone = edition.zone
+        const { depart } = ancrer_zone(zone)
+        const { actuel } = zone
         if (!zone.cadre && Math.hypot(actuel.x - depart.x, actuel.y - depart.y) <= SEUIL_GLISSER)
             return
         if (!zone.cadre)
@@ -5512,6 +5626,7 @@
             document : $document_atelier,
             pointeur : evenement.pointerId,
             depart,
+            origine  : point_plan(plan, depart.x, depart.y),
             actuel   : depart,
             avant    : ajoute(evenement) && $selection_edition?.document === $document_atelier ? $selection_edition.ids : [],
             cadre    : null
@@ -5525,8 +5640,14 @@
     {
         if (evenement.pointerId !== zone?.pointeur)
             return
-        const { depart } = zone
-        const actuel = zone.actuel = { x: evenement.clientX, y: evenement.clientY }
+        zone.actuel = { x: evenement.clientX, y: evenement.clientY }
+        placer_zone()
+    }
+
+    const placer_zone = () =>
+    {
+        const { depart } = ancrer_zone(zone)
+        const { actuel } = zone
         if (!zone.cadre && Math.hypot(actuel.x - depart.x, actuel.y - depart.y) <= SEUIL_GLISSER)
             return
         // Outil copie : l appui qui place les copies ne trace rien, et au doigt, glisser déplace
@@ -5594,7 +5715,7 @@
     {
         if (evenement.pointerId !== zone?.pointeur)
             return
-        const { document, depart, actuel, avant, cadre, plan, copie } = zone
+        const { document, depart, actuel, avant, cadre, plan, copie } = ancrer_zone(zone)
         if (copie)
             return relacher_appui_copie(evenement)
         finir_zone()
@@ -5722,6 +5843,48 @@
             height    : `${h}px`,
             transform : `translate(-50%, -50%) rotate(${angle}deg)`
         })
+        // Côté le plus bas à l écran (0 : le bas, 1 : la droite, 2 : le haut, 3 : la gauche),
+        // sous lequel vont ses dimensions (voir montrer_dimensions)
+        const cote = String(((quart % 4) + 4) % 4)
+        if (calque.dataset.quart !== cote)
+            calque.dataset.quart = cote
+    }
+
+    // Dimensions d un cadre ({ largeur, hauteur } en pixels du document, montrées au centième)
+    // dans une gélule de sa couleur, sous lui (créée au besoin, voir .dimensions-cadre) ; sans
+    // dimensions, elle s efface en gardant les dernières
+    const montrer_dimensions = (cadre, dimensions) =>
+    {
+        let gelule = cadre.querySelector(':scope > .dimensions-cadre')
+        if (!gelule)
+        {
+            gelule = window.document.createElement('div')
+            gelule.className = 'dimensions-cadre'
+            gelule.setAttribute('aria-hidden', 'true')
+            gelule.append(window.document.createElement('span'))
+            cadre.append(gelule)
+        }
+        gelule.classList.toggle('visible', !!dimensions)
+        if (!dimensions)
+            return
+        const texte = `${centieme(dimensions.largeur)} × ${centieme(dimensions.hauteur)}`
+        if (gelule.firstChild.textContent !== texte)
+            gelule.firstChild.textContent = texte
+    }
+
+    // Dimensions de la sélection en pixels du document : celles du nœud sélectionné, ou de la
+    // boîte de plusieurs à l écran, ramenée au zoom de la toile ; null sans nœud affiché
+    const dimensions_selection = (selection) =>
+    {
+        if (!selection?.multiple)
+            return selection?.element?.isConnected ? $taille_noeud(selection.element) : null
+        const presents = selection.membres.filter(membre => membre.element?.isConnected)
+        const plan     = presents[0]?.element.closest('.plan-infini')
+        if (!plan)
+            return null
+        const boite = boite_selection({ ...selection, membres: presents })
+        const zoom  = zoom_plan(plan)
+        return { largeur: boite.largeur / zoom, hauteur: boite.hauteur / zoom }
     }
 
     // Dernier angle de chaque élément du calque : un nœud supprimé reste affiché le temps que
@@ -5976,6 +6139,7 @@
         const membres = selection?.multiple && !cachee ? selection.membres.map(membre => membre.element) : []
         suivre_cadres(cadres_membres, visees_par_id(membres), creer_cadre('cadre-atelier cadre-membre', cadres.selection))
         placer_selection(cadres.selection, cachee ? null : selection, 'var(--l-contour)')
+        montrer_dimensions(cadres.selection, cachee ? null : dimensions_selection(selection))
         const seule = selection ?? derniers.selection
         tracer_forme_cadre(cadres.selection, seule?.multiple ? null : seule?.element, false)
         // Redimensionnée par un coin, proportions gardées (Maj) : sa diagonale, du coin fixe au
@@ -6708,10 +6872,14 @@
         placer_copies_portees()
         placer_apercus_deplacement()
         placer_cadres(selection)
+        suivre_vue_zones()
         placer_edition_forme()
         const groupe = boite_groupe_forme()
         if (cadres)
+        {
             placer_boite(cadres.groupe, groupe, MARGE_CADRE_GROUPE)
+            montrer_dimensions(cadres.groupe, groupe ? $groupe_forme : null)
+        }
         if (poignees)
         {
             poignees.classList.toggle('rotation-seule', !!$forme_editee)
@@ -7815,6 +7983,116 @@
         $selection_edition = null
     }
 
+    // ─── Division des formes ─────────────────────────────────────────────────
+
+    // Diviser la forme (Ctrl + Maj + O, menu contextuel ou rubrique Tracé des réglages) : chaque
+    // forme sélectionnée qui a des tracés (voir $formes_divisibles) est remplacée par une forme
+    // par tracé, qui en dessine la silhouette (voir $contours_forme) d un tracé fin de sa
+    // couleur, à la même place (même rotation, sa boîte ajustée à son dessin), dans l ordre des
+    // tracés (le premier, au-dessus, à la place de la forme). Ses autres réglages sont gardés ;
+    // dans un flux, les nouvelles formes sont positionnées là où elle était. Le premier nœud
+    // créé est sélectionné. Une seule modification annulable. Les peintures des formes, quand
+    // elles en auront, deviendront aussi des formes
+    const EPAISSEUR_DIVISION = 1
+
+    $diviser_formes = async () =>
+    {
+        const document = $document_atelier
+        const ids      = $formes_divisibles($selection_edition?.document === document ? $selection_edition : null)
+        if (!document || !ids.length)
+            return
+        let contours = null
+        try
+        {
+            contours = await Promise.all(ids.map(id => $contours_forme(copier_json(document, id))))
+        }
+        catch (erreur)
+        {
+            console.error('Division des formes impossible', erreur)
+            return $notifier("Division de la forme impossible", 'erreur')
+        }
+        if (document !== $document_atelier || document.status === 'closed')
+            return
+        const crees = []
+        document.doc.transact(() => ids.forEach((id, rang) =>
+        {
+            const noeud = document.resolve().nodes.get(id)
+            const copie = copier_json(document, id)
+            const traces = copie?.traces ?? []
+            const pieces = contours[rang].map((contour, place) => contour && { contour, trace: traces[place] }).filter(piece => piece?.trace)
+            if (!noeud?.parent || !pieces.length)
+                return
+            const index = noeud.parent.children.findIndex(enfant => enfant.id === id)
+            const place = place_division(document, noeud)
+            pieces.forEach(({ contour, trace }, decalage) =>
+            {
+                const nouveau = inserer_copie(document, copie, noeud.parent.id, index + decalage, {
+                    ...place,
+                    points : contour.points,
+                    traits : contour.traits,
+                    traces : [ {
+                        type       : 'couleur',
+                        couleur    : trace.couleur ?? '#000000',
+                        opacite    : trace.opacite ?? 1,
+                        visible    : trace.visible ?? true,
+                        epaisseur  : EPAISSEUR_DIVISION,
+                        position   : 'centre',
+                        extremites : 'carres'
+                    } ]
+                })
+                $ajuster_forme(document, nouveau)
+                crees.push(nouveau)
+            })
+            document.remove(id)
+        }))
+        if (crees.length)
+            selectionner_apres_affichage(document, crees[0], false)
+    }
+
+    // Place des formes qui en remplacent une dans un flux (où sa position ne compte pas) : elles
+    // sont positionnées là où elle s affichait, d après son centre à l écran ; rien à changer
+    // dans un parent libre, ou si elle y était déjà positionnée
+    const place_division = (document, noeud) =>
+    {
+        if (parent_libre(document, noeud.parent) || $noeud_positionne(document, noeud.id))
+            return {}
+        const element   = element_toile(noeud.id)
+        const conteneur = element?.parentElement?.closest('.noeud')
+        if (!element || !conteneur)
+            return {}
+        const rect   = element.getBoundingClientRect()
+        const centre = point_boite(conteneur, rect.left + rect.width / 2, rect.top + rect.height / 2)
+        return {
+            positionne : true,
+            x          : centieme(centre.x - (lire_noeud(document, noeud.id, 'largeur') ?? 0) / 2),
+            y          : centieme(centre.y - (lire_noeud(document, noeud.id, 'hauteur') ?? 0) / 2)
+        }
+    }
+
+    // Menu contextuel d un nœud de la toile (clic droit, souris ou stylet) : le nœud cliqué est
+    // d abord sélectionné, s il ne l est pas ; s il y a des formes à diviser, le menu propose de
+    // le faire, sinon celui du navigateur s ouvre
+    const ouvrir_menu_noeud = (evenement) =>
+    {
+        const document = $document_atelier
+        const cible    = evenement.target.closest?.('.toile-atelier .noeud.en-edition:not([data-id="root"])')
+        // Au doigt, l appui long saisit le nœud (voir Déplacement à la souris)
+        if (evenement.defaultPrevented || evenement.pointerType === 'touch' || !document || !cible || $forme_editee || trace || zone)
+            return
+        if ($selection_edition?.document !== document || !$selection_edition.ids.includes(cible.dataset.id))
+            $selectionner_noeud(document, cible.dataset.id)
+        const formes = $formes_divisibles($selection_edition)
+        if (!formes.length)
+            return
+        evenement.preventDefault()
+        $ouvrir_menu_contextuel(evenement.clientX, evenement.clientY, [ {
+            etiquette : formes.length > 1 ? "Diviser les formes" : "Diviser la forme",
+            icone     : 'icone-diviser',
+            titre     : "Changer chaque tracé en une forme qui en dessine la silhouette (Ctrl + Maj + O)",
+            action    : $diviser_formes
+        } ])
+    }
+
     // ─── Outil copie ─────────────────────────────────────────────────────────
 
     // Outil copie (C), variante de l outil sélection : un clic sur un nœud le copie (le nom d une
@@ -8244,6 +8522,7 @@
             document : $document_atelier,
             pointeur : evenement.pointerId,
             depart,
+            origine  : point_plan(plan, depart.x, depart.y),
             actuel   : depart,
             avant    : [],
             cadre    : null,
@@ -8260,7 +8539,7 @@
     // au point du relâchement ; le clic qui suit ne sélectionne rien
     const relacher_appui_copie = (evenement) =>
     {
-        const { document, depart, actuel, cadre, plan, copie, tactile, noeud } = zone
+        const { document, depart, actuel, cadre, plan, copie, tactile, noeud } = ancrer_zone(zone)
         finir_zone()
         if (evenement.type !== 'pointerup' || document.status === 'closed' || document !== $document_atelier)
             return
@@ -8331,7 +8610,8 @@
     // plume ; ceux du mode d édition d une
     // forme passent avant, voir sur_touche_forme ; Échap revient à la sélection et abandonne un tracé ;
     // les flèches sont dans base.avec), Suppr ou Retour arrière, Ctrl + C, Ctrl + X, Ctrl + V,
-    // Ctrl + D, Ctrl + Z, Ctrl + Maj + Z et Ctrl + Y. Ctrl + C et Ctrl + X sans nœud sélectionné
+    // Ctrl + D, Ctrl + Maj + O (diviser les formes, voir $diviser_formes), Ctrl + Z, Ctrl + Maj + Z
+    // et Ctrl + Y. Ctrl + C et Ctrl + X sans nœud sélectionné
     // laissent faire le navigateur (copie d un texte sélectionné ailleurs). Ctrl + 0 fait comme
     // un clic sur le pourcentage du zoom (100 %, puis cadrage sur le contenu), même depuis un
     // champ : reconnu par la touche (code), « à » sur un clavier AZERTY, sans Alt (AltGr + à
@@ -8423,6 +8703,7 @@
             : !commande && (touche === 'delete' || touche === 'backspace') ? $supprimer_noeud
             : commande && touche === 'a'                                  ? tout_selectionner
             : commande && touche === 'd'                                  ? $dupliquer_noeud
+            : commande && evenement.shiftKey && touche === 'o'            ? $diviser_formes
             : commande && touche === 'c' && noeuds_selectionnes().length  ? $copier_noeud
             : commande && touche === 'x' && noeuds_selectionnes().length  ? $couper_noeud
             : commande && touche === 'v' && dernier_presse_papiers === 'forme' ? coller_nouvelle_forme
@@ -8495,7 +8776,7 @@
         const tracee = zone?.cadre && zone.document === document ? zone : edition?.zone?.cadre && edition.document === document ? edition.zone : null
         if (!tracee || !plan)
             return null
-        const depart = point_plan(plan, tracee.depart.x, tracee.depart.y)
+        const depart = tracee.origine
         const actuel = point_plan(plan, tracee.actuel.x, tracee.actuel.y)
         return { x1: arrondir(depart.x), y1: arrondir(depart.y), x2: arrondir(actuel.x), y2: arrondir(actuel.y) }
     }
@@ -8964,6 +9245,10 @@
         window.addEventListener('focusin', bloquer_focus_saisie, true)
         window.addEventListener('touchmove', bloquer_defilement_glisser, { passive: false })
         window.addEventListener('contextmenu', bloquer_menu_glisser)
+        window.addEventListener('contextmenu', ouvrir_menu_noeud)
+        // La division des formes (voir $diviser_formes) se sert de polygon-clipping : chargé
+        // d avance, pour qu elle n attende pas le serveur la première fois
+        import('polygon-clipping').catch(() => {})
     }
 
     $oublier_atelier = () =>
@@ -9001,6 +9286,7 @@
         window.removeEventListener('focusin', bloquer_focus_saisie, true)
         window.removeEventListener('touchmove', bloquer_defilement_glisser)
         window.removeEventListener('contextmenu', bloquer_menu_glisser)
+        window.removeEventListener('contextmenu', ouvrir_menu_noeud)
         finir_renommage(true)
         quitter_edition_forme()
         calque_forme     = null
@@ -9056,7 +9342,7 @@
 $titre = [$titre_atelier] ? "Atelier : $titre_atelier" : "Atelier"
 
 # Icônes que des noms calculés affichent (variantes des outils, dans la barre et leur menu)
-@preload [icone-curseur, icone-ajout, icone-copie, icone-boite, icone-apercu, icone-carre, icone-cercle]
+@preload [icone-curseur, icone-ajout, icone-copie, icone-boite, icone-apercu, icone-carre, icone-cercle, icone-diviser]
 $puce  = creer
 
 # Le clic sur un nœud ajoute à la sélection avec l outil ajout (voir noeud-document)
@@ -9113,10 +9399,6 @@ $ajout_selection = [$outil_atelier = ajout] ? :) : :(
                             icone-fleche-retour-gauche
                         <button type="button" title="Rétablir (Ctrl + Y)" aria-label="Rétablir" [! $retablissable_atelier] ? disabled @click="$retablir_atelier()">
                             icone-fleche-retour-droite
-                        # Sur petit écran, sans carte de droite, l aimant rejoint ces actions
-                        @if [$format != grand]
-                            <button .bouton-aimant type="button" title="$titre_aimant" aria-label="Aimant" aria-pressed="$aimant_presse()" @click="$basculer_aimant()">
-                                icone-aimant
                     <span .etat-enregistrement role="status" title="$titre_enregistrement_atelier()" aria-label="$titre_enregistrement_atelier()">
                         icone-nuage [$enregistrement_atelier]
                 @if [$format = grand]
@@ -9178,6 +9460,12 @@ $ajout_selection = [$outil_atelier = ajout] ? :) : :(
 
             @if [$format != grand]
                 tiroir [toiles, $extensible : :)]
+                    # Sur petit écran, sans carte de droite, ses actions passent en haut du tiroir
+                    # de l arborescence
+                    <div .actions-atelier .actions-droite>
+                        <div .barre-actions-atelier>
+                            <button .bouton-aimant type="button" title="$titre_aimant" aria-label="Aimant" aria-pressed="$aimant_presse()" @click="$basculer_aimant()">
+                                icone-aimant
                     toiles-atelier
                 tiroir [reglages, $extensible : :)]
                     <div .reglages-atelier>
