@@ -154,6 +154,13 @@
         fill: var(--c-cadre, var(--c-vif));
     }
 
+    /* Surfaces de la forme choisies, ou survolée avec le sous-outil de sélection (voir
+       surface_sous) : hachurées de traits obliques de la couleur des cadres, à 1rem l un de
+       l autre (voir hachurer_surfaces) */
+    .page-atelier .edition-forme path.hachure-forme {
+        stroke-linecap: butt;
+    }
+
     /* Point d aperçu de la plume, où irait le prochain point : un cercle vide */
     .page-atelier .edition-forme .point-forme.apercu {
         fill: none;
@@ -282,17 +289,35 @@
     .page-atelier .poignee-rotation[data-coin="se"] { transform: translate(0.5rem, 0.5rem); }
     .page-atelier .poignee-rotation[data-coin="sw"] { transform: translate(-0.5rem, 0.5rem); }
 
-    /* Dans le mode d édition d une forme, les poignées entourent les points choisis (voir
-       boite_groupe_forme), à l écart d eux, avec leur cadre (.cadre-groupe) : seules leurs
-       zones de rotation servent, poussées hors des coins, pour ne pas recouvrir les points */
-    .page-atelier .poignees-atelier.rotation-seule > :is(.poignee-taille, .poignee-cote) {
-        display: none;
+    /* Dans le mode d édition d une forme, les poignées entourent exactement les points choisis
+       (voir boite_groupe_forme), avec leur cadre (.cadre-groupe), au-dessus des traits et des
+       points de la forme (.edition-forme) */
+    .page-atelier .toile-atelier > .cadre-groupe,
+    .page-atelier .poignees-atelier.poignees-groupe {
+        z-index: 2;
     }
 
-    .page-atelier .poignees-atelier.rotation-seule > .poignee-rotation[data-coin="nw"] { transform: translate(-0.75rem, -0.75rem); }
-    .page-atelier .poignees-atelier.rotation-seule > .poignee-rotation[data-coin="ne"] { transform: translate(0.75rem, -0.75rem); }
-    .page-atelier .poignees-atelier.rotation-seule > .poignee-rotation[data-coin="se"] { transform: translate(0.75rem, 0.75rem); }
-    .page-atelier .poignees-atelier.rotation-seule > .poignee-rotation[data-coin="sw"] { transform: translate(-0.75rem, 0.75rem); }
+    /* Seules les poignées des courbes passent au-dessus du cadre et de ses poignées ; une
+       poignée de courbe saisie dans une poignée du cadre a la priorité (voir $saisir_poignee) */
+    .page-atelier .toile-atelier > .edition-forme.courbes-forme {
+        z-index: 3;
+    }
+
+    /* Au survol d une poignée de courbe, les poignées du cadre laissent passer le pointeur vers
+       la toile : son curseur, et son appui (voir choisir_dans_forme) */
+    .page-atelier .toile-atelier .poignees-atelier.visible.sous-courbe > span {
+        pointer-events: none;
+    }
+
+    /* Côtés d un axe nul du cadre (voir poignee_groupe) : la flèche, et leur appui saisit la
+       sélection (voir $saisir_poignee) */
+    .page-atelier .poignees-atelier > span.inerte {
+        cursor: var(--curseur-fleche, default);
+    }
+
+    .page-atelier .toile-atelier.outil-ajout .poignees-atelier > span.inerte {
+        cursor: var(--curseur-ajout, default);
+    }
 
     /* Contours des nœuds, toujours au premier plan : tracés dans un calque au-dessus de la
        toile (placés à chaque image, voir placer_cadre), et non sur les nœuds (noeud-document),
@@ -2408,6 +2433,8 @@
             sur_mouvement_deplacement(deplacement.dernier)
         if (edition?.glisser?.dernier && vue_glissee?.etat !== edition.glisser)
             sur_mouvement_points(edition.glisser.dernier)
+        if (edition?.etirement?.dernier)
+            etirer_points_forme(edition.etirement.dernier)
     }
 
     // Dernier mouvement d un pointeur, rejouable (voir suivre_commande)
@@ -2891,9 +2918,14 @@
     // règle alors que les leurs (voir $lire_rayon_forme)
     $points_choisis_forme = null
 
+    // Contours des surfaces choisies (voir $surfaces_forme), triés, avec le sous-outil de
+    // sélection ; null sans surface choisie. La rubrique Peinture des réglages règle alors les
+    // leurs (voir surfaces_visees, dans reglages-noeud)
+    $surfaces_choisies_forme = null
+
     // État du mode : { document, id, dernier (clef du point d où part le tracé, null sans tracé
-    // en cours), points et traits (clefs des choisis), clic (le précédent, pour le double clic),
-    // glisser (points saisis), prete (la forme a été sélectionnée) }
+    // en cours), points, traits et surfaces (clefs et contours des choisis), clic (le précédent,
+    // pour le double clic), glisser (points saisis), prete (la forme a été sélectionnée) }
     let edition     = null
     // Pointeur dans l atelier : { x, y (à l écran), plan (le plan infini sous lui, sinon null),
     // maj (Maj enfoncée) }
@@ -2904,8 +2936,10 @@
     let apercu_plume   = null
     // Fin du dernier mode d édition : le double clic qui le quitte ne le rouvre pas
     let fin_edition = -Infinity
-    // Calque des points et des traits de la forme éditée, au-dessus de la toile
+    // Calque des points et des traits de la forme éditée, au-dessus de la toile, et celui des
+    // poignées de ses courbes, au-dessus du cadre des points choisis et de ses poignées
     let calque_forme     = null
+    let calque_courbes   = null
     let signature_calque = ''
 
     // Distances (en pixels de l écran) où un point ou un trait est visé
@@ -3238,7 +3272,8 @@
             if (proche)
                 break
         }
-        if (proche && $sous_outil_forme === 'selection' && !edition.traits.has(proche.trait))
+        // Pas de point factice en sélection pure (outil ajout, ou Maj tenu : voir $curseur_ajout)
+        if (proche && $sous_outil_forme === 'selection' && !$curseur_ajout() && !edition.traits.has(proche.trait))
         {
             const segment    = segments.find(segment => segment.clef === proche.trait)
             const t          = milieu_segment(segment)
@@ -3278,6 +3313,30 @@
     {
         edition.points.clear()
         edition.traits.clear()
+        edition.surfaces.clear()
+    }
+
+    // Surfaces de la forme éditée (voir $surfaces_forme), recalculées quand elle change : le
+    // calque du mode les demande à chaque image
+    let surfaces_lues = null
+
+    const surfaces_edition = () =>
+    {
+        if (!edition)
+            return []
+        const { document, id } = edition
+        const noeud = { ...lire_forme(document, id).noeud, surfaces: lire_noeud(document, id, 'surfaces') }
+        const clef  = JSON.stringify([ id, noeud ])
+        if (surfaces_lues?.clef !== clef)
+            surfaces_lues = { clef, surfaces: $surfaces_forme(noeud) }
+        return surfaces_lues.surfaces
+    }
+
+    // Surface de la forme éditée sous un point de l écran : son contour, ou null
+    const surface_sous = (x, y) =>
+    {
+        const element = edition && element_toile(edition.id)
+        return element ? $surface_sous(surfaces_edition(), point_boite(element, x, y)) : null
     }
 
     const entrer_edition_forme = (document, id, sous_outil = 'selection', dernier = null) =>
@@ -3288,7 +3347,7 @@
         $outil_atelier    = 'selection'
         $forme_editee     = id
         $sous_outil_forme = sous_outil
-        edition = { document, id, dernier, points: new Set(), traits: new Set(), clic: null, glisser: null, rotation: null, zone: null, tirage: null, poignee: null, a_part: null, prete: false }
+        edition = { document, id, dernier, points: new Set(), traits: new Set(), surfaces: new Set(), clic: null, glisser: null, rotation: null, etirement: null, zone: null, tirage: null, poignee: null, a_part: null, prete: false }
         selectionner_apres_affichage(document, id, false)
     }
 
@@ -3298,6 +3357,7 @@
             return
         finir_glisser_forme()
         finir_rotation_forme()
+        finir_etirement_forme()
         finir_zone_forme()
         finir_tirage()
         fixer_a_part()
@@ -3661,6 +3721,15 @@
     const choisir_dans_forme = (evenement, element, plan) =>
     {
         const cible = cible_forme(evenement.clientX, evenement.clientY)
+        // Une surface choisie se saisit (ses traits et leurs points le sont avec elle) ; ailleurs,
+        // même sur une surface qui ne l est pas, une zone se trace
+        const surface = !cible && !evenement.shiftKey ? surface_sous(evenement.clientX, evenement.clientY) : null
+        if (edition.surfaces.has(surface))
+        {
+            saisir_points_forme(evenement, element)
+            edition.glisser.seul = { surface }
+            return
+        }
         if (!cible)
             return tracer_zone_forme(evenement, plan)
         // Une poignée montrée se glisse
@@ -3693,12 +3762,15 @@
         const clef  = cible.point ?? cible.trait
         if (evenement.shiftKey)
             return choix.has(clef) ? retirer_choix_forme(cible) : ajouter_choix_forme(cible)
-        if (!choix.has(clef))
+        const choisi = choix.has(clef)
+        if (!choisi)
         {
             oublier_choix()
             ajouter_choix_forme(cible)
         }
         saisir_points_forme(evenement, element)
+        if (choisi)
+            edition.glisser.seul = cible.point ? { point: cible.point } : { trait: cible.trait }
     }
 
     // Un trait choisi l est avec ses points ; retiré, il les laisse s ils sont les bouts d un
@@ -3898,6 +3970,20 @@
         window.removeEventListener('pointercancel', finir_glisser_forme)
         relacher_vue()
         edition.glisser = null
+        // Un point, un trait ou une surface déjà choisi, cliqué sans glisser, reste seul choisi
+        // (une surface avec ses traits)
+        if (!glisser.demarre && glisser.seul && evenement?.type === 'pointerup')
+        {
+            const { surface } = glisser.seul
+            oublier_choix()
+            if (surface)
+            {
+                edition.surfaces.add(surface)
+                surface.split('|').forEach(trait => ajouter_choix_forme({ trait }))
+            }
+            else
+                ajouter_choix_forme(glisser.seul)
+        }
         const { document, id } = edition
         if (glisser.demarre && !document.closed && document.resolve().nodes.has(id))
             document.doc.transact(() =>
@@ -3914,15 +4000,13 @@
     // ─── Rotation des points choisis ─────────────────────────────────────────
 
     // Avec le sous-outil de sélection, au moins deux points choisis (ou les bouts des traits
-    // choisis) sont entourés d un cadre, à l écart d eux (MARGE_GROUPE, voir poser_calque) :
-    // celui de leur rectangle à l écran, droit, à la place des poignées de la forme, sans
-    // poignée de taille. Autour de chacun de ses coins, une zone de rotation : les points
+    // choisis) sont entourés d un cadre : celui de leur rectangle à l écran, droit, à la place
+    // des poignées de la forme, ses côtés et ses coins les étirant (voir
+    // saisir_etirement_forme). Autour de chacun de ses coins, une zone de rotation : les points
     // choisis tournent autour du centre du rectangle (Maj : par pas de 15°, aimant : au degré),
     // avec les poignées de leurs traits, et le cadre avec eux. Comme pour le glisser des points,
     // la boîte de la forme ne s ajuste qu au relâchement, et tout le geste ne fait qu une
     // modification annulable
-    const MARGE_GROUPE       = '1rem'
-    const MARGE_CADRE_GROUPE = '1.125rem'
 
     // Boîte du cadre des points choisis à l écran ({ x, y } son centre, largeur, hauteur, angle),
     // ou null ; pendant leur rotation, celle du départ, tournée avec eux
@@ -3936,8 +4020,11 @@
         if (!element)
             return null
         const { points } = lire_forme(edition.document, edition.id)
-        const ecrans = [ ...points_choisis() ].filter(cle => points.has(cle)).map(cle => ecran_forme(element, points.get(cle)))
-        if (ecrans.length < 2)
+        const choisis = [ ...points_choisis() ].filter(cle => points.has(cle))
+        // Pas de cadre pour un seul trait choisi (ses deux bouts le sont avec lui)
+        const seul    = edition.traits.size === 1 && choisis.length === 2 && [ ...edition.traits ][0].split(' ').every(cle => choisis.includes(cle))
+        const ecrans  = choisis.map(cle => ecran_forme(element, points.get(cle)))
+        if (ecrans.length < 2 || seul)
             return null
         const gauche = Math.min(...ecrans.map(point => point.x))
         const droite = Math.max(...ecrans.map(point => point.x))
@@ -3951,17 +4038,12 @@
         const poignee = evenement.target.closest('.poignee-rotation')
         const boite   = boite_groupe_forme()
         const element = element_toile(edition.id)
-        if (evenement.button !== 0 || !evenement.isPrimary || !poignee || !boite || !element || edition.rotation)
+        if (evenement.button !== 0 || !evenement.isPrimary || !poignee || !boite || !element || edition.rotation || edition.etirement)
             return
         evenement.preventDefault()
         evenement.stopPropagation()
         const { document, id } = edition
-        const { points } = lire_forme(document, id)
-        const tournent   = new Map([ ...points_choisis() ].filter(cle => points.has(cle)).map(cle => [ cle, points.get(cle) ]))
-        // Poignées de départ des traits dont un bout tourne
-        const traits = new Map((lire_noeud(document, id, 'traits') ?? [])
-            .filter(trait => tournent.has(trait.debut) || tournent.has(trait.fin))
-            .map(trait => [ $clef_trait(trait.debut, trait.fin), { debut: $poignee_trait(trait, 'debut'), fin: $poignee_trait(trait, 'fin') } ]))
+        const { points: tournent, traits } = depart_rotation(document, id)
         edition.rotation = {
             poignee      : decrire_poignee(poignee),
             pointeur     : evenement.pointerId,
@@ -3994,34 +4076,193 @@
         let degres  = (angle - rotation.angle_depart) * 180 / Math.PI
         degres = evenement.shiftKey ? Math.round(degres / 15) * 15 : grille(degres)
         rotation.boite = { ...depart, angle: degres }
-        // Tourner à l écran ou dans le repère de la forme (tourné, à la même échelle sur ses
-        // deux axes), c est tourner du même angle
+        const { document, id } = edition
+        document.doc.transact(() => ecrire_rotation_points(document, id, rotation, centre, degres))
+    }
+
+    // Écrit les points d un état de départ ({ points, traits : leurs poignées }) tournés de
+    // degres autour du centre (dans le repère de la forme), avec les poignées de leurs traits.
+    // Tourner à l écran ou dans le repère de la forme (tourné, à la même échelle sur ses deux
+    // axes), c est tourner du même angle
+    const ecrire_rotation_points = (document, id, depart, centre, degres) =>
+    {
         const radians = degres * Math.PI / 180
         const tourne  = (vecteur) => tourner(vecteur.x, vecteur.y, radians)
+        ;(lire_noeud(document, id, 'points') ?? []).forEach((point, rang) =>
+        {
+            const avant = depart.points.get(point.cle)
+            if (!avant)
+                return
+            const place = tourne({ x: avant.x - centre.x, y: avant.y - centre.y })
+            document.list_update(id, 'points', rang, { x: arrondi_forme(centre.x + place.x), y: arrondi_forme(centre.y + place.y) })
+        })
+        ;(lire_noeud(document, id, 'traits') ?? []).forEach((trait, rang) =>
+        {
+            const avant = depart.traits.get($clef_trait(trait.debut, trait.fin))
+            if (!avant)
+                return
+            const bout = (nom) =>
+            {
+                const poignee = depart.points.has(trait[nom]) ? tourne(avant[nom]) : avant[nom]
+                return { x: arrondi_forme(poignee.x), y: arrondi_forme(poignee.y) }
+            }
+            document.list_update(id, 'traits', rang, $champs_poignees({ debut: bout('debut'), fin: bout('fin') }))
+        })
+    }
+
+    // Points choisis et poignées de leurs traits, au départ d une rotation
+    const depart_rotation = (document, id) =>
+    {
+        const { points } = lire_forme(document, id)
+        const tournent   = new Map([ ...points_choisis() ].filter(cle => points.has(cle)).map(cle => [ cle, points.get(cle) ]))
+        const traits     = new Map((lire_noeud(document, id, 'traits') ?? [])
+            .filter(trait => tournent.has(trait.debut) || tournent.has(trait.fin))
+            .map(trait => [ $clef_trait(trait.debut, trait.fin), { debut: $poignee_trait(trait, 'debut'), fin: $poignee_trait(trait, 'fin') } ]))
+        return { points: tournent, traits }
+    }
+
+    // ─── Étirement des points choisis ────────────────────────────────────────
+
+    // Un côté ou un coin de leur cadre étire les points choisis depuis le côté ou le coin
+    // opposé, fixe (Maj, par un coin : proportions gardées), le côté ou le coin tiré calé par
+    // l aimant, et passé au-delà, les retourne :
+    // chacun garde sa place dans le cadre, à l écran, avec les poignées des traits dont les
+    // deux bouts s étirent. Comme pour leur rotation, la boîte de la forme ne s ajuste qu au
+    // relâchement, et tout le geste ne fait qu une modification annulable
+    const saisir_etirement_forme = (evenement) =>
+    {
+        const poignee = evenement.target.closest('[data-coin], [data-cote]')
+        const boite   = boite_groupe_forme()
+        const element = element_toile(edition.id)
+        if (evenement.button !== 0 || !evenement.isPrimary || !poignee || !boite || !element || edition.rotation || edition.etirement)
+            return
+        evenement.preventDefault()
+        evenement.stopPropagation()
+        const { document, id } = edition
+        const [ sx, sy ] = COINS[poignee.dataset.coin] ?? COTES[poignee.dataset.cote]
+        const { points } = lire_forme(document, id)
+        const etirent = new Map([ ...points_choisis() ].filter(cle => points.has(cle)).map(cle => [ cle, ecran_forme(element, points.get(cle)) ]))
+        // Bouts des poignées à l écran
+        const traits = new Map((lire_noeud(document, id, 'traits') ?? [])
+            .filter(trait => etirent.has(trait.debut) && etirent.has(trait.fin))
+            .map(trait =>
+            {
+                const bout = (nom) =>
+                {
+                    const point   = points.get(trait[nom])
+                    const poignee = $poignee_trait(trait, nom)
+                    return ecran_forme(element, { x: point.x + poignee.x, y: point.y + poignee.y })
+                }
+                return [ $clef_trait(trait.debut, trait.fin), { debut: bout('debut'), fin: bout('fin') } ]
+            }))
+        edition.etirement = {
+            poignee  : poignee_groupe(decrire_poignee(poignee), boite) ?? decrire_poignee(poignee),
+            pointeur : evenement.pointerId,
+            depart   : { x: evenement.clientX, y: evenement.clientY },
+            sx, sy,
+            fixe     : { x: boite.x - sx * boite.largeur / 2, y: boite.y - sy * boite.hauteur / 2 },
+            tire     : { x: boite.x + sx * boite.largeur / 2, y: boite.y + sy * boite.hauteur / 2 },
+            points   : etirent,
+            traits,
+            capture  : document.undo_manager.captureTimeout,
+            suivi    : suivre_changements(document)
+        }
+        document.undo_manager.captureTimeout = Infinity
+        window.document.querySelector('.toile-atelier')?.classList.add('deplacement-noeud', 'geste-poignee')
+        window.addEventListener('pointermove', etirer_points_forme)
+        window.addEventListener('pointerup', finir_etirement_forme)
+        window.addEventListener('pointercancel', finir_etirement_forme)
+        window.addEventListener('keydown', suivre_maj_etirement)
+        window.addEventListener('keyup', suivre_maj_etirement)
+    }
+
+    const etirer_points_forme = (evenement) =>
+    {
+        const etirement = edition?.etirement
+        const element   = etirement && element_toile(edition.id)
+        if (!element || evenement.pointerId !== etirement.pointeur)
+            return
+        etirement.dernier = { pointerId: evenement.pointerId, clientX: evenement.clientX, clientY: evenement.clientY, shiftKey: evenement.shiftKey }
+        const { fixe, tire, depart, sx, sy } = etirement
+        // Le côté ou le coin tiré se cale sur la demi-unité de la toile, comme les points (voir
+        // caler)
+        const plan  = element.closest('.plan-infini')
+        const vise  = { x: tire.x + evenement.clientX - depart.x, y: tire.y + evenement.clientY - depart.y }
+        const toile = plan && point_plan(plan, vise.x, vise.y)
+        const cible = toile ? ecran_plan(plan, { x: caler(toile.x), y: caler(toile.y) }) : vise
+        // Rapport sur un axe que la poignée tire, et dont le cadre n est pas nul
+        const rapport = (axe, sens) =>
+        {
+            const longueur = tire[axe] - fixe[axe]
+            return sens && Math.abs(longueur) > 0.01 ? (cible[axe] - fixe[axe]) / longueur : 1
+        }
+        let rx = rapport('x', sx)
+        let ry = rapport('y', sy)
+        if (evenement.shiftKey && sx && sy)
+        {
+            const commun = Math.max(Math.abs(rx), Math.abs(ry))
+            rx = Math.sign(rx || 1) * commun
+            ry = Math.sign(ry || 1) * commun
+        }
+        const place   = (ecran) => point_boite(element, fixe.x + (ecran.x - fixe.x) * rx, fixe.y + (ecran.y - fixe.y) * ry)
+        const nouveaux = new Map([ ...etirement.points ].map(([ cle, ecran ]) => [ cle, place(ecran) ]))
         const { document, id } = edition
         document.doc.transact(() =>
         {
             (lire_noeud(document, id, 'points') ?? []).forEach((point, rang) =>
             {
-                const avant = rotation.points.get(point.cle)
-                if (!avant)
-                    return
-                const place = tourne({ x: avant.x - centre.x, y: avant.y - centre.y })
-                document.list_update(id, 'points', rang, { x: arrondi_forme(centre.x + place.x), y: arrondi_forme(centre.y + place.y) })
+                const nouveau = nouveaux.get(point.cle)
+                if (nouveau)
+                    document.list_update(id, 'points', rang, { x: arrondi_forme(nouveau.x), y: arrondi_forme(nouveau.y) })
             })
             ;(lire_noeud(document, id, 'traits') ?? []).forEach((trait, rang) =>
             {
-                const avant = rotation.traits.get($clef_trait(trait.debut, trait.fin))
-                if (!avant)
+                const bouts = etirement.traits.get($clef_trait(trait.debut, trait.fin))
+                if (!bouts)
                     return
-                const bout = (nom) =>
+                const poignee = (nom) =>
                 {
-                    const poignee = rotation.points.has(trait[nom]) ? tourne(avant[nom]) : avant[nom]
-                    return { x: arrondi_forme(poignee.x), y: arrondi_forme(poignee.y) }
+                    const bout  = place(bouts[nom])
+                    const point = nouveaux.get(trait[nom])
+                    return { x: arrondi_forme(bout.x - point.x), y: arrondi_forme(bout.y - point.y) }
                 }
-                document.list_update(id, 'traits', rang, $champs_poignees({ debut: bout('debut'), fin: bout('fin') }))
+                document.list_update(id, 'traits', rang, $champs_poignees({ debut: poignee('debut'), fin: poignee('fin') }))
             })
         })
+    }
+
+    const suivre_maj_etirement = (evenement) =>
+    {
+        const dernier = edition?.etirement?.dernier
+        if (evenement.key === 'Shift' && dernier)
+            etirer_points_forme({ ...dernier, shiftKey: evenement.type === 'keydown' })
+    }
+
+    // Relâché : les points étirés qui tombent sur d autres ne font qu un avec eux, et la boîte
+    // de la forme s ajuste
+    const finir_etirement_forme = (evenement) =>
+    {
+        const etirement = edition?.etirement
+        if (!etirement || (evenement?.pointerId !== undefined && evenement.pointerId !== etirement.pointeur))
+            return
+        window.removeEventListener('pointermove', etirer_points_forme)
+        window.removeEventListener('pointerup', finir_etirement_forme)
+        window.removeEventListener('pointercancel', finir_etirement_forme)
+        window.removeEventListener('keydown', suivre_maj_etirement)
+        window.removeEventListener('keyup', suivre_maj_etirement)
+        window.document.querySelector('.toile-atelier')?.classList.remove('deplacement-noeud', 'geste-poignee')
+        edition.etirement = null
+        const { document, id } = edition
+        if (etirement.dernier && !document.closed && document.resolve().nodes.has(id))
+            document.doc.transact(() =>
+            {
+                const a_part = edition.a_part ?? new Set()
+                edition.a_part = null
+                fusionner_points_forme(document, id, new Set([ ...etirement.points.keys(), ...a_part ]))
+                ajuster_edition(document, id)
+            })
+        document.undo_manager.captureTimeout = etirement.capture
+        conclure_changements(etirement.suivi)
     }
 
     // Maj enfoncée ou relâchée sans bouger : la rotation reprend le dernier mouvement
@@ -4062,7 +4303,9 @@
     // Zone de sélection des points : glisser à côté de la forme trace une zone (comme celle des
     // nœuds) dont les points, et les traits aux deux bouts dedans, sont choisis à mesure qu elle
     // change, à la place des choix d avant ou, avec Maj, en plus d eux ; un clic sans glisser
-    // oublie les choix (sauf avec Maj). Échap l abandonne et rétablit les choix d avant
+    // oublie les choix (sauf avec Maj) et choisit la surface où il tombe, avec ses traits et ses
+    // points (avec Maj, l ajoute aux choix ou l en retire). Échap l abandonne et rétablit les
+    // choix d avant
     const tracer_zone_forme = (evenement, plan) =>
     {
         const depart = { x: evenement.clientX, y: evenement.clientY }
@@ -4072,8 +4315,9 @@
             depart,
             origine  : point_plan(plan, depart.x, depart.y),
             actuel   : depart,
-            avant    : { points: new Set(edition.points), traits: new Set(edition.traits) },
+            avant    : { points: new Set(edition.points), traits: new Set(edition.traits), surfaces: new Set(edition.surfaces) },
             maj      : evenement.shiftKey,
+            surface   : surface_sous(depart.x, depart.y),
             cadre    : null
         }
         if (!evenement.shiftKey)
@@ -4122,8 +4366,9 @@
         if (!element)
             return
         const { points, traits } = lire_forme(edition.document, edition.id)
-        edition.points = new Set(zone.maj ? zone.avant.points : [])
-        edition.traits = new Set(zone.maj ? zone.avant.traits : [])
+        edition.points  = new Set(zone.maj ? zone.avant.points : [])
+        edition.traits  = new Set(zone.maj ? zone.avant.traits : [])
+        edition.surfaces = new Set(zone.maj ? zone.avant.surfaces : [])
         const dedans = new Set()
         for (const [ cle, point ] of points)
         {
@@ -4149,17 +4394,39 @@
         window.removeEventListener('pointercancel', finir_zone_forme)
         zone.cadre?.remove()
         edition.zone = null
-        if (!annuler)
+        if (annuler)
+        {
+            edition.points  = zone.avant.points
+            edition.traits  = zone.avant.traits
+            edition.surfaces = zone.avant.surfaces
             return
-        edition.points = zone.avant.points
-        edition.traits = zone.avant.traits
+        }
+        if (zone.cadre || !zone.surface)
+            return
+        // Ses traits (les clefs de son contour, voir $surfaces_forme) et leurs points avec elle ;
+        // retirée, ceux qu aucune autre surface choisie ne garde
+        const traits = (contour) => contour.split('|')
+        if (zone.maj && edition.surfaces.has(zone.surface))
+        {
+            edition.surfaces.delete(zone.surface)
+            const gardes = new Set([ ...edition.surfaces ].flatMap(traits))
+            for (const trait of traits(zone.surface).filter(trait => !gardes.has(trait)))
+                retirer_choix_forme({ trait })
+            return
+        }
+        edition.surfaces.add(zone.surface)
+        traits(zone.surface).forEach(trait => ajouter_choix_forme({ trait }))
     }
 
     // Suppr (et Ctrl + X) : les traits choisis s il y en a, leurs points restant (sauf ceux
     // qui ne sont plus reliés à rien, que $ajuster_forme retire) ; sinon les points choisis, avec
-    // leurs traits
-    const supprimer_choix_forme = () =>
+    // leurs traits. Avec des surfaces choisies, elles perdent seulement leur fond (voir
+    // $peindre_surfaces), leurs traits restant ; à la coupe (surfaces faux), elles comptent
+    // comme leurs traits
+    const supprimer_choix_forme = (surfaces = true) =>
     {
+        if (surfaces && edition.surfaces.size)
+            return $peindre_surfaces(edition.document, edition.id, [ ...edition.surfaces ], () => [])
         const traits = new Set(edition.traits)
         const points = traits.size ? new Set() : new Set(edition.points)
         if (!points.size && !traits.size)
@@ -4206,12 +4473,13 @@
         ajouter_choix_forme(parcours[suivant])
     }
 
-    // Ctrl + A : tous les points et tous les traits de la forme
+    // Ctrl + A : tous les points et tous les traits de la forme, à la place des surfaces choisies
     const tout_choisir_forme = () =>
     {
         const { points, traits } = lire_forme(edition.document, edition.id)
         edition.points = new Set(points.keys())
         edition.traits = new Set(traits.map(trait => $clef_trait(trait.debut, trait.fin)))
+        edition.surfaces.clear()
     }
 
     // Traits que touchent les choix : les traits choisis s il y en a, sinon ceux dont les deux
@@ -4361,7 +4629,7 @@
     const couper_forme = () =>
     {
         if (copier_forme())
-            supprimer_choix_forme()
+            supprimer_choix_forme(false)
     }
 
     // Ctrl + V dans le mode : les formes des nœuds copiés, s ils l ont été en dernier (voir
@@ -4516,7 +4784,7 @@
         if (!places)
             return null
         const rect = rectangle_points(places)
-        return { x: arrondi_forme(rect.x), y: arrondi_forme(rect.y), largeur: arrondi_forme(rect.largeur), hauteur: arrondi_forme(rect.hauteur) }
+        return { x: arrondi_forme(rect.x), y: arrondi_forme(rect.y), largeur: arrondi_forme(rect.largeur), hauteur: arrondi_forme(rect.hauteur), tournable: places.size > 1 }
     }
 
     // Valeur saisie dans la rubrique Sélection des réglages (nom : x, y, largeur ou hauteur) :
@@ -4528,6 +4796,8 @@
         const places  = points_parent(element)
         if (!places || !Number.isFinite(valeur))
             return
+        if (nom === 'rotation')
+            return tourner_groupe_forme(valeur)
         const rect = rectangle_points(places)
         if (nom === 'x' || nom === 'y')
         {
@@ -4589,6 +4859,52 @@
     // poignées des traits dont les deux bouts s étirent. Le geste fini (relâché, avant que le
     // glissement ne clôture sa modification annulable), la boîte de la forme s ajuste
     let etirement_groupe = null
+
+    // Angle saisi dans la rubrique Position (au moins deux points choisis) : les points choisis
+    // tournent de lui autour du centre de leur rectangle, comme par les zones de rotation de
+    // leur cadre, le champ revenant à 0. Pendant le glissement de la valeur, chaque pas tourne
+    // depuis l état du départ, et la forme ne s ajuste qu à la fin
+    let rotation_groupe = null
+
+    const tourner_groupe_forme = (degres) =>
+    {
+        const element = edition && element_toile(edition.id)
+        const boite   = boite_groupe_forme()
+        if (!element || !boite)
+            return
+        const { document, id } = edition
+        const glisse = window.document.documentElement.classList.contains('glissement-valeur')
+        const champ  = () => window.document.querySelector('input[name="reglage-rotation_selection"]')
+        if (!glisse || rotation_groupe?.edition !== edition)
+        {
+            rotation_groupe = { edition, centre: point_boite(element, boite.x, boite.y), ...depart_rotation(document, id) }
+            if (glisse)
+            {
+                const etat  = rotation_groupe
+                const finir = () =>
+                {
+                    window.removeEventListener('pointerup', finir, true)
+                    window.removeEventListener('pointercancel', finir, true)
+                    if (rotation_groupe !== etat)
+                        return
+                    rotation_groupe = null
+                    if (champ())
+                        champ().value = '0'
+                    if (edition === etat.edition && !document.closed && document.resolve().nodes.has(id))
+                        modifier_forme(() => {})
+                }
+                window.addEventListener('pointerup', finir, true)
+                window.addEventListener('pointercancel', finir, true)
+            }
+        }
+        const etat = rotation_groupe
+        if (glisse)
+            return document.doc.transact(() => ecrire_rotation_points(document, id, etat, etat.centre, degres))
+        rotation_groupe = null
+        modifier_forme((document, id) => ecrire_rotation_points(document, id, etat, etat.centre, degres))
+        if (champ())
+            champ().value = '0'
+    }
 
     const commencer_etirement = (nom, places, rect) =>
     {
@@ -4753,19 +5069,29 @@
                 suivre_a_part()
         }
         const groupe = edition ? lire_groupe_forme(element_toile(edition.id)) : null
-        if ([ 'x', 'y', 'largeur', 'hauteur' ].some(nom => groupe?.[nom] !== $groupe_forme?.[nom]))
+        if ([ 'x', 'y', 'largeur', 'hauteur', 'tournable' ].some(nom => groupe?.[nom] !== $groupe_forme?.[nom]))
             $groupe_forme = groupe
         const choix = edition && $sous_outil_forme === 'selection' && (edition.points.size || edition.traits.size) ? [ ...points_choisis() ].sort() : null
         if (choix?.join(' ') !== $points_choisis_forme?.join(' '))
             $points_choisis_forme = choix
-        if (!calque_forme)
+        // Les surfaces choisies qui n existent plus (traits modifiés) sont oubliées
+        if (edition?.surfaces.size)
+        {
+            const contours = new Set(surfaces_edition().map(surface => surface.contour))
+            edition.surfaces = new Set([ ...edition.surfaces ].filter(contour => contours.has(contour)))
+        }
+        const choisies = edition && $sous_outil_forme === 'selection' && edition.surfaces.size ? [ ...edition.surfaces ].sort() : null
+        if (choisies?.join(' ') !== $surfaces_choisies_forme?.join(' '))
+            $surfaces_choisies_forme = choisies
+        if (!calque_forme || !calque_courbes)
             return
         const element = edition && element_toile(edition.id)
         const apercu  = placer_apercu_plume(element)
-        calque_forme.classList.toggle('visible', !!element || !!apercu)
+        for (const calque of [ calque_forme, calque_courbes ])
+            calque.classList.toggle('visible', !!element || !!apercu)
         // Le dernier dessin reste le temps de s effacer
         if (!element && !apercu)
-            return
+            return poignees?.classList.remove('sous-courbe')
 
         const base     = calque_forme.getBoundingClientRect()
         const ici      = (ecran) => ({ x: Math.round((ecran.x - base.left) * 10) / 10, y: Math.round((ecran.y - base.top) * 10) / 10 })
@@ -4773,7 +5099,8 @@
         const courbe   = (segment) => segment.courbe
             ? `M${segment.a.x} ${segment.a.y}C${segment.c1.x} ${segment.c1.y} ${segment.c2.x} ${segment.c2.y} ${segment.b.x} ${segment.b.y}`
             : ligne(segment.a, segment.b)
-        const dessin   = { traits: '', choisis: '', suivant: '', bras: '', poignees: [], points: [], factices: [], autres: [], apercu: apercu && !apercu.point ? ici(apercu.affiche) : null }
+        let   sous_courbe = false
+        const dessin   = { surfaces: '', survolee: '', traits: '', choisis: '', suivant: '', bras: '', poignees: [], points: [], factices: [], autres: [], apercu: apercu && !apercu.point ? ici(apercu.affiche) : null }
         if (element)
         {
             const { points, noeud } = lire_forme(edition.document, edition.id)
@@ -4788,6 +5115,23 @@
             // y passent (voir croisements_trait), qu il relierait
             const survoles  = new Set([ survol?.trait, ...(survol?.croisement ?? []).map(trait => trait.clef) ].filter(Boolean))
             dessin.choisis  = segments.filter(segment => edition.traits.has(segment.clef) || survoles.has(segment.clef)).map(courbe).join('')
+            // Surfaces choisies, et celle sous le pointeur avec le sous-outil de sélection, dans
+            // le repère de la forme (voir hachurer_surfaces) ; pendant le clic qui la choisit (zone
+            // sans cadre), elle reste hachurée jusqu au relâchement, sauf si Maj l en retire
+            const selection = $sous_outil_forme === 'selection'
+            const cliquee   = edition.zone && !edition.zone.cadre && !(edition.zone.maj && edition.zone.avant.surfaces.has(edition.zone.surface)) ? edition.zone.surface : null
+            const survolee  = edition.zone ? cliquee
+                : pointeur && !survol && !edition.glisser && !edition.tirage && selection ? surface_sous(pointeur.x, pointeur.y) : null
+            const surfaces   = selection && (edition.surfaces.size || survolee) ? surfaces_edition() : []
+            dessin.surfaces  = surfaces.filter(surface => edition.surfaces.has(surface.contour)).map(surface => surface.d).join('')
+            dessin.survolee = survolee && !edition.surfaces.has(survolee) ? surfaces.find(surface => surface.contour === survolee)?.d ?? '' : ''
+            if (dessin.surfaces || dessin.survolee)
+            {
+                dessin.rem    = parseFloat(window.getComputedStyle(window.document.documentElement).fontSize) || 16
+                const [ o, x, y ] = [ { x: 0, y: 0 }, { x: 1, y: 0 }, { x: 0, y: 1 } ].map(point => ecran_forme(element, point))
+                    .map(ecran => ({ x: ecran.x - base.left, y: ecran.y - base.top }))
+                dessin.repere = [ x.x - o.x, x.y - o.y, y.x - o.x, y.y - o.y, o.x, o.y ].map(valeur => Math.round(valeur * 1e4) / 1e4).join(' ')
+            }
             dessin.points   = [ ...ecran ].map(([ cle, point ]) => ({
                 ...point,
                 classe : [ 'point-forme', choisis.has(cle) ? 'choisi' : '', survol?.point === cle ? 'survole' : '' ].filter(Boolean).join(' ')
@@ -4814,7 +5158,7 @@
             dessin.poignees = bras.map(({ controle, survole }) => ({ ...controle, classe: survole ? 'poignee-forme survole' : 'poignee-forme' }))
             // Points factices du trait survolé, avec le sous-outil de sélection, s il n est pas
             // choisi : son milieu et ses croisements avec les autres traits (voir factices_trait)
-            const survole = survol?.trait && $sous_outil_forme === 'selection' && !edition.traits.has(survol.trait)
+            const survole = survol?.trait && $sous_outil_forme === 'selection' && !$curseur_ajout() && !edition.traits.has(survol.trait)
                 ? segments.find(segment => segment.clef === survol.trait)
                 : null
             if (survole)
@@ -4833,9 +5177,12 @@
                     : ligne(ecran.get(edition.dernier), fin)
             }
             dessin.autres = dessin_autres_forme(element, ecran, segments, ici)
+            sous_courbe   = !!survol?.poignee
         }
+        poignees?.classList.toggle('sous-courbe', sous_courbe)
 
-        poser_variable(calque_forme, '--c-cadre', element ? contraste_cadre(element)['--c-cadre'] ?? null : null)
+        for (const calque of [ calque_forme, calque_courbes ])
+            poser_variable(calque, '--c-cadre', element ? contraste_cadre(element)['--c-cadre'] ?? null : null)
         const signature = JSON.stringify(dessin)
         if (signature === signature_calque)
             return
@@ -4872,16 +5219,42 @@
                 ...(autre.apercu ? [ rond('point-forme apercu', autre.apercu) ] : []))
             return groupe
         })
+        // Hachures des surfaces : des traits obliques, d en haut à gauche vers en bas à droite, à
+        // 1rem l un de l autre à l écran (un motif dans le repère du calque, à l échelle de
+        // l écran), rognés par les surfaces, qui rejoignent l écran depuis le repère de la forme
+        // par une transformation
+        const element_svg = (nom, attributs) =>
+        {
+            const element = window.document.createElementNS(SVG, nom)
+            for (const [ attribut, valeur ] of Object.entries(attributs))
+                element.setAttribute(attribut, valeur)
+            return element
+        }
+        const pas      = (dessin.rem ?? 16) * Math.SQRT2
+        const motif    = element_svg('pattern', { id: 'hachures-forme', patternUnits: 'userSpaceOnUse', width: pas, height: pas })
+        motif.append(chemin('hachure-forme', `M-1 -1L${pas + 1} ${pas + 1}M-1 ${pas - 1}L1 ${pas + 1}M${pas - 1} -1L${pas + 1} 1`))
+        const hachurer_surfaces = (classe, d, id) =>
+        {
+            if (!d)
+                return []
+            const zone = element_svg('clipPath', { id })
+            zone.append(element_svg('path', { d, transform: `matrix(${dessin.repere})`, 'clip-rule': 'evenodd' }))
+            return [ zone, element_svg('rect', { class: classe, width: '100%', height: '100%', fill: 'url(#hachures-forme)', 'clip-path': `url(#${id})` }) ]
+        }
         calque_forme.replaceChildren(
             ...autres,
+            ...(dessin.surfaces || dessin.survolee ? [ motif ] : []),
+            ...hachurer_surfaces('surfaces-forme', dessin.surfaces, 'surfaces-choisies-forme'),
+            ...hachurer_surfaces('surfaces-forme', dessin.survolee, 'surface-survolee-forme'),
             chemin('traits-forme', dessin.traits),
             chemin('traits-forme choisis', dessin.choisis),
             chemin('trait-suivant', dessin.suivant),
-            chemin('bras-poignee', dessin.bras),
             ...dessin.points.map(point => rond(point.classe, point)),
-            ...dessin.poignees.map(poignee => rond(poignee.classe, poignee, 2.5)),
             ...dessin.factices.map(factice => rond(factice.classe, factice)),
             ...(dessin.apercu ? [ rond('point-forme apercu', dessin.apercu) ] : []))
+        calque_courbes.replaceChildren(
+            chemin('bras-poignee', dessin.bras),
+            ...dessin.poignees.map(poignee => rond(poignee.classe, poignee, 2.5)))
     }
 
     // ─── Déplacement dans un autre nœud ──────────────────────────────────────
@@ -6406,12 +6779,23 @@
         .filter(guide => guide?.visible !== false && Number(guide?.ecart) > 0 && Number(guide?.opacite ?? 1) > 0
             && $composer_peintures([ { ...guide, opacite: 1, visible: true } ]).alpha > 0)
 
+    // Surfaces peintes d une forme (voir $surfaces_forme) : { d, leur chemin SVG, vide sans
+    // surface peinte, et opacite, celle de la plus opaque }
+    const remplissage_zone = (document, id) =>
+    {
+        const peintes = $surfaces_forme({ ...lire_forme(document, id).noeud, surfaces: lire_noeud(document, id, 'surfaces'), peintures: lire_noeud(document, id, 'peintures') })
+            .map(surface => ({ d: surface.d, opacite: $composer_peintures(surface.peintures).alpha }))
+            .filter(surface => surface.opacite > 0)
+        return { d: peintes.map(surface => surface.d).join(''), opacite: Math.max(0, ...peintes.map(surface => surface.opacite)) }
+    }
+
     // Nœuds de la toile dans l ordre où ils se peignent : un nœud, puis ses enfants dans le flux,
     // dans l ordre, puis ses enfants positionnés, le premier au-dessus. Chacun avec sa place à
     // l écran (centre, taille, angle en radians, rayons), son parent, s il rogne, le fond qu il
     // montre (pour une boîte, voir fond_noeud), l opacité de ses propres peintures (ce qu il cache
-    // de ce qui est dessous) et ses guides. La racine d une toile, sans
-    // taille, est infinie : son origine est son point à l écran
+    // de ce qui est dessous), pour une forme ses surfaces peintes (voir remplissage_zone ; une
+    // forme qui n en a pas ne cache rien) et ses guides. La racine d une toile, sans taille, est
+    // infinie : son origine est son point à l écran
     const zones_guides = (document, plan, theme) =>
     {
         const zoom  = zoom_plan(plan)
@@ -6425,11 +6809,12 @@
             const taille  = $taille_noeud(element)
             const echelle = zoom * echelle_noeud(element)
             const infinie = noeud.id === 'root' && !taille.largeur && !taille.hauteur
+            const rempli  = noeud.type === 'forme' ? remplissage_zone(document, noeud.id) : null
             const zone    = {
                 id      : noeud.id,
                 element,
                 parent,
-                boite   : noeud.type !== 'texte',
+                boite   : noeud.type !== 'texte' && rempli?.d !== '',
                 infinie,
                 x       : rect.left + (infinie ? 0 : rect.width / 2),
                 y       : rect.top + (infinie ? 0 : rect.height / 2),
@@ -6440,7 +6825,8 @@
                 rayons  : ANGLES_NOEUD.map(angle => Math.max(0, Number(lire_noeud(document, noeud.id, `rayon_${angle}`)) || 0) * echelle),
                 rogne   : !infinie && lire_noeud(document, noeud.id, 'rogner') === true,
                 fond    : fond_noeud(element, theme),
-                opacite : noeud.type === 'texte' ? 0 : $composer_peintures(lire_noeud(document, noeud.id, 'peintures')).alpha,
+                opacite : noeud.type === 'texte' ? 0 : rempli ? rempli.opacite : $composer_peintures(lire_noeud(document, noeud.id, 'peintures')).alpha,
+                rempli  : rempli?.d ?? null,
                 guides  : guides_noeud(document, noeud.id)
             }
             zones.push(zone)
@@ -6635,7 +7021,7 @@
     }
 
     // Limite le dessin à la partie visible d une zone : dans ses parents qui rognent, puis en
-    // elle-même
+    // elle-même, une forme à ses surfaces peintes (voir remplissage_zone)
     const limiter_a = (contexte, zone, ecran) =>
     {
         const zones = [ zone ]
@@ -6648,12 +7034,23 @@
             tracer_zone(contexte, limite, ecran)
             contexte.clip()
         }
+        if (!zone.rempli)
+            return
+        // Le rognage reste après le retour au repère de l écran, que restore effacerait
+        const repere = contexte.getTransform()
+        contexte.translate(zone.x, zone.y)
+        contexte.rotate(zone.angle)
+        contexte.translate(-zone.largeur / 2, -zone.hauteur / 2)
+        contexte.scale(zone.echelle, zone.echelle)
+        contexte.clip(new Path2D(zone.rempli), 'evenodd')
+        contexte.setTransform(repere)
     }
 
     // Guides d un nœud placés devant ses enfants dans le brouillon : sur lui, puis sur chaque
     // boîte peinte après lui, une à une, la partie qu elle couvre effacée puis redessinée avec la
     // couleur de son fond si elle est à lui (ses descendants), sinon (par-dessus lui) effacée
-    // d autant que ses peintures sont opaques : une boîte sans peinture ne cache rien
+    // d autant que ses peintures sont opaques : une boîte sans peinture ne cache rien, une forme
+    // que ses surfaces peintes
     const peindre_guides_noeud = (contexte, zones, rang, guides, ecran, densite) =>
     {
         const noeud = zones[rang]
@@ -6781,7 +7178,7 @@
         const avec     = zones.some(zone => zone.guides.length)
         const noms     = avec ? [ ...canvas.parentElement.querySelectorAll('.nom-boite .texte-nom') ].map(nom => nom.getBoundingClientRect()) : []
         const empreinte = !canvas ? null : JSON.stringify([ largeur, hauteur, densite, ecran.left, ecran.top, avec && zones.map(zone =>
-            [ zone.x, zone.y, zone.largeur, zone.hauteur, zone.angle, zone.echelle, zone.rayons, zone.rogne, zone.fond, zone.opacite, zone.guides, zone.parent?.id ]),
+            [ zone.x, zone.y, zone.largeur, zone.hauteur, zone.angle, zone.echelle, zone.rayons, zone.rogne, zone.fond, zone.opacite, zone.rempli, zone.guides, zone.parent?.id ]),
             noms.map(nom => [ nom.left, nom.top, nom.width, nom.height ]) ])
         const derriere  = (zone) => zone.guides.filter(guide => guide.devant === false)
         const recrees   = avec && zones.some(zone =>
@@ -6922,14 +7319,14 @@
         const groupe = boite_groupe_forme()
         if (cadres)
         {
-            placer_boite(cadres.groupe, groupe, MARGE_CADRE_GROUPE)
+            placer_boite(cadres.groupe, groupe, 'var(--l-contour)')
             montrer_dimensions(cadres.groupe, groupe ? $groupe_forme : null)
         }
         if (poignees)
         {
-            poignees.classList.toggle('rotation-seule', !!$forme_editee)
+            poignees.classList.toggle('poignees-groupe', !!$forme_editee)
             if ($forme_editee)
-                placer_boite(poignees, groupe, MARGE_GROUPE)
+                placer_boite(poignees, groupe)
             else
                 placer_selection(poignees, noeuds_glisses() ? null : selection)
         }
@@ -6957,6 +7354,20 @@
         position : poignee.dataset.coin ?? poignee.dataset.cote
     })
 
+    // Poignée de taille du cadre des points choisis, réduite aux axes où il n est pas nul (des
+    // points alignés) : un coin n étire alors que sur l autre axe, comme un côté, et un côté
+    // de l axe nul n étire rien (null : il laisse passer le pointeur vers la toile, où la
+    // sélection se saisit)
+    const poignee_groupe = (decrite, groupe) =>
+    {
+        if (decrite.rotation)
+            return decrite
+        const [ sx, sy ] = COINS[decrite.position] ?? COTES[decrite.position]
+        const sens = [ groupe.largeur < 0.5 ? 0 : sx, groupe.hauteur < 0.5 ? 0 : sy ]
+        const position = Object.entries({ ...COINS, ...COTES }).find(([ , valeur ]) => valeur[0] === sens[0] && valeur[1] === sens[1])?.[0]
+        return position ? { rotation: false, position } : null
+    }
+
     // Variable CSS posée à chaque image : réécrite seulement si sa valeur change
     const variables_posees = new WeakMap()
 
@@ -6981,9 +7392,14 @@
             : !selection ? 0 : selection.multiple ? geste?.boite?.angle ?? 0 : angle_ecran(selection.document, selection.element)
         if ((selection || groupe) && poignees)
             for (const poignee of poignees.querySelectorAll('[data-coin], [data-cote]'))
-                poser_variable(poignee, '--curseur-poignee', curseur_poignee(decrire_poignee(poignee), angle))
+            {
+                const decrite = groupe ? poignee_groupe(decrire_poignee(poignee), groupe) : decrire_poignee(poignee)
+                poignee.classList.toggle('inerte', !decrite)
+                if (decrite)
+                    poser_variable(poignee, '--curseur-poignee', curseur_poignee(decrite, angle))
+            }
         const toile = poignees?.closest('.toile-atelier')
-        const tenue = geste?.poignee ?? edition?.rotation?.poignee
+        const tenue = geste?.poignee ?? edition?.rotation?.poignee ?? edition?.etirement?.poignee
         poser_variable(toile, '--curseur-geste', tenue ? curseur_poignee(tenue, angle) : null)
 
         // Le curseur de texte du nœud de texte survolé suit son sens (rotation comprise)
@@ -6997,7 +7413,24 @@
     $saisir_poignee = (evenement) =>
     {
         if (edition)
-            return saisir_rotation_forme(evenement)
+        {
+            const element = element_toile(edition.id)
+            const plan    = element?.closest('.plan-infini')
+            const valide = plan && evenement.button === 0 && evenement.isPrimary && !edition.glisser && !edition.zone
+            const cible  = valide ? cible_forme(evenement.clientX, evenement.clientY) : null
+            // Sur un côté d un axe nul (voir poignee_groupe), comme dans la toile : ce qui est sous
+            // le pointeur, sinon la sélection, qui se saisit (avec Maj, une zone se trace)
+            const inerte = valide && !!evenement.target.closest('.inerte')
+            if (cible?.poignee || inerte)
+            {
+                evenement.preventDefault()
+                evenement.stopPropagation()
+                if (cible)
+                    return choisir_dans_forme(evenement, element, plan)
+                return evenement.shiftKey ? tracer_zone_forme(evenement, plan) : saisir_points_forme(evenement, element)
+            }
+            return evenement.target.closest('.poignee-rotation') ? saisir_rotation_forme(evenement) : saisir_etirement_forme(evenement)
+        }
         const poignee   = evenement.target.closest('[data-coin], [data-cote]')
         const selection = selection_toile()
         if (evenement.button !== 0 || !evenement.isPrimary || !poignee || !selection || geste)
@@ -8030,16 +8463,16 @@
 
     // ─── Division des formes ─────────────────────────────────────────────────
 
-    // Diviser la forme (Ctrl + Maj + O, menu contextuel ou rubrique Tracé des réglages) : chaque
-    // forme sélectionnée qui a des tracés (voir $formes_divisibles) est remplacée par une forme
-    // par tracé, qui en dessine la silhouette (voir $contours_forme) d un tracé fin de sa
-    // couleur, à la même place (même rotation, sa boîte ajustée à son dessin), dans l ordre des
-    // tracés (le premier, au-dessus, à la place de la forme). Ses autres réglages sont gardés ;
-    // dans un flux, les nouvelles formes sont positionnées là où elle était. Le premier nœud
-    // créé est sélectionné. Une seule modification annulable. Les peintures des formes, quand
-    // elles en auront, deviendront aussi des formes
-    const EPAISSEUR_DIVISION = 1
-
+    // Diviser la forme (Ctrl + Maj + O, menu contextuel ou bouton des actions des nœuds) : chaque
+    // forme sélectionnée qui a des tracés ou des surfaces peintes (voir $formes_divisibles) est
+    // remplacée par une forme par tracé, sa silhouette (voir $contours_forme) remplie d une
+    // peinture de sa couleur, ses trous sans fond (voir $surfaces_paires), puis une forme par
+    // peinture, les surfaces qu elle remplit (voir $peintures_divisees) avec cette seule peinture ;
+    // sans tracé, à la même place (même rotation, sa boîte ajustée à son dessin), dans l ordre
+    // où elles se peignaient (le premier tracé au-dessus, à la place de la forme, les peintures
+    // sous les tracés). Ses autres réglages sont gardés ; dans un flux, les nouvelles formes sont
+    // positionnées là où elle était. Le premier nœud créé est sélectionné. Une seule
+    // modification annulable
     $diviser_formes = async () =>
     {
         const document = $document_atelier
@@ -8061,32 +8494,42 @@
         }
         if (document !== $document_atelier || document.status === 'closed')
             return
+        const peinture = (source) => ({
+            type    : 'couleur',
+            couleur : source.couleur ?? '#000000',
+            opacite : source.opacite ?? 1,
+            visible : source.visible ?? true
+        })
         const crees = []
         document.doc.transact(() => ids.forEach((id, rang) =>
         {
-            const noeud = document.resolve().nodes.get(id)
-            const copie = copier_json(document, id)
+            const noeud  = document.resolve().nodes.get(id)
+            const copie  = copier_json(document, id)
             const traces = copie?.traces ?? []
-            const pieces = contours[rang].map((contour, place) => contour && { contour, trace: traces[place] }).filter(piece => piece?.trace)
+            const pieces = [
+                ...contours[rang]
+                    .map((contour, place) => contour && traces[place] && {
+                        points  : contour.points,
+                        traits  : contour.traits,
+                        surfaces : $surfaces_paires(contour).map(contour_vide => ({ contour: contour_vide, peintures: [] })),
+                        peinture: traces[place]
+                    })
+                    .filter(Boolean),
+                ...$peintures_divisees(copie)
+            ]
             if (!noeud?.parent || !pieces.length)
                 return
             const index = noeud.parent.children.findIndex(enfant => enfant.id === id)
             const place = place_division(document, noeud)
-            pieces.forEach(({ contour, trace }, decalage) =>
+            pieces.forEach((piece, decalage) =>
             {
                 const nouveau = inserer_copie(document, copie, noeud.parent.id, index + decalage, {
                     ...place,
-                    points : contour.points,
-                    traits : contour.traits,
-                    traces : [ {
-                        type       : 'couleur',
-                        couleur    : trace.couleur ?? '#000000',
-                        opacite    : trace.opacite ?? 1,
-                        visible    : trace.visible ?? true,
-                        epaisseur  : EPAISSEUR_DIVISION,
-                        position   : 'centre',
-                        extremites : 'carres'
-                    } ]
+                    points    : piece.points,
+                    traits    : piece.traits,
+                    surfaces   : piece.surfaces,
+                    peintures : [ peinture(piece.peinture) ],
+                    traces    : []
                 })
                 $ajuster_forme(document, nouveau)
                 crees.push(nouveau)
@@ -8174,7 +8617,7 @@
             ...(divisibles.length ? [ {
                 etiquette : divisibles.length > 1 ? "Diviser les formes" : "Diviser la forme",
                 icone     : 'icone-ciseaux',
-                titre     : "Changer chaque tracé en une forme qui en dessine la silhouette (Ctrl + Maj + O)",
+                titre     : "Changer chaque tracé et chaque peinture en une forme remplie de sa couleur (Ctrl + Maj + O)",
                 action    : $diviser_formes
             } ] : []),
             ...(ecrasables.length ? [ {
@@ -9306,6 +9749,7 @@
         poignees.addEventListener('wheel', relayer_molette, { passive: false })
         canvas_guides = $node.querySelector('.guides-atelier')
         calque_forme  = $node.querySelector('.edition-forme')
+        calque_courbes = $node.querySelector('.courbes-forme')
         cadres   = {
             selection : $node.querySelector('.cadre-selection'),
             groupe    : $node.querySelector('.cadre-groupe'),
@@ -9352,8 +9796,9 @@
 
     $oublier_atelier = () =>
     {
-        $groupe_forme         = null
-        $points_choisis_forme = null
+        $groupe_forme           = null
+        $points_choisis_forme   = null
+        $surfaces_choisies_forme = null
         window.removeEventListener('keydown', sur_touche_forme, true)
         window.removeEventListener('keydown', sur_touche_atelier)
         window.removeEventListener('keydown', sur_espace_glisser)
@@ -9389,6 +9834,7 @@
         finir_renommage(true)
         quitter_edition_forme()
         calque_forme     = null
+        calque_courbes   = null
         signature_calque = ''
         pointeur_plume   = null
         apercu_plume     = null
@@ -9472,6 +9918,7 @@ $ajout_selection = [$outil_atelier = ajout] ? :) : :(
                 <div .cadre-atelier .cadre-selection>
                 <div .cadre-atelier .cadre-groupe>
                 <svg .edition-forme aria-hidden="true">
+                <svg .edition-forme .courbes-forme aria-hidden="true">
                 <span .sonde-couleurs hidden>
                 <div .poignees-atelier data-garder-selection @pointerdown="$saisir_poignee($event)">
                     <span .poignee-cote data-cote="n">

@@ -120,11 +120,12 @@ groupes_proprietes : {
         rogner : { type : booleen, defaut : :) }
     }
     # Peintures d un nœud, superposées : la première de la liste s affiche au-dessus des autres.
-    # Celles d une boîte peignent son fond, celles d un texte ses lettres (sans peinture, il est
-    # transparent, sauf sur une toile, où il en a toujours au moins une ; une liste imposée par
-    # le format lui laisse la couleur du site ; l atelier donne à un texte qu il crée une
-    # peinture noire ou blanche, selon son fond). Seulement des couleurs pour l instant (plus
-    # tard, des dégradés et des images)
+    # Celles d une boîte peignent son fond, celles d une forme les surfaces que ses traits
+    # ferment (sauf celles qui ont les leurs), celles d un texte ses lettres (sans
+    # peinture, il est transparent, sauf sur une toile, où il en a toujours au moins une ; une
+    # liste imposée par le format lui laisse la couleur du site ; l atelier donne à un texte qu
+    # il crée une peinture noire ou blanche, selon son fond). Seulement des couleurs pour
+    # l instant (plus tard, des dégradés et des images)
     peinture : {
         peintures : {
             type   : liste
@@ -239,10 +240,16 @@ types_noeuds : {
     # arrondi selon son rayon (rayon, en pixels du document ; 0 : un angle vif), réduit au
     # besoin pour tenir dans ses traits ; ailleurs, son rayon est gardé sans effet, jusqu à ce
     # qu il devienne un angle. La boîte épouse les traits sans leurs arrondis, qui restent
-    # dedans
+    # dedans. Ses peintures remplissent les surfaces que ses traits ferment, arrondis compris
+    # (rien pour des traits qui n en ferment aucune) : chacune des faces qu ils délimitent, une
+    # boucle dans une autre la trouant et formant sa propre surface. Une surface peut avoir ses
+    # propres peintures (surfaces : contour, les clefs de ses traits, voir $clef_trait, triées et
+    # séparées par des |, et peintures, une liste vide la laissant sans fond), à la place de
+    # celles de la forme ; l atelier les fait suivre une surface coupée (à ses deux parties),
+    # agrandie ou réunie à une autre (la plus grande donnant les siennes)
     forme : {
         libelle    : Forme
-        groupes    : [ identite, position, taille, trace ]
+        groupes    : [ identite, position, taille, peinture, trace ]
         defauts    : {
             largeur_mode : fixe
             hauteur_mode : fixe
@@ -267,6 +274,21 @@ types_noeuds : {
                     poignee_debut_y : { type : nombre, defaut : 0 }
                     poignee_fin_x   : { type : nombre, defaut : 0 }
                     poignee_fin_y   : { type : nombre, defaut : 0 }
+                }
+            }
+            surfaces : {
+                type   : liste
+                champs : {
+                    contour   : { type : texte, defaut : "" }
+                    peintures : {
+                        type   : liste
+                        champs : {
+                            type    : { type : texte, valeurs : [ couleur ], defaut : couleur }
+                            couleur : { type : texte, defaut : "#d9d9d9" }
+                            opacite : { type : nombre, min : 0, max : 1, defaut : 1 }
+                            visible : { type : booleen, defaut : :) }
+                        }
+                    }
                 }
             }
         }

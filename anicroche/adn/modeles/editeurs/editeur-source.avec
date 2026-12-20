@@ -257,6 +257,8 @@
                 }
                 if (!document.ready)
                     return
+                // Les surfaces peintes des formes suivent leurs traits (voir $suivre_surfaces)
+                $suivre_surfaces(document)
                 if ($atelier)
                     publier_arbre(document)
                 const racine    = sans_textes(document.to_json().root)

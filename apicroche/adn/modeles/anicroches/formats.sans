@@ -6,7 +6,7 @@
 #                   propriété texte_riche liste ses types de blocs (blocs, le premier par
 #                   défaut), le nombre de blocs (nombre_blocs, par défaut 1-N) et ses marques
 #                   permises (marques, par défaut aucune) ; une liste, les champs de chaque
-#                   élément (champs : des propriétés texte, nombre ou booleen), leur nombre
+#                   élément (champs : des propriétés texte, nombre, booleen ou liste), leur nombre
 #                   (nombre, par défaut 0-N) et ses éléments tant qu elle n a jamais été écrite
 #                   (defaut, que les defauts d un type de nœud peuvent remplacer) ;
 # - types_formats : formats de source, chacun avec son libellé et son pluriel (libelle et
@@ -91,7 +91,7 @@
             return {
                 type,
                 fields    : Object.fromEntries(Object.entries(dictionnaire(propriete.champs))
-                    .filter(([ , champ ]) => [ 'texte', 'nombre', 'booleen' ].includes(champ?.type))
+                    .filter(([ , champ ]) => [ 'texte', 'nombre', 'booleen', 'liste' ].includes(champ?.type))
                     .map(([ nom, champ ]) => [ nom, traduire_propriete(champ, dictionnaire(regle.champs)[nom], null) ])),
                 min_items : nombre.min,
                 max_items : Number.isFinite(nombre.max) ? nombre.max : null,
@@ -298,7 +298,7 @@
             if (propriete.nombre !== undefined && !nombre_valide(propriete.nombre))
                 avertir(`nombre invalide (${propriete.nombre})`)
             for (const [nom, champ] of Object.entries(propriete.champs))
-                verifier_reglage(champ, (message) => avertir(`champ ${nom} : ${message}`), false)
+                verifier_reglage(champ, (message) => avertir(`champ ${nom} : ${message}`))
             return
         }
         if (!TYPES_PROPRIETES[propriete?.type] || [ 'texte_riche', 'liste' ].includes(propriete.type))

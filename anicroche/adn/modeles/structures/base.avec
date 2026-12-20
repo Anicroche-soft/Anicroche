@@ -613,10 +613,12 @@
         // infini qui la contient (la première), la racine d une toile n ayant pas de taille (voir
         // $propager_fond_toile). Celles d un texte peignent ses lettres : --c-flux, la couleur que
         // chaque élément du site prend, passe à ses descendants ; quand le format impose ses
-        // peintures (schema), ou sans liste (copie antérieure), il garde la couleur du site
+        // peintures (schema), ou sans liste (copie antérieure), il garde la couleur du site.
+        // Celles d une forme remplissent son dessin (voir $peintures_forme), et non sa boîte
         const texte    = noeud.type === 'texte'
+        const forme    = noeud.type === 'forme'
         const imposees = Array.isArray(schema?.nodes?.[noeud.type]?.properties?.peintures?.fixed)
-        const couleurs = texte ? [] : couleurs_peintures(noeud.peintures)
+        const couleurs = texte || forme ? [] : couleurs_peintures(noeud.peintures)
         if (texte && !imposees && Array.isArray(noeud.peintures))
             styles['--c-flux'] = couleur_texte(noeud.peintures)
         if (couleurs.length && parent)
@@ -627,7 +629,6 @@
         // Tracés (voir ombres_traces) : le calque des tracés passe au-dessus des enfants du nœud,
         // positionnés compris, sans sortir du nœud (isolation). Ceux d une forme suivent ses
         // traits, dans son dessin (voir $traces_forme), et non son bord
-        const forme  = noeud.type === 'forme'
         const ombres = ombres_traces(forme ? [] : noeud.traces)
         const rayons = rayons_noeud(noeud)
         if (ombres.exterieures.length)
@@ -1061,6 +1062,17 @@
         return gardes.length ? gardes : suite.slice(0, 1)
     }
 
+    // Chemin SVG de morceaux qui se suivent (voir arrondir_ligne)
+    const chemin_morceaux = (morceaux, ferme) =>
+    {
+        const nombre = (valeur) => String(Math.round(valeur * 100) / 100)
+        const depart = morceaux[0].a
+        const suite  = morceaux.map(({ c1, c2, b, courbe }) => courbe
+            ? `C${nombre(c1.x)} ${nombre(c1.y)} ${nombre(c2.x)} ${nombre(c2.y)} ${nombre(b.x)} ${nombre(b.y)}`
+            : `L${nombre(b.x)} ${nombre(b.y)}`)
+        return `M${nombre(depart.x)} ${nombre(depart.y)}${suite.join('')}${ferme ? 'Z' : ''}`
+    }
+
     // Lignes d une forme : ses traits enchaînés par les points où il n en passe que deux, pour
     // que leurs jonctions y prennent la forme des angles du tracé, arrondis selon les rayons de
     // ces points (rayons, par clef, voir arrondir_ligne) ; une ligne qui revient à son
@@ -1068,10 +1080,9 @@
     // et aux carrefours, où il en finit plus de deux : leurs points, avec la direction de
     // chacun de leurs traits, sont dans bouts. Renvoie { d, bouts, lignes }, d le chemin SVG,
     // lignes chacune { depart, fin (clefs de ses points), fermee, pas : [ { segment, sens (vrai
-    // du début du trait à sa fin) } ] }
+    // du début du trait à sa fin) } ], morceaux (voir arrondir_ligne) }
     const lignes_forme = (segments, rayons = new Map()) =>
     {
-        const nombre   = (valeur) => String(Math.round(valeur * 100) / 100)
         const partants = new Map()
         segments.forEach((segment, rang) =>
         {
@@ -1103,15 +1114,9 @@
                 rangs.forEach(rang => faits.has(rang) || parcourir(cle, rang))
         segments.forEach((segment, rang) => faits.has(rang) || parcourir(segment.debut, rang))
 
-        const d = lignes.map(ligne =>
-        {
-            const morceaux = arrondir_ligne(ligne, rayons)
-            const depart   = morceaux[0].a
-            const suite    = morceaux.map(({ c1, c2, b, courbe }) => courbe
-                ? `C${nombre(c1.x)} ${nombre(c1.y)} ${nombre(c2.x)} ${nombre(c2.y)} ${nombre(b.x)} ${nombre(b.y)}`
-                : `L${nombre(b.x)} ${nombre(b.y)}`)
-            return `M${nombre(depart.x)} ${nombre(depart.y)}${suite.join('')}${ligne.fermee ? 'Z' : ''}`
-        }).join('')
+        for (const ligne of lignes)
+            ligne.morceaux = arrondir_ligne(ligne, rayons)
+        const d = lignes.map(ligne => chemin_morceaux(ligne.morceaux, ligne.fermee)).join('')
 
         const bouts = [ ...partants ]
             .filter(([ , rangs ]) => rangs.length !== 2)
@@ -1154,6 +1159,284 @@
 
     // Chemin SVG des traits d une forme (voir lignes_forme et $segments_forme)
     $chemin_forme = (noeud, transformer = null) => lignes_forme($segments_forme(noeud, transformer), rayons_forme(noeud, transformer)).d
+
+    // Surfaces d une forme : les faces que délimitent ses lignes (voir lignes_forme), arrondis
+    // compris. D un point, une ligne repart par celle qui la suit autour de lui dans le sens des
+    // angles : chaque tour ainsi fait est une face, et dans chaque groupe de lignes reliées par
+    // leurs bouts, la face qui tourne dans l autre sens fait le tour des autres (son contour
+    // extérieur). Une ligne fermée est à elle seule un groupe d une face. Un groupe posé dans la
+    // face d un autre (la plus petite qui contient l un de ses points) y fait un trou, de son
+    // contour extérieur, et ses propres faces restent des surfaces. Une surface, { contour (les
+    // clefs de ses traits, voir $clef_trait, triées et séparées par des |), d (son chemin SVG,
+    // trous compris, à peindre en evenodd), polygones (son bord et ses trous, en lignes
+    // brisées), aire (trous déduits), point (un point dedans, ou null), clefs_trous (celles des
+    // traits du bord de ses trous) }
+    const PAS_POLYGONE = 16
+
+    const polygone_morceaux = (morceaux) => [ morceaux[0].a, ...morceaux.flatMap(morceau => morceau.courbe
+        ? Array.from({ length: PAS_POLYGONE }, (_, rang) => $point_bezier(morceau.a, morceau.c1, morceau.c2, morceau.b, (rang + 1) / PAS_POLYGONE))
+        : [ morceau.b ]) ]
+
+    const aire_polygone = (polygone) => polygone.reduce((somme, point, rang) =>
+    {
+        const suivant = polygone[(rang + 1) % polygone.length]
+        return somme + point.x * suivant.y - suivant.x * point.y
+    }, 0) / 2
+
+    // Point dans des polygones (un bord et ses trous), pair ou impair
+    const dans_polygones = (polygones, point) =>
+    {
+        let dedans = false
+        for (const polygone of polygones)
+            polygone.forEach((a, rang) =>
+            {
+                const b = polygone[(rang + 1) % polygone.length]
+                if ((a.y > point.y) !== (b.y > point.y) && point.x < a.x + (point.y - a.y) * (b.x - a.x) / (b.y - a.y))
+                    dedans = !dedans
+            })
+        return dedans
+    }
+
+    // Un point dans des polygones : le milieu du plus large passage d une ligne horizontale à
+    // travers eux, à quelques hauteurs de leur étendue
+    const point_dans = (polygones) =>
+    {
+        const ys = polygones.flat().map(point => point.y)
+        const [ haut, bas ] = [ Math.min(...ys), Math.max(...ys) ]
+        for (const part of [ 0.5, 0.25, 0.75, 0.125, 0.375, 0.625, 0.875 ])
+        {
+            const y  = haut + (bas - haut) * part
+            const xs = polygones.flatMap(polygone => polygone.flatMap((a, rang) =>
+            {
+                const b = polygone[(rang + 1) % polygone.length]
+                return (a.y > y) !== (b.y > y) ? [ a.x + (y - a.y) * (b.x - a.x) / (b.y - a.y) ] : []
+            })).sort((p, q) => p - q)
+            let meilleur = null
+            for (let rang = 0; rang + 1 < xs.length; rang += 2)
+                if (xs[rang + 1] - xs[rang] > 1e-6 && (!meilleur || xs[rang + 1] - xs[rang] > meilleur.largeur))
+                    meilleur = { x: (xs[rang] + xs[rang + 1]) / 2, largeur: xs[rang + 1] - xs[rang] }
+            if (meilleur)
+                return { x: meilleur.x, y }
+        }
+        return null
+    }
+
+    const surfaces_lignes = (lignes) =>
+    {
+        const inverser = (morceaux) => [ ...morceaux ].reverse().map(({ a, c1, c2, b, courbe }) => ({ a: b, c1: c2, c2: c1, b: a, courbe }))
+        const clefs    = (ligne) => ligne.pas.map(pas => pas.segment.clef)
+        const ouvertes = lignes.filter(ligne => !ligne.fermee)
+        // Demi-lignes, chaque ligne dans ses deux sens : celle de rang r ^ 1 est son retour
+        const demis = ouvertes.flatMap(ligne => [
+            { depuis: ligne.depart, vers: ligne.fin, morceaux: ligne.morceaux, clefs: clefs(ligne) },
+            { depuis: ligne.fin, vers: ligne.depart, morceaux: inverser(ligne.morceaux), clefs: clefs(ligne) }
+        ])
+        const partantes = new Map()
+        demis.forEach((demi, rang) =>
+        {
+            const direction = direction_segment(demi.morceaux[0], true)
+            demi.angle = direction ? Math.atan2(direction.y, direction.x) : 0
+            partantes.set(demi.depuis, [ ...(partantes.get(demi.depuis) ?? []), rang ])
+        })
+        for (const rangs of partantes.values())
+            rangs.sort((p, q) => demis[p].angle - demis[q].angle)
+        const suivante = (rang) =>
+        {
+            const autour = partantes.get(demis[rang].vers)
+            return autour[(autour.indexOf(rang ^ 1) + 1) % autour.length]
+        }
+
+        // Groupes de points reliés
+        const chefs = new Map()
+        const chef  = (cle) =>
+        {
+            while (chefs.has(cle) && chefs.get(cle) !== cle)
+                cle = chefs.get(cle)
+            return cle
+        }
+        for (const demi of demis)
+            chefs.set(chef(demi.depuis), chef(demi.vers))
+
+        // Faces de chaque groupe ; son contour extérieur, la plus grande qui tourne dans l autre
+        // sens (aucun pour un groupe qui ne ferme rien)
+        const faces_groupes = new Map()
+        const vues          = new Set()
+        demis.forEach((demi, depart) =>
+        {
+            if (vues.has(depart))
+                return
+            const face = { morceaux: [], clefs: new Set() }
+            for (let rang = depart; !vues.has(rang); rang = suivante(rang))
+            {
+                vues.add(rang)
+                face.morceaux.push(...demis[rang].morceaux)
+                demis[rang].clefs.forEach(clef => face.clefs.add(clef))
+            }
+            face.polygone = polygone_morceaux(face.morceaux)
+            face.aire     = aire_polygone(face.polygone)
+            const groupe  = chef(demi.depuis)
+            faces_groupes.set(groupe, [ ...(faces_groupes.get(groupe) ?? []), face ])
+        })
+        const groupes = [ ...faces_groupes.values() ].map(faces =>
+        {
+            const exterieur = faces.filter(face => face.aire > 0).sort((p, q) => q.aire - p.aire)[0] ?? null
+            return {
+                exterieur : exterieur && exterieur.aire > 1e-6 ? exterieur : null,
+                faces     : faces.filter(face => face !== exterieur && Math.abs(face.aire) > 1e-6)
+            }
+        })
+        for (const ligne of lignes.filter(ligne => ligne.fermee))
+        {
+            const polygone = polygone_morceaux(ligne.morceaux)
+            const face     = { morceaux: ligne.morceaux, clefs: new Set(clefs(ligne)), polygone, aire: aire_polygone(polygone) }
+            if (Math.abs(face.aire) > 1e-6)
+                groupes.push({ exterieur: face, faces: [ face ] })
+        }
+
+        // Trous : chaque groupe dans la plus petite face d un autre qui contient l un de ses points
+        const faces = groupes.flatMap(groupe => groupe.faces.map(face => ({ ...face, groupe, trous: [] })))
+        for (const groupe of groupes.filter(groupe => groupe.exterieur))
+        {
+            const point = groupe.exterieur.polygone[0]
+            const hote  = faces
+                .filter(face => face.groupe !== groupe && dans_polygones([ face.polygone ], point))
+                .sort((p, q) => Math.abs(p.aire) - Math.abs(q.aire))[0]
+            hote?.trous.push(groupe.exterieur)
+        }
+        return faces.map(face =>
+        {
+            const polygones = [ face.polygone, ...face.trous.map(trou => trou.polygone) ]
+            return {
+                contour : [ ...face.clefs ].sort().join('|'),
+                d       : [ face, ...face.trous ].map(bord => chemin_morceaux(bord.morceaux, true)).join(''),
+                polygones,
+                aire    : Math.abs(face.aire) - face.trous.reduce((somme, trou) => somme + Math.abs(trou.aire), 0),
+                point   : point_dans(polygones),
+                clefs_trous : face.trous.flatMap(trou => [ ...trou.clefs ])
+            }
+        })
+    }
+
+    // Surfaces d une forme (voir surfaces_lignes), chacune avec ses peintures : les siennes
+    // (surfaces de la forme, par contour), sinon celles de la forme. propre : elle a les siennes
+    $surfaces_forme = (noeud, transformer = null) =>
+    {
+        const propres = new Map((Array.isArray(noeud?.surfaces) ? noeud.surfaces : [])
+            .filter(surface => typeof surface?.contour === 'string' && Array.isArray(surface.peintures))
+            .map(surface => [ surface.contour, surface.peintures ]))
+        return surfaces_lignes(lignes_forme($segments_forme(noeud, transformer), rayons_forme(noeud, transformer)).lignes)
+            .map(surface => ({ ...surface, propre: propres.has(surface.contour), peintures: propres.get(surface.contour) ?? noeud?.peintures ?? [] }))
+    }
+
+    // Surface où tombe un point, parmi des surfaces d une forme (voir $surfaces_forme), en pixels
+    // du document depuis son coin : son contour, ou null
+    $surface_sous = (surfaces, point) => surfaces.find(surface => dans_polygones(surface.polygones, point))?.contour ?? null
+
+    // Peintures propres de surfaces d une forme (contours), dans une transaction : changer reçoit
+    // celles de chacune (les siennes, sinon celles de la forme, voir $surfaces_forme) et renvoie
+    // les nouvelles ([] : sans fond)
+    $peindre_surfaces = (document, id, contours, changer) => document.doc.transact(() =>
+    {
+        const lire   = (nom) => document.trame.read(document.doc, id, nom)
+        const forme  = lire('peintures') ?? []
+        for (const contour of contours)
+        {
+            const lues = lire('surfaces') ?? []
+            const rang = lues.findIndex(surface => surface.contour === contour)
+            const peintures = changer(structuredClone(rang < 0 ? forme : lues[rang].peintures))
+            if (rang < 0)
+                document.list_insert(id, 'surfaces', null, { contour, peintures })
+            else
+                document.list_update(id, 'surfaces', rang, { peintures })
+        }
+    })
+
+    // Peintures visibles des surfaces d une forme, du dessous au-dessus : { d, style }. Les
+    // surfaces peintes de même sont réunies dans un chemin, sans liseré entre deux voisines
+    $peintures_forme = (noeud) =>
+    {
+        const memes = new Map()
+        for (const surface of $surfaces_forme(noeud))
+        {
+            const peintures = peintures_visibles(surface.peintures)
+            const clef      = JSON.stringify(peintures)
+            if (peintures.length)
+                memes.set(clef, { peintures, d: `${memes.get(clef)?.d ?? ''}${surface.d}` })
+        }
+        return [ ...memes.values() ].flatMap(({ peintures, d }) => [ ...peintures ].reverse().map(peinture => ({
+            d,
+            style : `fill: ${peinture.couleur}; fill-opacity: ${opacite_peinture(peinture)}; fill-rule: evenodd; stroke: none`
+        })))
+    }
+
+    // Suivi des surfaces peintes d une forme (voir surfaces de types_noeuds, dans
+    // apicroche/adn/app.adn) dans un document ouvert : après chaque modification locale de ses
+    // traits, une surface nouvelle prend les peintures de la plus grande des anciennes qui la
+    // recouvrent (celle qui contient un point d elle, ou l un des points de laquelle elle
+    // contient), si elle avait les siennes, et celles des surfaces disparues sont oubliées,
+    // dans la même modification (annulée avec elle). Les surfaces d avant sont celles de la
+    // dernière modification vue (dès le suivi, celles du document) ; une annulation ou un
+    // rétablissement rend les siennes
+    const suivis_surfaces = new WeakSet()
+
+    $suivre_surfaces = (document) =>
+    {
+        if (suivis_surfaces.has(document))
+            return
+        suivis_surfaces.add(document)
+        const vues   = new Map()
+        const lire   = (id, nom) => document.trame.read(document.doc, id, nom)
+        const forme  = (id) => $surfaces_forme({ points: lire(id, 'points'), traits: lire(id, 'traits'), surfaces: lire(id, 'surfaces'), peintures: lire(id, 'peintures') })
+        for (const [ id, carte ] of document.doc.getMap('nodes'))
+            if (carte.get('type') === 'forme')
+                vues.set(id, forme(id))
+        document.doc.on('afterTransaction', (transaction) =>
+        {
+            const noeuds = document.doc.getMap('nodes')
+            for (const id of vues.keys())
+                if (!noeuds.has(id))
+                    vues.delete(id)
+            for (const [ id, carte ] of noeuds)
+            {
+                if (carte.get('type') !== 'forme' || (vues.has(id) && !transaction.changedParentTypes.has(carte)))
+                    continue
+                const avant = vues.get(id)
+                const apres = forme(id)
+                vues.set(id, apres)
+                if (avant && transaction.local && transaction.origin !== document.undo_manager)
+                    suivre_surfaces_forme(document, id, avant, apres, transaction.origin)
+            }
+        })
+    }
+
+    const suivre_surfaces_forme = (document, id, avant, apres, origine) =>
+    {
+        const connues  = new Set(avant.map(surface => surface.contour))
+        const lues     = document.trame.read(document.doc, id, 'surfaces') ?? []
+        const propres  = new Set(lues.map(surface => surface.contour))
+        const ajouts   = apres
+            .filter(surface => !propres.has(surface.contour) && !connues.has(surface.contour))
+            .map(surface =>
+            {
+                const source = avant
+                    .filter(ancienne => (surface.point && dans_polygones(ancienne.polygones, surface.point))
+                        || (ancienne.point && dans_polygones(surface.polygones, ancienne.point)))
+                    .sort((p, q) => q.aire - p.aire)[0]
+                return source?.propre ? { contour: surface.contour, peintures: source.peintures } : null
+            })
+            .filter(Boolean)
+        const restants = new Set(apres.map(surface => surface.contour))
+        const oubliees = lues.map((surface, rang) => restants.has(surface.contour) ? -1 : rang).filter(rang => rang >= 0)
+        if (!ajouts.length && !oubliees.length)
+            return
+        document.doc.transact(() =>
+        {
+            for (const rang of oubliees.reverse())
+                document.list_remove(id, 'surfaces', rang)
+            for (const surface of ajouts)
+                document.list_insert(id, 'surfaces', null, surface)
+        }, origine)
+    }
 
     // Enveloppe convexe de points, en chemin SVG fermé (voir tour_enveloppe)
     const enveloppe = (points) =>
@@ -1314,7 +1597,8 @@
     }
 
     // Redessine une forme modifiée (voir editeur-source) sans reconstruire son nœud : la vue de
-    // son dessin, ses tracés et, à l édition, le chemin qui la saisit (voir noeud-document)
+    // son dessin, ses remplissages, ses tracés et, à l édition, le chemin qui la saisit (voir
+    // noeud-document)
     $actualiser_forme = (element, noeud) =>
     {
         const dessin = element?.querySelector(':scope > .dessin-forme')
@@ -1338,12 +1622,27 @@
             }
             return groupe
         })
+        const remplissages = $peintures_forme(noeud).map(peinture =>
+        {
+            const chemin = window.document.createElementNS(SVG, 'path')
+            chemin.setAttribute('class', 'remplissage-forme')
+            chemin.setAttribute('d', peinture.d)
+            chemin.setAttribute('style', peinture.style)
+            return chemin
+        })
         dessin.querySelector(':scope > .prise-forme')?.setAttribute('d', $chemin_forme(noeud))
-        // Les tracés remplacent les précédents entre les ancres de leur boucle, qui restent : le
-        // gabarit les redessine lui-même quand son nœud change (voir partager, dans editeur-source)
-        const fin = [ ...dessin.childNodes ].find(enfant => enfant.nodeType === 8 && enfant.data === '/@for-each')
-        dessin.querySelectorAll(':scope > g').forEach(groupe => groupe.remove())
-        fin ? fin.before(...groupes) : dessin.prepend(...groupes)
+        // Les remplissages et les tracés remplacent les précédents entre les ancres de leurs
+        // boucles, qui restent : le gabarit les redessine lui-même quand son nœud change (voir
+        // partager, dans editeur-source)
+        const fins = [ ...dessin.childNodes ].filter(enfant => enfant.nodeType === 8 && enfant.data === '/@for-each')
+        dessin.querySelectorAll(':scope > g, :scope > .remplissage-forme').forEach(ancien => ancien.remove())
+        if (fins.length >= 2)
+        {
+            fins[0].before(...remplissages)
+            fins[1].before(...groupes)
+        }
+        else
+            dessin.prepend(...remplissages, ...groupes)
     }
 
     // Retire d une forme, dans une transaction, ses points reliés à aucun trait (sauf ceux de
@@ -1609,7 +1908,8 @@
     // ─── Division des formes ─────────────────────────────────────────────────
 
     // Formes de la sélection que l atelier peut diviser (voir $diviser_formes de page-atelier) :
-    // celles qui ont des traits et au moins un tracé d une épaisseur non nulle
+    // celles qui ont des traits et au moins un tracé d une épaisseur non nulle, ou une surface
+    // peinte
     $formes_divisibles = (selection) =>
     {
         const document = selection?.document
@@ -1618,7 +1918,9 @@
         const lire = (id, nom) => document.trame.read(document.doc, id, nom)
         return (selection.ids ?? [ selection.id ]).filter(id => document.resolve().nodes.get(id)?.type === 'forme'
             && (lire(id, 'traits') ?? []).length > 0
-            && (lire(id, 'traces') ?? []).some(trace => Number(trace?.epaisseur ?? 1) > 0))
+            && ((lire(id, 'traces') ?? []).some(trace => Number(trace?.epaisseur ?? 1) > 0)
+                || $surfaces_forme({ points: lire(id, 'points'), traits: lire(id, 'traits'), surfaces: lire(id, 'surfaces'), peintures: lire(id, 'peintures') })
+                    .some(surface => surface.peintures.length)))
     }
 
     // Contours d une forme (une copie JSON, voir $points_forme), un par tracé, dans l ordre de
@@ -1652,6 +1954,56 @@
                 .map(anneau => anneau_en_morceaux(anneau, courbes, epaisseur))
                 .filter(anneau => anneau.length > 1)
             return anneaux.length ? forme_de_anneaux(anneaux) : null
+        })
+    }
+
+    // Surfaces d une forme qu un remplissage pair ou impair laisse vides (contours) : celles
+    // dont un point est dans un nombre pair de leurs bords (le trou d un anneau)
+    $surfaces_paires = (noeud) =>
+    {
+        const surfaces = $surfaces_forme(noeud)
+        return surfaces
+            .filter(surface => surface.point && surfaces.filter(autre => dans_polygones([ autre.polygones[0] ], surface.point)).length % 2 === 0)
+            .map(surface => surface.contour)
+    }
+
+    // Parts d une forme (une copie JSON) que remplit chacune de ses peintures (voir
+    // $surfaces_forme) : pour chaque liste de peintures que des surfaces ont en commun, une part
+    // par peinture, de la première à la dernière, { peinture, points, traits, surfaces } : les
+    // traits du bord de ces surfaces et de leurs trous, leurs points (le rayon d un point qui
+    // devient un angle, sans effet avant, retiré), et les surfaces qu ils délimitent sans être
+    // l une d elles, laissées sans fond
+    $peintures_divisees = (noeud) =>
+    {
+        const groupes = new Map()
+        for (const surface of $surfaces_forme(noeud).filter(surface => surface.peintures.length))
+        {
+            const clef = JSON.stringify(surface.peintures)
+            groupes.set(clef, [ ...(groupes.get(clef) ?? []), surface ])
+        }
+        const degres = (traits) =>
+        {
+            const nombres = new Map()
+            for (const trait of traits)
+                for (const cle of [ trait.debut, trait.fin ])
+                    nombres.set(cle, (nombres.get(cle) ?? 0) + 1)
+            return nombres
+        }
+        const tous   = $traits_forme(noeud)
+        const avant  = degres(tous)
+        return [ ...groupes.values() ].flatMap(surfaces =>
+        {
+            const gardes   = new Set(surfaces.flatMap(surface => [ ...surface.contour.split('|'), ...surface.clefs_trous ]))
+            const traits   = tous.filter(trait => gardes.has($clef_trait(trait.debut, trait.fin)))
+            const apres    = degres(traits)
+            const points   = (Array.isArray(noeud.points) ? noeud.points : [])
+                .filter(point => apres.has(point.cle))
+                .map(point => apres.get(point.cle) === 2 && avant.get(point.cle) !== 2 ? { ...point, rayon: 0 } : point)
+            const contours = new Set(surfaces.map(surface => surface.contour))
+            const vides    = $surfaces_forme({ points, traits })
+                .filter(surface => !contours.has(surface.contour))
+                .map(surface => ({ contour: surface.contour, peintures: [] }))
+            return surfaces[0].peintures.map(peinture => ({ peinture, points, traits, surfaces: vides }))
         })
     }
 

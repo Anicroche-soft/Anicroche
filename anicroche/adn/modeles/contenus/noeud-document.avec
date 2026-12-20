@@ -48,10 +48,11 @@
         isolation: isolate;
     }
 
-    /* Dessin d une forme (voir $traces_forme, dans base.avec) : un SVG qui déborde de sa boîte
-       d un pixel du document (une ligne droite n a pas de hauteur), et que ses tracés dépassent.
-       Seuls ses traits la saisissent, à l édition : la boîte, même pas son bord, ne reçoit pas
-       de clic ; le chemin de prise, invisible, les élargit à l écran */
+    /* Dessin d une forme (voir $peintures_forme et $traces_forme, dans base.avec) : un SVG qui
+       déborde de sa boîte d un pixel du document (une ligne droite n a pas de hauteur), et que
+       ses tracés dépassent. Seuls ses traits et ses remplissages la saisissent, à l édition : la
+       boîte, même pas son bord, ne reçoit pas de clic ; le chemin de prise, invisible, élargit
+       les traits à l écran */
     .noeud[data-type="forme"] {
         pointer-events: none;
     }
@@ -70,7 +71,7 @@
         pointer-events: stroke;
     }
 
-    .noeud.en-edition > .dessin-forme .jonctions-forme {
+    .noeud.en-edition > .dessin-forme :is(.jonctions-forme, .remplissage-forme) {
         pointer-events: fill;
     }
 
@@ -285,7 +286,8 @@
 # enfant écraserait dans le scope de son parent, et passe par des fonctions de ses arguments.
 # Un aperçu montre une autre source (voir apercu-source) : $chaine liste les sources affichées
 # autour de lui (identifiants stables, la source du document en premier), qu il ne montre pas.
-# Une forme dessine ses traits (voir $traces_forme, dans base.avec)
+# Une forme remplit ses surfaces fermées et dessine ses traits (voir $peintures_forme et
+# $traces_forme, dans base.avec)
 @args [$noeud, $schema, $document : :o, $parent : :o, $en_titre : :(, $chaine : ""]
 
 @script [
@@ -368,6 +370,8 @@
         apercu-source [$noeud, $document, $chaine]
     @if [$noeud.type = forme]
         <svg .dessin-forme viewBox="$vue_forme($noeud)" style="$style_dessin_forme($noeud)" aria-hidden="true">
+            @for-each [$peinture] of [$peintures_forme($noeud)]
+                <path .remplissage-forme d="$peinture.d" style="$peinture.style">
             @for-each [$trace] of [$traces_forme($noeud)]
                 <g style="opacity: $trace.opacite">
                     <path d="$trace.d" style="$trace.style">

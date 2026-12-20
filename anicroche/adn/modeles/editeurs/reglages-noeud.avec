@@ -621,14 +621,47 @@
 
     // Réglages lus pour le panneau, ou null sans sélection (ou si les nœuds ont disparu) : ceux
     // du nœud sélectionné, ou ceux que plusieurs ont en commun (voir fusionner_reglages)
-    $lire_reglages = (selection, version) =>
+    // Réévalués aussi quand les surfaces choisies d une forme éditée changent (voir
+    // peintures_surfaces)
+    $lire_reglages = (selection, version, surfaces) =>
     {
         const document = selection?.document
         if (!document || document.status === 'closed')
             return null
-        const lus      = (selection.ids ?? [ selection.id ]).map((id, _, ids) => lire_reglages_noeud(document, id, ids)).filter(Boolean)
+        const ids      = selection.ids ?? [ selection.id ]
+        const lus      = ids.map(id => lire_reglages_noeud(document, id, ids)).filter(Boolean)
         const reglages = lus.length > 1 ? fusionner_reglages(lus, selection.id) : lus[0] ?? null
-        return reglages && alignement_grille(limites_taille(rayon_commun(marges_par_axe(reglages))))
+        if (!reglages)
+            return null
+        const visees = surfaces_visees(document, ids)
+        Object.assign(reglages, visees ? peintures_surfaces(document, visees) : { titre_peintures: "Peinture" })
+        return alignement_grille(limites_taille(rayon_commun(marges_par_axe(reglages))))
+    }
+
+    // Surfaces choisies dans le mode d édition d une forme, seule sélectionnée (voir
+    // $surfaces_choisies_forme) : { id, contours }, null sans surface choisie
+    const surfaces_visees = (document, ids) =>
+        ids.length === 1 && ids[0] === $forme_editee && $surfaces_choisies_forme?.length && document.resolve().nodes.get(ids[0])?.type === 'forme'
+            ? { id: ids[0], contours: $surfaces_choisies_forme }
+            : null
+
+    // Peintures des surfaces visées, à la place de celles de la forme dans la rubrique Peinture :
+    // les leurs (voir $surfaces_forme), si elles ont toutes les mêmes (une peinture ajoutée
+    // remplace sinon celles de chacune), avec ce que leur liste laisse faire (voir lire_liste)
+    const peintures_surfaces = (document, { id, contours }) =>
+    {
+        const lire    = (nom) => document.trame.read(document.doc, id, nom)
+        const listes  = $surfaces_forme({ points: lire('points'), traits: lire('traits'), surfaces: lire('surfaces'), peintures: lire('peintures') })
+            .filter(surface => contours.includes(surface.contour))
+            .map(surface => surface.peintures)
+        const melees  = listes.some(liste => JSON.stringify(liste) !== JSON.stringify(listes[0]))
+        const { elements, regles } = lire_liste(document.trame.properties(document.doc, id).surfaces?.fields.peintures, melees ? [] : listes[0] ?? [])
+        return {
+            peintures        : elements,
+            peintures_mixtes : melees,
+            regles_peintures : melees ? { ...regles, ajout: true, suppression: false, ordre: false } : regles,
+            titre_peintures  : contours.length > 1 ? "Peinture des surfaces" : "Peinture de la surface"
+        }
     }
 
     // Alignements des enfants dans la grille 3 × 3 (choix-grille) d une disposition verticale ou
@@ -1157,7 +1190,7 @@
         const valeur = nombre()
         if (valeur === null)
         {
-            $event.target.value = $groupe_forme?.[nom] ?? ''
+            $event.target.value = $groupe_forme?.[nom] ?? 0
             return
         }
         $placer_groupe_forme(nom, valeur)
@@ -1201,21 +1234,42 @@
     // Peintures (liste peintures du groupe peinture), tracés (liste traces du groupe trace) et
     // guides (liste guides du groupe guide) : le premier de la liste s affiche au-dessus ; un nouveau s ajoute en haut. L événement est
     // passé par le gabarit (boucle des éléments), avec le nom de la liste
-    const sur_liste = (action) =>
+    // Les peintures des surfaces choisies d une forme éditée (voir surfaces_visees) sont réécrites
+    // en entier (voir $peindre_surfaces) : changer reçoit celles de chacune et les renvoie
+    // modifiées, comme l action les modifierait chez un nœud
+    const sur_liste = (action, liste = null, changer = null) =>
     {
         const { document, ids } = selectionnes()
+        const visees = liste === 'peintures' && changer && ids.length ? surfaces_visees(document, ids) : null
+        if (visees)
+            return $peindre_surfaces(document, visees.id, visees.contours, changer)
         if (ids.length)
             document.doc.transact(() => ids.forEach(id => action(document, id)))
     }
 
-    // Des éléments qui diffèrent d un nœud à l autre sont tous remplacés par le nouveau
+    // Opérations sur un élément d une liste de chaque nœud sélectionné (null : valeur par défaut)
+    const modifier_element = (liste, index, valeurs) => sur_liste((document, id) => document.list_update(id, liste, index, valeurs), liste,
+        (elements) => elements.map((element, rang) => rang === index ? { ...element, ...valeurs } : element))
+
+    const retirer_element = (liste, index) => sur_liste((document, id) => document.list_remove(id, liste, index), liste,
+        (elements) => elements.filter((_, rang) => rang !== index))
+
+    const deplacer_element = (liste, rang, vers) => sur_liste((document, id) => document.list_move(id, liste, rang, vers), liste, (elements) =>
+    {
+        const [ element ] = elements.splice(rang, 1)
+        elements.splice(vers, 0, element)
+        return elements
+    })
+
+    // Des éléments qui diffèrent d un nœud à l autre (ou d une surface à l autre) sont tous
+    // remplacés par le nouveau
     const ajouter = (liste) => sur_liste((document, id) =>
     {
         if ($reglages_panneau?.[`${liste}_mixtes`])
             for (let rang = (document.trame.read(document.doc, id, liste) ?? []).length - 1; rang >= 0; rang--)
                 document.list_remove(id, liste, rang)
         document.list_insert(id, liste, 0, { type: 'couleur' })
-    })
+    }, liste, (elements) => [ { type: 'couleur' }, ...($reglages_panneau?.[`${liste}_mixtes`] ? [] : elements) ])
     $ajouter_peinture = () => ajouter('peintures')
     $ajouter_trace    = () => ajouter('traces')
     $ajouter_guide    = () => ajouter('guides')
@@ -1225,7 +1279,7 @@
     $liste_vide = (reglages, liste) =>
         !!reglages?.[`regles_${liste}`]?.ajout && !reglages[`${liste}_mixtes`] && !(reglages[liste]?.length > 0)
 
-    $supprimer_element = (liste, index) => sur_liste((document, id) => document.list_remove(id, liste, index))
+    $supprimer_element = (liste, index) => retirer_element(liste, index)
 
     // ─── Ordre des peintures, des tracés et des guides ──────────────────────
 
@@ -1356,7 +1410,7 @@
         if (!demarre || evenement.type !== 'pointerup' || place === null || place === rang || place === rang + 1)
             return
         const vers = place > rang ? place - 1 : place
-        sur_liste((document, id) => document.list_move(id, liste, rang, vers))
+        deplacer_element(liste, rang, vers)
     }
 
     const sur_touche_element = (evenement) =>
@@ -1367,7 +1421,7 @@
         evenement.stopPropagation()
         finir_glisser_element()
     }
-    $basculer_element  = (liste, index, visible) => sur_liste((document, id) => document.list_update(id, liste, index, { visible: !visible }))
+    $basculer_element  = (liste, index, visible) => modifier_element(liste, index, { visible: !visible })
 
     // Le sélecteur écrit chaque changement. Échap (Chrome) le ramène à la couleur qu il avait à
     // l ouverture, par un dernier input : ce retour est ignoré, et la dernière couleur choisie lui
@@ -1388,7 +1442,7 @@
         }
         if (etat)
             etat.choisie = champ.value
-        sur_liste((document, id) => document.list_update(id, liste, index, { couleur: champ.value }))
+        modifier_element(liste, index, { couleur: champ.value })
     }
 
     // Code hexadécimal saisi, avec ou sans #, en 3 ou 6 chiffres ; refusé, le champ reprend la
@@ -1403,7 +1457,7 @@
         }
         const couleur = '#' + (chiffres.length === 3 ? [ ...chiffres ].map(chiffre => chiffre + chiffre).join('') : chiffres)
         evenement.target.value = hexa(couleur)
-        sur_liste((document, id) => document.list_update(id, liste, index, { couleur }))
+        modifier_element(liste, index, { couleur })
     }
 
     // Épaisseur d un tracé (champ nommé reglage-epaisseur_trace_<rang>)
@@ -1833,7 +1887,7 @@
     {
         const valeur = Number(evenement.target.value)
         if (evenement.target.value !== '' && Number.isFinite(valeur))
-            sur_liste((document, id) => document.list_update(id, liste, index, { opacite: Math.min(100, Math.max(0, valeur)) / 100 }))
+            modifier_element(liste, index, { opacite: Math.min(100, Math.max(0, valeur)) / 100 })
     }
 
     // Retour à la ligne des enfants d une disposition automatique (bouton à droite de la
@@ -2190,7 +2244,7 @@
     }
 ]
 
-$reglages_panneau = $lire_reglages($selection_edition, $version_reglages)
+$reglages_panneau = $lire_reglages($selection_edition, $version_reglages, $surfaces_choisies_forme)
 $rayon_forme      = $lire_rayon_forme($reglages_panneau, $points_choisis_forme)
 $texte_panneau    = $lire_texte($texte_actif, $version_texte, $selection_edition)
 $rangs_peintures  = $rangs_de($reglages_panneau, 'peintures')
@@ -2206,153 +2260,212 @@ $rangs_guides     = $rangs_de($reglages_panneau, 'guides')
         information-formulaire
             "Cliquez dans un élément du document pour voir ses réglages."
     @else
-        @if [$reglages_panneau.disponibles.positionne | $reglages_panneau.disponibles.x | $reglages_panneau.disponibles.rotation]
-            # Dans un parent disposé automatiquement, le bouton du titre positionne les nœuds hors
-            # du flux, ou les y remet
-            rubrique [
-                "Position"
-                $action        : [$reglages_panneau.disponibles.positionne & ! $reglages_panneau.parent_libre] ? $basculer_positionne : :(
-                $icone_action  : icone-noeud-autonome
-                $titre_action  : "Positionné hors du flux"
-                $action_active : [$reglages_panneau.valeurs.positionne] ? :) : :(
-                $vide          : [! $reglages_panneau.disponibles.x & ! $reglages_panneau.disponibles.rotation] ? :) : :(
-            ]
-                # Les coordonnées d un nœud du flux se voient grisées ; une saisie le sort du flux, s il
-                # peut l être (sinon, elles ne se règlent pas)
-                @if [$reglages_panneau.disponibles.x]
-                    <div .ligne-reglage>
-                        <label .champ-reglage [! $reglages_panneau.valeurs.positionne & $reglages_panneau.disponibles.positionne] ? .automatique [! $reglages_panneau.valeurs.positionne & ! $reglages_panneau.disponibles.positionne] ? .inactif title="Abscisse" @pointerdown="$entrer_valeur($event)">
-                            <span .repere-reglage aria-hidden="true">
-                                "X"
-                            <input
-                                name="reglage-x"
-                                type="number"
-                                step="any"
-                                inputmode="decimal"
-                                aria-label="Abscisse"
-                                [$nombre_reglage($reglages_panneau.valeurs.x) != :o] ? value="$nombre_reglage($reglages_panneau.valeurs.x)"
-                                [$reglages_panneau.mixtes.x] ? placeholder="Mixte"
-                                [! $reglages_panneau.valeurs.positionne & ! $reglages_panneau.disponibles.positionne] ? disabled
-                                @change="$regler_nombre()"
-                            >
-                        <label .champ-reglage [! $reglages_panneau.valeurs.positionne & $reglages_panneau.disponibles.positionne] ? .automatique [! $reglages_panneau.valeurs.positionne & ! $reglages_panneau.disponibles.positionne] ? .inactif title="Ordonnée" @pointerdown="$entrer_valeur($event)">
-                            <span .repere-reglage aria-hidden="true">
-                                "Y"
-                            <input
-                                name="reglage-y"
-                                type="number"
-                                step="any"
-                                inputmode="decimal"
-                                aria-label="Ordonnée"
-                                [$nombre_reglage($reglages_panneau.valeurs.y) != :o] ? value="$nombre_reglage($reglages_panneau.valeurs.y)"
-                                [$reglages_panneau.mixtes.y] ? placeholder="Mixte"
-                                [! $reglages_panneau.valeurs.positionne & ! $reglages_panneau.disponibles.positionne] ? disabled
-                                @change="$regler_nombre()"
-                            >
-                @if [$reglages_panneau.disponibles.rotation]
-                    <label .champ-reglage title="Angle" @pointerdown="$entrer_valeur($event)">
+        # Dans le mode d édition d une forme, avec des points choisis, la rubrique Position est celle
+        # de leur rectangle (voir $groupe_forme) : son coin en haut à gauche, et un angle qui les
+        # tourne autour de son centre (au moins deux points), revenu à 0 une fois appliqué
+        @if [$groupe_forme]
+            rubrique ["Position de la sélection"]
+                <div .ligne-reglage>
+                    <label .champ-reglage title="Abscisse de la sélection" @pointerdown="$entrer_valeur($event)">
                         <span .repere-reglage aria-hidden="true">
-                            icone-angle
+                            "X"
                         <input
-                            name="reglage-rotation"
+                            name="reglage-x_selection"
                             type="number"
                             step="any"
                             inputmode="decimal"
-                            aria-label="Angle"
-                            [$nombre_reglage($reglages_panneau.valeurs.rotation) != :o] ? value="$nombre_reglage($reglages_panneau.valeurs.rotation)"
-                            [$reglages_panneau.mixtes.rotation] ? placeholder="Mixte"
-                            @change="$regler_rotation()"
+                            aria-label="Abscisse de la sélection"
+                            value="$groupe_forme.x"
+                            @change="$regler_selection()"
                         >
+                    <label .champ-reglage title="Ordonnée de la sélection" @pointerdown="$entrer_valeur($event)">
+                        <span .repere-reglage aria-hidden="true">
+                            "Y"
+                        <input
+                            name="reglage-y_selection"
+                            type="number"
+                            step="any"
+                            inputmode="decimal"
+                            aria-label="Ordonnée de la sélection"
+                            value="$groupe_forme.y"
+                            @change="$regler_selection()"
+                        >
+                <label .champ-reglage [! $groupe_forme.tournable] ? .inactif title="Angle de la sélection" @pointerdown="$entrer_valeur($event)">
+                    <span .repere-reglage aria-hidden="true">
+                        icone-angle
+                    <input
+                        name="reglage-rotation_selection"
+                        type="number"
+                        step="any"
+                        inputmode="decimal"
+                        aria-label="Angle de la sélection"
+                        value="0"
+                        [! $groupe_forme.tournable] ? disabled
+                        @change="$regler_selection()"
+                    >
+        @else
+            @if [$reglages_panneau.disponibles.positionne | $reglages_panneau.disponibles.x | $reglages_panneau.disponibles.rotation]
+                # Dans un parent disposé automatiquement, le bouton du titre positionne les nœuds hors
+                # du flux, ou les y remet
+                rubrique [
+                    "Position"
+                    $action        : [$reglages_panneau.disponibles.positionne & ! $reglages_panneau.parent_libre] ? $basculer_positionne : :(
+                    $icone_action  : icone-noeud-autonome
+                    $titre_action  : "Positionné hors du flux"
+                    $action_active : [$reglages_panneau.valeurs.positionne] ? :) : :(
+                    $vide          : [! $reglages_panneau.disponibles.x & ! $reglages_panneau.disponibles.rotation] ? :) : :(
+                ]
+                    # Les coordonnées d un nœud du flux se voient grisées ; une saisie le sort du flux, s il
+                    # peut l être (sinon, elles ne se règlent pas)
+                    @if [$reglages_panneau.disponibles.x]
+                        <div .ligne-reglage>
+                            <label .champ-reglage [! $reglages_panneau.valeurs.positionne & $reglages_panneau.disponibles.positionne] ? .automatique [! $reglages_panneau.valeurs.positionne & ! $reglages_panneau.disponibles.positionne] ? .inactif title="Abscisse" @pointerdown="$entrer_valeur($event)">
+                                <span .repere-reglage aria-hidden="true">
+                                    "X"
+                                <input
+                                    name="reglage-x"
+                                    type="number"
+                                    step="any"
+                                    inputmode="decimal"
+                                    aria-label="Abscisse"
+                                    [$nombre_reglage($reglages_panneau.valeurs.x) != :o] ? value="$nombre_reglage($reglages_panneau.valeurs.x)"
+                                    [$reglages_panneau.mixtes.x] ? placeholder="Mixte"
+                                    [! $reglages_panneau.valeurs.positionne & ! $reglages_panneau.disponibles.positionne] ? disabled
+                                    @change="$regler_nombre()"
+                                >
+                            <label .champ-reglage [! $reglages_panneau.valeurs.positionne & $reglages_panneau.disponibles.positionne] ? .automatique [! $reglages_panneau.valeurs.positionne & ! $reglages_panneau.disponibles.positionne] ? .inactif title="Ordonnée" @pointerdown="$entrer_valeur($event)">
+                                <span .repere-reglage aria-hidden="true">
+                                    "Y"
+                                <input
+                                    name="reglage-y"
+                                    type="number"
+                                    step="any"
+                                    inputmode="decimal"
+                                    aria-label="Ordonnée"
+                                    [$nombre_reglage($reglages_panneau.valeurs.y) != :o] ? value="$nombre_reglage($reglages_panneau.valeurs.y)"
+                                    [$reglages_panneau.mixtes.y] ? placeholder="Mixte"
+                                    [! $reglages_panneau.valeurs.positionne & ! $reglages_panneau.disponibles.positionne] ? disabled
+                                    @change="$regler_nombre()"
+                                >
+                    @if [$reglages_panneau.disponibles.rotation]
+                        <label .champ-reglage title="Angle" @pointerdown="$entrer_valeur($event)">
+                            <span .repere-reglage aria-hidden="true">
+                                icone-angle
+                            <input
+                                name="reglage-rotation"
+                                type="number"
+                                step="any"
+                                inputmode="decimal"
+                                aria-label="Angle"
+                                [$nombre_reglage($reglages_panneau.valeurs.rotation) != :o] ? value="$nombre_reglage($reglages_panneau.valeurs.rotation)"
+                                [$reglages_panneau.mixtes.rotation] ? placeholder="Mixte"
+                                @change="$regler_rotation()"
+                            >
 
         # Largeur et hauteur, dans un champ chacune : l icône de leur mode, leur valeur, grisée si la
         # taille est automatique (une saisie la rend fixe), et la flèche du menu des modes (qui ajoute
         # aussi les limites d une taille automatique), s il se règle ; le champ entier est grisé si
         # rien ne s y règle. Puis leurs limites minimale et maximale, s il y en a, chacune retirée par
         # sa croix : la largeur toujours à gauche, la hauteur à droite
-        @if [$reglages_panneau.disponibles.largeur | $reglages_panneau.disponibles.largeur_mode | $reglages_panneau.disponibles.hauteur | $reglages_panneau.disponibles.hauteur_mode | $reglages_panneau.disponibles.rayon_haut_gauche | $rayon_forme]
-            rubrique ["Nœud"]
-                <div .grille-taille>
-                    @if [$reglages_panneau.disponibles.largeur | $reglages_panneau.disponibles.largeur_mode]
-                        <div .champ-reglage .champ-taille [! $reglages_panneau.valeurs.largeur_reglable & ! $reglages_panneau.disponibles.largeur_mode] ? .inactif [$reglages_panneau.valeurs.largeur_auto] ? .automatique>
-                            <label .valeur-reglage title="Largeur" @pointerdown="$entrer_valeur($event)">
-                                <span .repere-reglage aria-hidden="true">
-                                    @model ["-$reglages_panneau.valeurs.largeur_icone"]
-                                <input
-                                    name="reglage-largeur_affichee"
-                                    type="number"
-                                    step="any"
-                                    min="0"
-                                    inputmode="decimal"
-                                    aria-label="Largeur"
-                                    [$nombre_reglage($reglages_panneau.valeurs.largeur_affichee) != :o] ? value="$nombre_reglage($reglages_panneau.valeurs.largeur_affichee)"
-                                    [$reglages_panneau.mixtes.largeur_affichee] ? placeholder="Mixte"
-                                    [! $reglages_panneau.valeurs.largeur_reglable] ? disabled
-                                    @change="$regler_taille()"
-                                >
-                            @if [$reglages_panneau.disponibles.largeur_mode]
-                                <button .bouton-champ type="button" title="Mode de la largeur" aria-label="Mode de la largeur" aria-haspopup="menu" @click="$ouvrir_menu_taille($event, 'largeur')">
-                                    icone-petite-fleche-depliable
-                    @else
-                        <div>
-                    @if [$reglages_panneau.disponibles.hauteur | $reglages_panneau.disponibles.hauteur_mode]
-                        <div .champ-reglage .champ-taille [! $reglages_panneau.valeurs.hauteur_reglable & ! $reglages_panneau.disponibles.hauteur_mode] ? .inactif [$reglages_panneau.valeurs.hauteur_auto] ? .automatique>
-                            <label .valeur-reglage title="Hauteur" @pointerdown="$entrer_valeur($event)">
-                                <span .repere-reglage aria-hidden="true">
-                                    @model ["-$reglages_panneau.valeurs.hauteur_icone"]
-                                <input
-                                    name="reglage-hauteur_affichee"
-                                    type="number"
-                                    step="any"
-                                    min="0"
-                                    inputmode="decimal"
-                                    aria-label="Hauteur"
-                                    [$nombre_reglage($reglages_panneau.valeurs.hauteur_affichee) != :o] ? value="$nombre_reglage($reglages_panneau.valeurs.hauteur_affichee)"
-                                    [$reglages_panneau.mixtes.hauteur_affichee] ? placeholder="Mixte"
-                                    [! $reglages_panneau.valeurs.hauteur_reglable] ? disabled
-                                    @change="$regler_taille()"
-                                >
-                            @if [$reglages_panneau.disponibles.hauteur_mode]
-                                <button .bouton-champ type="button" title="Mode de la hauteur" aria-label="Mode de la hauteur" aria-haspopup="menu" @click="$ouvrir_menu_taille($event, 'hauteur')">
-                                    icone-petite-fleche-depliable
-                    @else
-                        <div>
-                    @for-each [$ligne] of [$reglages_panneau.lignes_limites]
-                        @if [$ligne.gauche]
-                            champ-reglage-nombre [$ligne.gauche.titre, $ligne.gauche.nom, $ligne.gauche.icone, $valeur : $ligne.gauche.valeur, $mixte : $ligne.gauche.mixte, $action : $regler_limite, $min : 0, $bouton : $retirer_limite, $titre_bouton : $ligne.gauche.retirer]
-                        @else
-                            <div>
-                        @if [$ligne.droite]
-                            champ-reglage-nombre [$ligne.droite.titre, $ligne.droite.nom, $ligne.droite.icone, $valeur : $ligne.droite.valeur, $mixte : $ligne.droite.mixte, $action : $regler_limite, $min : 0, $bouton : $retirer_limite, $titre_bouton : $ligne.droite.retirer]
-                        @else
-                            <div>
-                # Rayon des angles : un champ pour les quatre (sur deux colonnes), ou un par angle,
-                # chacun à sa place ; le bouton de bascule dans la colonne de droite, comme pour les marges
-                @if [$reglages_panneau.disponibles.rayon_haut_gauche]
-                    <div .grille-reglages>
-                        @if [$rayons_detailles($reglages_panneau, $bascules_details)]
-                            champ-reglage-nombre ["Rayon de l'angle en haut à gauche", rayon_haut_gauche, icone-rayon-haut-gauche, $valeur : $reglages_panneau.valeurs.rayon_haut_gauche, $mixte : $reglages_panneau.mixtes.rayon_haut_gauche, $action : $regler_rayon, $min : 0]
-                            champ-reglage-nombre ["Rayon de l'angle en haut à droite", rayon_haut_droite, icone-rayon-haut-droite, $valeur : $reglages_panneau.valeurs.rayon_haut_droite, $mixte : $reglages_panneau.mixtes.rayon_haut_droite, $action : $regler_rayon, $min : 0]
-                        @else
-                            champ-reglage-nombre.champ-large ["Rayon des angles", rayon, icone-rayon, $valeur : $reglages_panneau.valeurs.rayon, $mixte : $reglages_panneau.mixtes.rayon, $action : $regler_rayon, $min : 0]
-                        <button
-                            .bascule-reglage
-                            [$rayons_detailles($reglages_panneau, $bascules_details)] ? .active
-                            type="button"
-                            title="Un rayon par angle"
-                            aria-label="Un rayon par angle"
-                            [$rayons_detailles($reglages_panneau, $bascules_details)] ? aria-pressed="true"
-                            [! $rayons_detailles($reglages_panneau, $bascules_details)] ? aria-pressed="false"
-                            @click="$basculer_rayons()"
-                        >
-                            icone-rayon
-                        @if [$rayons_detailles($reglages_panneau, $bascules_details)]
-                            champ-reglage-nombre ["Rayon de l'angle en bas à gauche", rayon_bas_gauche, icone-rayon-bas-gauche, $valeur : $reglages_panneau.valeurs.rayon_bas_gauche, $mixte : $reglages_panneau.mixtes.rayon_bas_gauche, $action : $regler_rayon, $min : 0]
-                            champ-reglage-nombre ["Rayon de l'angle en bas à droite", rayon_bas_droite, icone-rayon-bas-droite, $valeur : $reglages_panneau.valeurs.rayon_bas_droite, $mixte : $reglages_panneau.mixtes.rayon_bas_droite, $action : $regler_rayon, $min : 0]
+        # Dans le mode d édition d une forme, avec des points choisis, la rubrique Nœud est celle des
+        # dimensions de leur rectangle (voir $groupe_forme), côte à côte, grisées si elles sont nulles
+        # (des points alignés, ou un seul point, ne s étirent pas sur cet axe), avec le rayon des points
+        @if [$groupe_forme]
+            rubrique ["Dimensions de la sélection"]
+                <div .ligne-reglage>
+                    champ-reglage-nombre ["Largeur de la sélection", largeur_selection, icone-largeur-fixe, $valeur : $groupe_forme.largeur, $action : $regler_selection, $min : 0, $inactif : [$groupe_forme.largeur <= 0 & $glissement_reglage != largeur_selection] ? :) : :(]
+                    champ-reglage-nombre ["Hauteur de la sélection", hauteur_selection, icone-hauteur-fixe, $valeur : $groupe_forme.hauteur, $action : $regler_selection, $min : 0, $inactif : [$groupe_forme.hauteur <= 0 & $glissement_reglage != hauteur_selection] ? :) : :(]
+
                 # Rayon des points d une forme (voir $lire_rayon_forme) : de tous, ou des seuls
                 # points choisis dans son mode d édition
                 @if [$rayon_forme]
                     <div .grille-reglages>
                         champ-reglage-nombre.champ-large [$rayon_forme.titre, rayon_forme, icone-rayon, $valeur : $rayon_forme.valeur, $mixte : $rayon_forme.mixte, $action : $regler_rayon_forme, $min : 0]
+        @else
+            @if [$reglages_panneau.disponibles.largeur | $reglages_panneau.disponibles.largeur_mode | $reglages_panneau.disponibles.hauteur | $reglages_panneau.disponibles.hauteur_mode | $reglages_panneau.disponibles.rayon_haut_gauche | $rayon_forme]
+                rubrique ["Nœud"]
+                    <div .grille-taille>
+                        @if [$reglages_panneau.disponibles.largeur | $reglages_panneau.disponibles.largeur_mode]
+                            <div .champ-reglage .champ-taille [! $reglages_panneau.valeurs.largeur_reglable & ! $reglages_panneau.disponibles.largeur_mode] ? .inactif [$reglages_panneau.valeurs.largeur_auto] ? .automatique>
+                                <label .valeur-reglage title="Largeur" @pointerdown="$entrer_valeur($event)">
+                                    <span .repere-reglage aria-hidden="true">
+                                        @model ["-$reglages_panneau.valeurs.largeur_icone"]
+                                    <input
+                                        name="reglage-largeur_affichee"
+                                        type="number"
+                                        step="any"
+                                        min="0"
+                                        inputmode="decimal"
+                                        aria-label="Largeur"
+                                        [$nombre_reglage($reglages_panneau.valeurs.largeur_affichee) != :o] ? value="$nombre_reglage($reglages_panneau.valeurs.largeur_affichee)"
+                                        [$reglages_panneau.mixtes.largeur_affichee] ? placeholder="Mixte"
+                                        [! $reglages_panneau.valeurs.largeur_reglable] ? disabled
+                                        @change="$regler_taille()"
+                                    >
+                                @if [$reglages_panneau.disponibles.largeur_mode]
+                                    <button .bouton-champ type="button" title="Mode de la largeur" aria-label="Mode de la largeur" aria-haspopup="menu" @click="$ouvrir_menu_taille($event, 'largeur')">
+                                        icone-petite-fleche-depliable
+                        @else
+                            <div>
+                        @if [$reglages_panneau.disponibles.hauteur | $reglages_panneau.disponibles.hauteur_mode]
+                            <div .champ-reglage .champ-taille [! $reglages_panneau.valeurs.hauteur_reglable & ! $reglages_panneau.disponibles.hauteur_mode] ? .inactif [$reglages_panneau.valeurs.hauteur_auto] ? .automatique>
+                                <label .valeur-reglage title="Hauteur" @pointerdown="$entrer_valeur($event)">
+                                    <span .repere-reglage aria-hidden="true">
+                                        @model ["-$reglages_panneau.valeurs.hauteur_icone"]
+                                    <input
+                                        name="reglage-hauteur_affichee"
+                                        type="number"
+                                        step="any"
+                                        min="0"
+                                        inputmode="decimal"
+                                        aria-label="Hauteur"
+                                        [$nombre_reglage($reglages_panneau.valeurs.hauteur_affichee) != :o] ? value="$nombre_reglage($reglages_panneau.valeurs.hauteur_affichee)"
+                                        [$reglages_panneau.mixtes.hauteur_affichee] ? placeholder="Mixte"
+                                        [! $reglages_panneau.valeurs.hauteur_reglable] ? disabled
+                                        @change="$regler_taille()"
+                                    >
+                                @if [$reglages_panneau.disponibles.hauteur_mode]
+                                    <button .bouton-champ type="button" title="Mode de la hauteur" aria-label="Mode de la hauteur" aria-haspopup="menu" @click="$ouvrir_menu_taille($event, 'hauteur')">
+                                        icone-petite-fleche-depliable
+                        @else
+                            <div>
+                        @for-each [$ligne] of [$reglages_panneau.lignes_limites]
+                            @if [$ligne.gauche]
+                                champ-reglage-nombre [$ligne.gauche.titre, $ligne.gauche.nom, $ligne.gauche.icone, $valeur : $ligne.gauche.valeur, $mixte : $ligne.gauche.mixte, $action : $regler_limite, $min : 0, $bouton : $retirer_limite, $titre_bouton : $ligne.gauche.retirer]
+                            @else
+                                <div>
+                            @if [$ligne.droite]
+                                champ-reglage-nombre [$ligne.droite.titre, $ligne.droite.nom, $ligne.droite.icone, $valeur : $ligne.droite.valeur, $mixte : $ligne.droite.mixte, $action : $regler_limite, $min : 0, $bouton : $retirer_limite, $titre_bouton : $ligne.droite.retirer]
+                            @else
+                                <div>
+                    # Rayon des angles : un champ pour les quatre (sur deux colonnes), ou un par angle,
+                    # chacun à sa place ; le bouton de bascule dans la colonne de droite, comme pour les marges
+                    @if [$reglages_panneau.disponibles.rayon_haut_gauche]
+                        <div .grille-reglages>
+                            @if [$rayons_detailles($reglages_panneau, $bascules_details)]
+                                champ-reglage-nombre ["Rayon de l'angle en haut à gauche", rayon_haut_gauche, icone-rayon-haut-gauche, $valeur : $reglages_panneau.valeurs.rayon_haut_gauche, $mixte : $reglages_panneau.mixtes.rayon_haut_gauche, $action : $regler_rayon, $min : 0]
+                                champ-reglage-nombre ["Rayon de l'angle en haut à droite", rayon_haut_droite, icone-rayon-haut-droite, $valeur : $reglages_panneau.valeurs.rayon_haut_droite, $mixte : $reglages_panneau.mixtes.rayon_haut_droite, $action : $regler_rayon, $min : 0]
+                            @else
+                                champ-reglage-nombre.champ-large ["Rayon des angles", rayon, icone-rayon, $valeur : $reglages_panneau.valeurs.rayon, $mixte : $reglages_panneau.mixtes.rayon, $action : $regler_rayon, $min : 0]
+                            <button
+                                .bascule-reglage
+                                [$rayons_detailles($reglages_panneau, $bascules_details)] ? .active
+                                type="button"
+                                title="Un rayon par angle"
+                                aria-label="Un rayon par angle"
+                                [$rayons_detailles($reglages_panneau, $bascules_details)] ? aria-pressed="true"
+                                [! $rayons_detailles($reglages_panneau, $bascules_details)] ? aria-pressed="false"
+                                @click="$basculer_rayons()"
+                            >
+                                icone-rayon
+                            @if [$rayons_detailles($reglages_panneau, $bascules_details)]
+                                champ-reglage-nombre ["Rayon de l'angle en bas à gauche", rayon_bas_gauche, icone-rayon-bas-gauche, $valeur : $reglages_panneau.valeurs.rayon_bas_gauche, $mixte : $reglages_panneau.mixtes.rayon_bas_gauche, $action : $regler_rayon, $min : 0]
+                                champ-reglage-nombre ["Rayon de l'angle en bas à droite", rayon_bas_droite, icone-rayon-bas-droite, $valeur : $reglages_panneau.valeurs.rayon_bas_droite, $mixte : $reglages_panneau.mixtes.rayon_bas_droite, $action : $regler_rayon, $min : 0]
+                    # Rayon des points d une forme (voir $lire_rayon_forme) : de tous, ou des seuls
+                    # points choisis dans son mode d édition
+                    @if [$rayon_forme]
+                        <div .grille-reglages>
+                            champ-reglage-nombre.champ-large [$rayon_forme.titre, rayon_forme, icone-rayon, $valeur : $rayon_forme.valeur, $mixte : $rayon_forme.mixte, $action : $regler_rayon_forme, $min : 0]
 
         @if [$texte_panneau]
             rubrique ["Texte"]
@@ -2484,7 +2597,7 @@ $rangs_guides     = $rangs_de($reglages_panneau, 'guides')
 
         @if [$reglages_panneau.disponibles.peintures]
             rubrique [
-                "Peinture"
+                $reglages_panneau.titre_peintures
                 $action       : [$reglages_panneau.regles_peintures.ajout] ? $ajouter_peinture : :(
                 $icone_action : icone-plus
                 $titre_action : [$reglages_panneau.peintures_mixtes] ? "Remplacer les peintures par une seule" : "Ajouter une peinture (au-dessus des autres)"
@@ -2601,38 +2714,3 @@ $rangs_guides     = $rangs_de($reglages_panneau, 'guides')
                                 @click="$basculer_devant_guide($rang, $reglages_panneau.guides[$rang].devant)"
                             >
                                 icone-guide-devant
-
-        # Dans le mode d édition d une forme, le rectangle des points choisis (voir $groupe_forme),
-        # après les réglages de la forme : son coin en haut à gauche, puis sa largeur et sa hauteur,
-        # côte à côte, grisées si elles sont nulles (des points alignés, ou un seul point, ne
-        # s étirent pas sur cet axe)
-        @if [$groupe_forme]
-            rubrique ["Sélection"]
-                <div .ligne-reglage>
-                    <label .champ-reglage title="Abscisse de la sélection" @pointerdown="$entrer_valeur($event)">
-                        <span .repere-reglage aria-hidden="true">
-                            "X"
-                        <input
-                            name="reglage-x_selection"
-                            type="number"
-                            step="any"
-                            inputmode="decimal"
-                            aria-label="Abscisse de la sélection"
-                            value="$groupe_forme.x"
-                            @change="$regler_selection()"
-                        >
-                    <label .champ-reglage title="Ordonnée de la sélection" @pointerdown="$entrer_valeur($event)">
-                        <span .repere-reglage aria-hidden="true">
-                            "Y"
-                        <input
-                            name="reglage-y_selection"
-                            type="number"
-                            step="any"
-                            inputmode="decimal"
-                            aria-label="Ordonnée de la sélection"
-                            value="$groupe_forme.y"
-                            @change="$regler_selection()"
-                        >
-                <div .ligne-reglage>
-                    champ-reglage-nombre ["Largeur de la sélection", largeur_selection, icone-largeur-fixe, $valeur : $groupe_forme.largeur, $action : $regler_selection, $min : 0, $inactif : [$groupe_forme.largeur <= 0 & $glissement_reglage != largeur_selection] ? :) : :(]
-                    champ-reglage-nombre ["Hauteur de la sélection", hauteur_selection, icone-hauteur-fixe, $valeur : $groupe_forme.hauteur, $action : $regler_selection, $min : 0, $inactif : [$groupe_forme.hauteur <= 0 & $glissement_reglage != hauteur_selection] ? :) : :(]
