@@ -80,7 +80,7 @@
 
         transition: opacity var(--d-animation);
 
-        --f-fond: var(--f-degrade-vif);
+        --f-fond: var(--c-vif);
         --c-fond: var(--c-vif);
     }
 

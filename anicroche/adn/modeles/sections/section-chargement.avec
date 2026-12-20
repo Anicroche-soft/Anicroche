@@ -4,7 +4,7 @@
         cursor: var(--curseur-attente, wait);
 
         --l-marge: -1rem;
-        --f-fond:  var(--f-degrade-vif);
+        --f-fond:  var(--c-vif);
         --c-fond:  var(--c-vif);
         --c-flux:  var(--c-creme)
     }

@@ -13,7 +13,7 @@
         visibility: hidden;
         transition: opacity var(--d-animation-page), visibility 0s var(--d-animation-page);
 
-        --f-fond: var(--f-degrade-vif);
+        --f-fond: var(--c-vif);
         --c-fond: var(--c-vif);
         --c-flux: var(--c-creme);
     }

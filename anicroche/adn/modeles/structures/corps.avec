@@ -55,7 +55,7 @@
         opacity: 0;
         transition: opacity var(--d-animation-page);
 
-        --f-fond: var(--f-degrade-vif);
+        --f-fond: var(--c-vif);
         --c-fond: var(--c-vif);
     }
 

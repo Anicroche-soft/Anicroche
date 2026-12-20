@@ -384,9 +384,6 @@
         --c-moins-trans:    var(--c-sombre-trans);
 
         --l-ombre: 2rem;
-
-        --f-degrade-vif: linear-gradient(90deg, var(--c-vif), var(--c-clair));
-        --f-degrade-vif-trans: linear-gradient(90deg, var(--c-vif-trans), var(--c-clair-trans));
     }
 
     .sombre {
@@ -408,9 +405,6 @@
         --c-moins-trans:    var(--c-clair-trans);
 
         --l-ombre: 8rem;
-
-        --f-degrade-vif: linear-gradient(90deg, var(--c-sombre), var(--c-vif));
-        --f-degrade-vif-trans: linear-gradient(90deg, var(--c-sombre-trans), var(--c-vif-trans));
     }
 
     body {

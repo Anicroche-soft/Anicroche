@@ -43,7 +43,7 @@
         transition: opacity var(--d-animation);
         cursor: var(--curseur-attente, wait);
 
-        --f-fond: var(--f-degrade-vif);
+        --f-fond: var(--c-vif);
         --c-fond: var(--c-vif);
         --c-flux: var(--c-creme);
     }
