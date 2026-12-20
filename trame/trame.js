@@ -74,15 +74,18 @@ export const create_trame = (Y, schema_brut) =>
     const elements_defaut = (propriete) =>
         propriete.default.map(element => ({ get: (champ) => element[champ] }))
 
-    // Liste : un objet par élément, chacun de ses champs lu comme une propriété simple (un élément
-    // qui n'est pas un Y.Map a les valeurs par défaut) ; sa valeur par défaut tant qu'elle n'a
-    // jamais été écrite (une liste vidée reste vide) ; au plus max_items éléments, et au moins
-    // min_items, complétée d'éléments aux valeurs par défaut
+    // Liste : un objet par élément, chacun de ses champs lu comme une propriété simple ou une
+    // liste (un élément qui n'est pas un Y.Map a les valeurs par défaut) ; sa valeur par défaut
+    // tant qu'elle n'a jamais été écrite (une liste vidée reste vide) ; au plus max_items
+    // éléments, et au moins min_items, complétée d'éléments aux valeurs par défaut. Une liste
+    // donnée en tableau d'objets (une valeur par défaut, une liste à comparer) se lit de même
     const lire_liste = (valeur, propriete) =>
     {
         if (propriete.fixed !== null)
             return structuredClone(propriete.fixed)
-        const elements = (valeur instanceof Y.Array ? valeur.toArray() : elements_defaut(propriete)).slice(0, propriete.max_items ?? Infinity)
+        const elements = (valeur instanceof Y.Array ? valeur.toArray()
+            : Array.isArray(valeur) ? valeur.map(element => ({ get: (champ) => element?.[champ] }))
+            : elements_defaut(propriete)).slice(0, propriete.max_items ?? Infinity)
         while (elements.length < propriete.min_items)
             elements.push(null)
         return elements.map(element => Object.fromEntries(
@@ -134,19 +137,36 @@ export const create_trame = (Y, schema_brut) =>
 
     // ─── Écriture ────────────────────────────────────────────────────────────
 
+    // Valeur d'un champ d'élément à écrire, hors valeur par défaut (undefined) : une liste en
+    // Y.Array de ses éléments, sauf égale à sa valeur par défaut
+    const valeur_champ = (description, valeur) =>
+    {
+        if (valeur === undefined || valeur === null)
+            return undefined
+        if (description.type !== 'list')
+            return valeur === description.default ? undefined : valeur
+        if (!Array.isArray(valeur) || description.fixed !== null || liste_lue(valeur, description) === liste_lue(description.default, description))
+            return undefined
+        const liste = new Y.Array()
+        liste.push(valeur.slice(0, description.max_items ?? Infinity).map(element => element_liste(description, element)))
+        return liste
+    }
+
     // Élément de liste : ses champs donnés, hors valeurs par défaut
     const element_liste = (propriete, valeurs = {}) =>
     {
         const element = new Y.Map()
         for (const [ champ, description ] of Object.entries(propriete.fields))
-            if (valeurs?.[champ] !== undefined && valeurs[champ] !== null && valeurs[champ] !== description.default)
-                element.set(champ, valeurs[champ])
+        {
+            const valeur = valeur_champ(description, valeurs?.[champ])
+            if (valeur !== undefined)
+                element.set(champ, valeur)
+        }
         return element
     }
 
     // Liste telle qu'elle se lit, pour comparer une liste donnée à la valeur par défaut
-    const liste_lue = (elements, propriete) => JSON.stringify(elements.map(element =>
-        Object.entries(propriete.fields).map(([ champ, description ]) => lire_propriete({ get: (nom) => element?.[nom] }, champ, description))))
+    const liste_lue = (elements, propriete) => JSON.stringify(lire_liste(elements, { ...propriete, fixed: null }))
 
     // Seules les valeurs choisies sont enregistrées : une valeur imposée, ou égale à la valeur
     // par défaut, ne l'est pas, pour qu'un changement du schéma s'applique aux documents existants
@@ -368,8 +388,9 @@ export const create_trame = (Y, schema_brut) =>
         return ajoute
     }
 
-    // Modifie des champs d'un élément ; null ramène un champ à sa valeur par défaut. Un élément
-    // que la liste n'a qu'à la lecture (complétée jusqu'à min_items) est d'abord créé
+    // Modifie des champs d'un élément ; null ramène un champ à sa valeur par défaut. Une liste
+    // dans l'élément est remplacée en entier par celle donnée. Un élément que la liste n'a qu'à
+    // la lecture (complétée jusqu'à min_items) est d'abord créé
     const list_update = (doc, id, nom, index, valeurs) => doc.transact(() =>
     {
         const { liste, propriete } = liste_noeud(doc, id, nom) ?? {}
@@ -384,8 +405,12 @@ export const create_trame = (Y, schema_brut) =>
             liste.insert(index, [ element = new Y.Map() ])
         }
         for (const [ champ, valeur ] of Object.entries(valeurs))
-            if (propriete.fields[champ])
-                valeur === null || valeur === propriete.fields[champ].default ? element.delete(champ) : element.set(champ, valeur)
+        {
+            if (!propriete.fields[champ])
+                continue
+            const ecrite = valeur_champ(propriete.fields[champ], valeur)
+            ecrite === undefined ? element.delete(champ) : element.set(champ, ecrite)
+        }
     })
 
     // Supprime un élément, sauf à descendre sous min_items

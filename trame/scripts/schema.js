@@ -8,10 +8,11 @@
 // Une propriété est rich_text ({ type: rich_text, blocks: [types], containers: { <type> : [types] },
 // max_blocks: n, marks: [types] }, les blocs de containers contenant d'autres blocs),
 // text, number ou boolean ({ type, default, fixed }, avec values pour un texte, min et max pour un
-// nombre), ou list ({ type: list, fields: { <nom> : propriété simple }, min_items: n, max_items: n,
-// default: [éléments], fixed }) : une liste d'éléments, chacun avec ses champs (un Y.Array de Y.Map). child_properties remplace des options des propriétés simples de ses enfants, quel que
-// soit leur type (seules les options données). Le schéma peut venir d'un fichier adn : les nombres
-// y sont acceptés sous forme de texte
+// nombre), ou list ({ type: list, fields: { <nom> : propriété simple ou list }, min_items: n,
+// max_items: n, default: [éléments], fixed }) : une liste d'éléments, chacun avec ses champs (un
+// Y.Array de Y.Map), dont des listes. child_properties remplace des options des propriétés
+// simples de ses enfants, quel que soit leur type (seules les options données). Le schéma peut
+// venir d'un fichier adn : les nombres y sont acceptés sous forme de texte
 
 export const RACINE = 'root'
 
@@ -44,8 +45,8 @@ const lire_propriete = (brute, contexte) =>
         for (const [ nom, champ ] of Object.entries(propriete.fields ?? {}))
         {
             const lu = lire_propriete(champ, `${contexte}.fields.${nom}`)
-            if (!TYPES_SIMPLES.includes(lu.type))
-                throw new Error(`${contexte}.fields.${nom} : champ simple attendu (${TYPES_SIMPLES.join(', ')})`)
+            if (!TYPES_SIMPLES.includes(lu.type) && lu.type !== 'list')
+                throw new Error(`${contexte}.fields.${nom} : champ simple ou liste attendu (${TYPES_SIMPLES.join(', ')}, list)`)
             fields[nom] = lu
         }
         if (!Object.keys(fields).length)

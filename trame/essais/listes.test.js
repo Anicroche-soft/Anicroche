@@ -158,3 +158,45 @@ test('liste : valeur par défaut tant qu elle n a jamais été écrite', () =>
 
     assert.throws(() => create_trame(Y, { nodes: { root: { children: [ 'b' ] }, b: { properties: { l: { type: 'list', default: [ 1 ], fields: { c: 'text' } } } } } }), /default/)
 })
+
+test('liste dans une liste : lecture, écriture, déplacement et copie JSON', () =>
+{
+    const imbriquee = create_trame(Y, { nodes: {
+        root  : { children: [ 'forme' ] },
+        forme : { properties: { regions: { type: 'list', fields: {
+            contour   : { type: 'text', default: '' },
+            peintures : { type: 'list', fields: {
+                couleur : { type: 'text', default: '#d9d9d9' },
+                opacite : { type: 'number', default: 1, min: 0, max: 1 }
+            } }
+        } } } }
+    } })
+    const doc = new Y.Doc()
+    imbriquee.init(doc)
+    const id = imbriquee.add(doc, { type: 'forme', properties: { regions: [ { contour: 'a', peintures: [ { couleur: '#ff0000', opacite: 3 } ] } ] } })
+    assert.deepEqual(imbriquee.read(doc, id, 'regions'), [ { contour: 'a', peintures: [ { couleur: '#ff0000', opacite: 1 } ] } ])
+
+    // Sans liste donnée, la sienne par défaut (vide), non enregistrée ; une liste vide se garde
+    imbriquee.list_insert(doc, id, 'regions', null, { contour: 'b' })
+    imbriquee.list_insert(doc, id, 'regions', null, { contour: 'c', peintures: [] })
+    assert.equal(doc.getMap('nodes').get(id).get('regions').get(1).has('peintures'), false)
+    assert.deepEqual(imbriquee.read(doc, id, 'regions').map(region => region.peintures), [ [ { couleur: '#ff0000', opacite: 1 } ], [], [] ])
+
+    // Remplacée en entier, ou ramenée à sa valeur par défaut
+    imbriquee.list_update(doc, id, 'regions', 1, { peintures: [ { opacite: 0.5 }, { couleur: '#00ff00' } ] })
+    imbriquee.list_update(doc, id, 'regions', 0, { peintures: null })
+    assert.deepEqual(imbriquee.read(doc, id, 'regions').map(region => region.peintures), [
+        [],
+        [ { couleur: '#d9d9d9', opacite: 0.5 }, { couleur: '#00ff00', opacite: 1 } ],
+        []
+    ])
+
+    // Un élément déplacé garde sa liste
+    imbriquee.list_move(doc, id, 'regions', 1, 0)
+    assert.deepEqual(imbriquee.read(doc, id, 'regions')[0], { contour: 'b', peintures: [ { couleur: '#d9d9d9', opacite: 0.5 }, { couleur: '#00ff00', opacite: 1 } ] })
+
+    const copie = new Y.Doc()
+    imbriquee.from_json(copie, imbriquee.to_json(doc))
+    assert.deepEqual(imbriquee.to_json(copie).root.children[0].regions, imbriquee.read(doc, id, 'regions'))
+    assert.throws(() => create_trame(Y, { nodes: { root: { properties: { l: { type: 'list', fields: { m: { type: 'list', fields: {} } } } } } } }), /au moins un champ/)
+})
