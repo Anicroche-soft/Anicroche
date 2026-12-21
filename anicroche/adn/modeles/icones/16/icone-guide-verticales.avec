@@ -6,4 +6,4 @@
 ]
 
 <svg .icone .icone-guide-verticales viewBox="0 0 16 16">
-    <path d="M15 5L1 5M15 11L1 11">
+    <path d="M5 1V15M11 1V15">
