@@ -5,8 +5,6 @@ Tâches :
 - ajout des comptes sous contrôle parental
 - nœuds figure (« Figure », forme contrainte) construits à partir de formes de construction (ne pas les appeler « guides », déjà pris) reliées par des contraintes (parallèle, égal, perpendiculaire…), dont certains traits sont choisis pour former la figure
 - formes : vérifier le comportement tactile du mode d'édition (glisser au doigt trace une zone au lieu de déplacer la vue, double appui, pincement, poignées et plume au doigt ou au stylet)
-- ajouter aux nœuds le redimensionnement avec alt enfoncé.
-- ajouter aux nœuds la transform origin
 - ajouter aux nœuds les inversions
 
 Tâches dépendantes :

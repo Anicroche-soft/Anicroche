@@ -289,6 +289,54 @@
     .page-atelier .poignee-rotation[data-coin="se"] { transform: translate(0.5rem, 0.5rem); }
     .page-atelier .poignee-rotation[data-coin="sw"] { transform: translate(-0.5rem, 0.5rem); }
 
+    /* Origine des rotations du nœud ou de la sélection, dans son propre calque posé à chaque
+       image sur la boîte des poignées (voir placer_origine), derrière les cadres, les points des
+       formes et les poignées : un rond barré d une croix, de la couleur du cadre, dans une zone
+       plus large qui se saisit pour la glisser (voir saisir_origine) */
+    .page-atelier .origine-atelier {
+        position: absolute;
+        z-index: 1;
+        pointer-events: none;
+    }
+
+    .page-atelier .poignee-origine {
+        position: absolute;
+        left: var(--origine-x, 50%);
+        top: var(--origine-y, 50%);
+        width: 1.5rem;
+        height: 1.5rem;
+        translate: -50% -50%;
+        cursor: var(--curseur-deplacement, move);
+    }
+
+    .page-atelier .poignee-origine::before {
+        content: "";
+        position: absolute;
+        inset: 0.375rem;
+        border: 0.125rem solid var(--c-cadre, var(--c-vif));
+        border-radius: 50%;
+        background:
+            linear-gradient(var(--c-cadre, var(--c-vif)), var(--c-cadre, var(--c-vif))) center / 0.125rem 100% no-repeat,
+            linear-gradient(var(--c-cadre, var(--c-vif)), var(--c-cadre, var(--c-vif))) center / 100% 0.125rem no-repeat,
+            var(--c-theme);
+        opacity: 0;
+        transition: opacity var(--d-animation), border-color var(--d-animation);
+    }
+
+    .page-atelier .toile-atelier:not(.outil-trace) .origine-atelier.visible > .poignee-origine {
+        pointer-events: auto;
+    }
+
+    .page-atelier .toile-atelier:not(.outil-trace) .origine-atelier.visible > .poignee-origine::before {
+        opacity: 1;
+    }
+
+    .page-atelier .toile-atelier.glisser-origine,
+    .page-atelier .toile-atelier.glisser-origine * {
+        cursor: var(--curseur-deplacement, move) !important;
+        user-select: none;
+    }
+
     /* Dans le mode d édition d une forme, les poignées entourent exactement les points choisis
        (voir boite_groupe_forme), avec leur cadre (.cadre-groupe), au-dessus des traits et des
        points de la forme (.edition-forme) */
@@ -1655,7 +1703,7 @@
         const ids       = $selection_edition?.document === $document_atelier ? $selection_edition.ids : []
         const seul      = ids.length === 1 && ids[0] !== 'root' ? ids[0] : null
         const toile     = ids.every(autre => autre === 'root')
-            && !evenement.target.closest?.('.noeud.en-edition:not([data-id="root"]), .nom-boite, .commandes-plan, .poignees-atelier, [data-objet-plan]')
+            && !evenement.target.closest?.('.noeud.en-edition:not([data-id="root"]), .nom-boite, .commandes-plan, .poignees-atelier, .origine-atelier, [data-objet-plan]')
         const id        = toile ? 'root' : seul
         dernier_clic    = id && $outil_atelier === 'selection' && !edition
             ? { id, temps: performance.now(), x: evenement.clientX, y: evenement.clientY, edition: edition_appui }
@@ -4003,7 +4051,8 @@
     // choisis) sont entourés d un cadre : celui de leur rectangle à l écran, droit, à la place
     // des poignées de la forme, ses côtés et ses coins les étirant (voir
     // saisir_etirement_forme). Autour de chacun de ses coins, une zone de rotation : les points
-    // choisis tournent autour du centre du rectangle (Maj : par pas de 15°, aimant : au degré),
+    // choisis tournent autour de l origine de la sélection (voir cible_origine ; Maj : par pas
+    // de 15°, aimant : au degré),
     // avec les poignées de leurs traits, et le cadre avec eux. Comme pour le glisser des points,
     // la boîte de la forme ne s ajuste qu au relâchement, et tout le geste ne fait qu une
     // modification annulable
@@ -4016,21 +4065,38 @@
             return edition.rotation.boite
         if (!edition || $sous_outil_forme !== 'selection' || edition.glisser || edition.zone || edition.tirage)
             return null
-        const element = element_toile(edition.id)
-        if (!element)
-            return null
         const { points } = lire_forme(edition.document, edition.id)
         const choisis = [ ...points_choisis() ].filter(cle => points.has(cle))
         // Pas de cadre pour un seul trait choisi (ses deux bouts le sont avec lui)
         const seul    = edition.traits.size === 1 && choisis.length === 2 && [ ...edition.traits ][0].split(' ').every(cle => choisis.includes(cle))
-        const ecrans  = choisis.map(cle => ecran_forme(element, points.get(cle)))
-        if (ecrans.length < 2 || seul)
+        return seul ? null : rectangle_choisis()
+    }
+
+    // Rectangle droit des points choisis à l écran (au moins deux), comme une boîte, ou null
+    const rectangle_choisis = () =>
+    {
+        const element = edition && element_toile(edition.id)
+        if (!element)
             return null
-        const gauche = Math.min(...ecrans.map(point => point.x))
-        const droite = Math.max(...ecrans.map(point => point.x))
-        const haut   = Math.min(...ecrans.map(point => point.y))
-        const bas    = Math.max(...ecrans.map(point => point.y))
+        const { points } = lire_forme(edition.document, edition.id)
+        const ecrans = [ ...points_choisis() ].filter(cle => points.has(cle)).map(cle => ecran_forme(element, points.get(cle)))
+        if (ecrans.length < 2)
+            return null
+        const { gauche, haut, droite, bas } = rect_points(ecrans)
         return { x: (gauche + droite) / 2, y: (haut + bas) / 2, largeur: droite - gauche, hauteur: bas - haut, angle: 0 }
+    }
+
+    // Les points d un état de départ (voir depart_rotation), tournés de degres autour de centre
+    // (repère de la forme) : l origine de la sélection reste au point de l écran pivot
+    const ancrer_origine_forme = (element, depart, centre, degres, pivot) =>
+    {
+        const radians = degres * Math.PI / 180
+        const ecrans  = [ ...depart.points.values() ].map(point =>
+        {
+            const place = tourner(point.x - centre.x, point.y - centre.y, radians)
+            return ecran_forme(element, { x: centre.x + place.x, y: centre.y + place.y })
+        })
+        return ecrans.length > 1 ? ancrer_origine(cible_origine(), rect_points(ecrans), pivot) : null
     }
 
     const saisir_rotation_forme = (evenement) =>
@@ -4044,13 +4110,16 @@
         evenement.stopPropagation()
         const { document, id } = edition
         const { points: tournent, traits } = depart_rotation(document, id)
+        const pivot = point_origine(boite, parts_origine(cible_origine()))
         edition.rotation = {
             poignee      : decrire_poignee(poignee),
             pointeur     : evenement.pointerId,
             depart       : boite,
             boite,
-            centre       : point_boite(element, boite.x, boite.y),
-            angle_depart : Math.atan2(evenement.clientY - boite.y, evenement.clientX - boite.x),
+            pivot,
+            degres       : 0,
+            centre       : point_boite(element, pivot.x, pivot.y),
+            angle_depart : Math.atan2(evenement.clientY - pivot.y, evenement.clientX - pivot.x),
             points       : tournent,
             traits,
             capture      : document.undo_manager.captureTimeout,
@@ -4071,11 +4140,13 @@
         if (!rotation || evenement.pointerId !== rotation.pointeur)
             return
         rotation.dernier = { pointerId: evenement.pointerId, clientX: evenement.clientX, clientY: evenement.clientY }
-        const { depart, centre } = rotation
-        const angle = Math.atan2(evenement.clientY - depart.y, evenement.clientX - depart.x)
+        const { depart, centre, pivot } = rotation
+        const angle = Math.atan2(evenement.clientY - pivot.y, evenement.clientX - pivot.x)
         let degres  = (angle - rotation.angle_depart) * 180 / Math.PI
         degres = evenement.shiftKey ? Math.round(degres / 15) * 15 : grille(degres)
-        rotation.boite = { ...depart, angle: degres }
+        const milieu = tourner(depart.x - pivot.x, depart.y - pivot.y, degres * Math.PI / 180)
+        rotation.boite  = { ...depart, x: pivot.x + milieu.x, y: pivot.y + milieu.y, angle: degres }
+        rotation.degres = degres
         const { document, id } = edition
         document.doc.transact(() => ecrire_rotation_points(document, id, rotation, centre, degres))
     }
@@ -4124,7 +4195,8 @@
     // ─── Étirement des points choisis ────────────────────────────────────────
 
     // Un côté ou un coin de leur cadre étire les points choisis depuis le côté ou le coin
-    // opposé, fixe (Maj, par un coin : proportions gardées), le côté ou le coin tiré calé par
+    // opposé, fixe, ou avec Alt depuis l origine de la sélection (voir cible_origine) ; Maj,
+    // par un coin : proportions gardées ; le côté ou le coin tiré calé par
     // l aimant, et passé au-delà, les retourne :
     // chacun garde sa place dans le cadre, à l écran, avec les poignées des traits dont les
     // deux bouts s étirent. Comme pour leur rotation, la boîte de la forme ne s ajuste qu au
@@ -4161,6 +4233,7 @@
             depart   : { x: evenement.clientX, y: evenement.clientY },
             sx, sy,
             fixe     : { x: boite.x - sx * boite.largeur / 2, y: boite.y - sy * boite.hauteur / 2 },
+            origine  : point_origine(boite, parts_origine(cible_origine())),
             tire     : { x: boite.x + sx * boite.largeur / 2, y: boite.y + sy * boite.hauteur / 2 },
             points   : etirent,
             traits,
@@ -4182,8 +4255,9 @@
         const element   = etirement && element_toile(edition.id)
         if (!element || evenement.pointerId !== etirement.pointeur)
             return
-        etirement.dernier = { pointerId: evenement.pointerId, clientX: evenement.clientX, clientY: evenement.clientY, shiftKey: evenement.shiftKey }
-        const { fixe, tire, depart, sx, sy } = etirement
+        etirement.dernier = { pointerId: evenement.pointerId, clientX: evenement.clientX, clientY: evenement.clientY, shiftKey: evenement.shiftKey, altKey: evenement.altKey }
+        const { tire, depart, sx, sy } = etirement
+        const fixe = evenement.altKey ? etirement.origine : etirement.fixe
         // Le côté ou le coin tiré se cale sur la demi-unité de la toile, comme les points (voir
         // caler)
         const plan  = element.closest('.plan-infini')
@@ -4234,8 +4308,13 @@
     const suivre_maj_etirement = (evenement) =>
     {
         const dernier = edition?.etirement?.dernier
-        if (evenement.key === 'Shift' && dernier)
-            etirer_points_forme({ ...dernier, shiftKey: evenement.type === 'keydown' })
+        const touche  = TOUCHES_GESTE[evenement.key]
+        if (!touche || !edition?.etirement)
+            return
+        // Alt seule ouvrirait le menu du navigateur
+        evenement.preventDefault()
+        if (dernier)
+            etirer_points_forme({ ...dernier, [touche]: evenement.type === 'keydown' })
     }
 
     // Relâché : les points étirés qui tombent sur d autres ne font qu un avec eux, et la boîte
@@ -4288,6 +4367,10 @@
         window.document.querySelector('.toile-atelier')?.classList.remove('deplacement-noeud', 'geste-poignee')
         edition.rotation = null
         const { document, id } = edition
+        const element    = element_toile(id)
+        const changement = rotation.degres && element
+            ? ancrer_origine_forme(element, rotation, rotation.centre, rotation.degres, rotation.pivot)
+            : null
         if (rotation.dernier && !document.closed && document.resolve().nodes.has(id))
             document.doc.transact(() =>
             {
@@ -4298,6 +4381,7 @@
             })
         document.undo_manager.captureTimeout = rotation.capture
         conclure_changements(rotation.suivi)
+        noter_origine_document(document, rotation.suivi, changement)
     }
 
     // Zone de sélection des points : glisser à côté de la forme trace une zone (comme celle des
@@ -4861,7 +4945,7 @@
     let etirement_groupe = null
 
     // Angle saisi dans la rubrique Position (au moins deux points choisis) : les points choisis
-    // tournent de lui autour du centre de leur rectangle, comme par les zones de rotation de
+    // tournent de lui autour de l origine de la sélection, comme par les zones de rotation de
     // leur cadre, le champ revenant à 0. Pendant le glissement de la valeur, chaque pas tourne
     // depuis l état du départ, et la forme ne s ajuste qu à la fin
     let rotation_groupe = null
@@ -4869,7 +4953,7 @@
     const tourner_groupe_forme = (degres) =>
     {
         const element = edition && element_toile(edition.id)
-        const boite   = boite_groupe_forme()
+        const boite   = rectangle_choisis()
         if (!element || !boite)
             return
         const { document, id } = edition
@@ -4877,7 +4961,15 @@
         const champ  = () => window.document.querySelector('input[name="reglage-rotation_selection"]')
         if (!glisse || rotation_groupe?.edition !== edition)
         {
-            rotation_groupe = { edition, centre: point_boite(element, boite.x, boite.y), ...depart_rotation(document, id) }
+            const pivot = point_origine(boite, parts_origine(cible_origine()))
+            rotation_groupe = {
+                edition,
+                pivot,
+                centre : point_boite(element, pivot.x, pivot.y),
+                avant  : parts_origine(cible_origine()),
+                suivi  : { pile: document.undo_manager.undoStack.length },
+                ...depart_rotation(document, id)
+            }
             if (glisse)
             {
                 const etat  = rotation_groupe
@@ -4892,16 +4984,21 @@
                         champ().value = '0'
                     if (edition === etat.edition && !document.closed && document.resolve().nodes.has(id))
                         modifier_forme(() => {})
+                    noter_origine_document(document, etat.suivi, etat.changement)
                 }
                 window.addEventListener('pointerup', finir, true)
                 window.addEventListener('pointercancel', finir, true)
             }
         }
-        const etat = rotation_groupe
+        const etat       = rotation_groupe
+        const changement = ancrer_origine_forme(element, etat, etat.centre, degres, etat.pivot)
+        etat.changement  = changement && { ...changement, avant: etat.avant }
         if (glisse)
             return document.doc.transact(() => ecrire_rotation_points(document, id, etat, etat.centre, degres))
         rotation_groupe = null
+        document.undo_manager.stopCapturing()
         modifier_forme((document, id) => ecrire_rotation_points(document, id, etat, etat.centre, degres))
+        noter_origine_document(document, etat.suivi, etat.changement)
         if (champ())
             champ().value = '0'
     }
@@ -5304,8 +5401,7 @@
         while (annulation.undoStack.length > pile)
             annulation.undo()
         annulation.clear(false, true)
-        $annulable_atelier     = document.can_undo()
-        $retablissable_atelier = document.can_redo()
+        montrer_historique(document)
     }
 
 
@@ -5768,6 +5864,10 @@
     // sans se caler. Nul si ce nœud ne serait
     // pas positionné à l arrivée. etat : celui du déplacement (déjà fini au relâchement)
     const centieme = (valeur) => Math.round(valeur * 100) / 100
+
+    // Coordonnée d un nœud tourné autour de son origine, au dix-millième : sans les restes des
+    // calculs en virgule flottante
+    const dix_millieme = (valeur) => Math.round(valeur * 10000) / 10000
 
     const calage_deplacement = (document, plan, conteneur, x, y, etat = deplacement) =>
     {
@@ -6233,6 +6333,8 @@
     // hauteur (agrandies de marge) et son angle, en pixels et en degrés de l écran. Droite ou
     // d un quart de tour, ses bords tombent sur les pixels de l écran : sinon un contour fin,
     // à cheval sur deux pixels, s étalerait sur un de plus, à demi teinté, et paraîtrait épais
+    const boites_posees = new WeakMap()
+
     const poser_calque = (calque, x, y, largeur, hauteur, angle, marge) =>
     {
         const base  = calque.parentElement.getBoundingClientRect()
@@ -6254,6 +6356,7 @@
             l = tourne ? bas - haut : droite - gauche
             h = tourne ? droite - gauche : bas - haut
         }
+        boites_posees.set(calque, { x, y, largeur: l, hauteur: h, angle })
         Object.assign(calque.style, {
             left      : `${x - base.left}px`,
             top       : `${y - base.top}px`,
@@ -7234,13 +7337,360 @@
         contexte.setTransform(1, 0, 0, 1, 0, 0)
     }
 
+    // ─── Origine des sélections ──────────────────────────────────────────────
+
+    // Une sélection (plusieurs nœuds de la toile, ou au moins deux points choisis dans le mode
+    // d édition d une forme) a son origine, comme un nœud (voir $origine_noeud), en parts de son
+    // rectangle droit à l écran, gardée seulement tant qu elle reste la même : { porteur (son
+    // document, ou l édition de la forme), clef, x, y }. Elle tourne autour d elle, qui reste à
+    // sa place dans la toile (le rectangle de la sélection tournée change : sa part y est
+    // recalculée). $origine_selection la montre dans les réglages : { x, y (en pixels du
+    // document, depuis le coin en haut à gauche de la sélection), parts, largeur, hauteur },
+    // null sans sélection de ce genre
+    let origine_selection = null
+    $origine_selection    = null
+
+    const cible_origine = () =>
+    {
+        if (edition)
+        {
+            if ($sous_outil_forme !== 'selection')
+                return null
+            const { points } = lire_forme(edition.document, edition.id)
+            const cles = [ ...points_choisis() ].filter(cle => points.has(cle)).sort()
+            return cles.length > 1 ? { porteur: edition, clef: cles.join(' ') } : null
+        }
+        const { document, ids = [] } = $selection_edition ?? {}
+        return document && document === $document_atelier && ids.length > 1 ? { porteur: document, clef: [ ...ids ].sort().join(' ') } : null
+    }
+
+    const parts_origine = (cible) =>
+        cible && origine_selection?.porteur === cible.porteur && origine_selection.clef === cible.clef
+            ? { x: origine_selection.x, y: origine_selection.y }
+            : { x: 0.5, y: 0.5 }
+
+    // Origine d une boîte de l écran ({ x, y } son centre, largeur, hauteur, droite) en ces parts
+    const point_origine = (boite, parts) => ({ x: boite.x + (parts.x - 0.5) * boite.largeur, y: boite.y + (parts.y - 0.5) * boite.hauteur })
+
+    // Après une rotation, l origine reste au point de l écran pivot : ses parts dans le nouveau
+    // rectangle de la sélection ({ gauche, haut, droite, bas }), gardées sur un axe nul. Renvoie
+    // le changement (voir noter_origine_document), ou null
+    const ancrer_origine = (cible, rect, pivot) =>
+    {
+        if (!cible)
+            return null
+        const avant   = parts_origine(cible)
+        const largeur = rect.droite - rect.gauche
+        const hauteur = rect.bas - rect.haut
+        const apres   = {
+            x : largeur >= 0.5 ? (pivot.x - rect.gauche) / largeur : avant.x,
+            y : hauteur >= 0.5 ? (pivot.y - rect.haut) / hauteur : avant.y
+        }
+        origine_selection = { ...cible, ...apres }
+        return { cible, avant, apres }
+    }
+
+    // ─── Historique de l origine des sélections ──────────────────────────────
+
+    // L origine d une sélection n est pas dans le document : ses changements ont leur propre
+    // historique, mêlé à celui du document dans l ordre où ils ont été faits (voir
+    // faire_historique). Par document, les changements à annuler et à rétablir, chacun avec la
+    // longueur de la pile du document (pile) quand il y est entré : il passe avant elle tant
+    // qu elle n a pas grandi depuis. Un changement { cible, choix (les nœuds sélectionnés, ou
+    // les points, les traits et les surfaces choisis), avant, apres } est annulé ou rétabli avec
+    // sa sélection, remise en place (sinon, il est oublié). Une nouvelle modification du
+    // document, ou un nouveau changement, vide ce qui reste à rétablir, comme dans le document
+    const historiques_origine = new WeakMap()
+
+    const historique_origine = (document) =>
+    {
+        if (historiques_origine.has(document))
+            return historiques_origine.get(document)
+        const historique = { annuler: [], refaire: [] }
+        const annulation = document.undo_manager
+        const nouvelle   = () =>
+        {
+            if (!annulation.undoing && !annulation.redoing)
+                historique.refaire.length = 0
+        }
+        annulation.on('stack-item-added', nouvelle)
+        annulation.on('stack-item-updated', nouvelle)
+        annulation.on('stack-cleared', ({ redoStackCleared }) =>
+        {
+            if (redoStackCleared)
+                historique.refaire.length = 0
+        })
+        historiques_origine.set(document, historique)
+        return historique
+    }
+
+    $peut_annuler_atelier  = (document) => document.can_undo() || !!historiques_origine.get(document)?.annuler.length
+    $peut_retablir_atelier = (document) => document.can_redo() || !!historiques_origine.get(document)?.refaire.length
+
+    const montrer_historique = (document) =>
+    {
+        $annulable_atelier     = $peut_annuler_atelier(document)
+        $retablissable_atelier = $peut_retablir_atelier(document)
+    }
+
+    const choix_origine = (cible) => cible.porteur === edition
+        ? { points: [ ...edition.points ], traits: [ ...edition.traits ], surfaces: [ ...edition.surfaces ] }
+        : { ids: [ ...($selection_edition?.ids ?? []) ] }
+
+    // Un changement de l origine de la sélection actuelle (de avant à ses parts actuelles) ;
+    // pendant le glissement d une valeur des réglages, le dernier est prolongé
+    const noter_origine = (cible, avant) =>
+    {
+        const document = $document_atelier
+        const apres    = parts_origine(cible)
+        if (!document || (avant.x === apres.x && avant.y === apres.y))
+            return
+        const historique = historique_origine(document)
+        const annulation = document.undo_manager
+        const dernier    = historique.annuler.at(-1)
+        const glisse     = window.document.documentElement.classList.contains('glissement-valeur')
+        if (glisse && dernier?.glisse && dernier.cible.porteur === cible.porteur && dernier.cible.clef === cible.clef && dernier.pile >= annulation.undoStack.length)
+        {
+            dernier.apres = apres
+            return
+        }
+        annulation.stopCapturing()
+        annulation.clear(false, true)
+        historique.refaire.length = 0
+        const changement = { cible, choix: choix_origine(cible), avant, apres, glisse, pile: annulation.undoStack.length }
+        historique.annuler.push(changement)
+        montrer_historique(document)
+        if (!glisse)
+            return
+        const finir = () =>
+        {
+            changement.glisse = false
+            window.removeEventListener('pointerup', finir, true)
+            window.removeEventListener('pointercancel', finir, true)
+        }
+        window.addEventListener('pointerup', finir, true)
+        window.addEventListener('pointercancel', finir, true)
+    }
+
+    // Changement recalé par une modification du document (une rotation) : porté par sa dernière
+    // entrée annulable, il en suit l annulation et le rétablissement (voir faire_historique)
+    const noter_origine_document = (document, suivi, changement) =>
+    {
+        const entree = document.undo_manager.undoStack.at(-1)
+        if (changement && entree && document.undo_manager.undoStack.length > suivi.pile)
+            entree.meta.set('origine', changement)
+    }
+
+    // Remet en place la sélection d un changement, puis ces parts ; false si elle n existe plus
+    const retablir_origine = (document, { cible, choix }, parts) =>
+    {
+        if (cible.porteur === document)
+        {
+            const noeuds = document.doc.getMap('nodes')
+            if (edition || !choix.ids.length || !choix.ids.every(id => noeuds.has(id)))
+                return false
+            if ([ ...choix.ids ].sort().join(' ') !== [ ...($selection_edition?.ids ?? []) ].sort().join(' '))
+                $selectionner_noeuds(document, choix.ids, choix.ids[0])
+        }
+        else if (cible.porteur === edition && edition.document === document)
+        {
+            edition.points   = new Set(choix.points)
+            edition.traits   = new Set(choix.traits)
+            edition.surfaces = new Set(choix.surfaces)
+        }
+        else
+            return false
+        origine_selection = { ...cible, ...parts }
+        montrer_origine_selection()
+        return true
+    }
+
+    // Annule ou rétablit le dernier changement de l origine s il est plus récent que la dernière
+    // modification du document : true s il l a fait (ceux qui ne peuvent plus l être sont oubliés)
+    const historique_origine_avant = (document, faire) =>
+    {
+        const historique = historiques_origine.get(document)
+        const annulation = document.undo_manager
+        const [ depart, arrivee ] = faire === 'undo' ? [ historique?.annuler, historique?.refaire ] : [ historique?.refaire, historique?.annuler ]
+        const [ pile, autre ]     = faire === 'undo' ? [ annulation.undoStack, annulation.redoStack ] : [ annulation.redoStack, annulation.undoStack ]
+        while (depart?.length && depart.at(-1).pile >= pile.length)
+        {
+            const changement = depart.pop()
+            if (!retablir_origine(document, changement, faire === 'undo' ? changement.avant : changement.apres))
+                continue
+            changement.pile = autre.length
+            arrivee.push(changement)
+            montrer_historique(document)
+            return true
+        }
+        montrer_historique(document)
+        return false
+    }
+
+    const rect_points = (points) => ({
+        gauche : Math.min(...points.map(point => point.x)),
+        haut   : Math.min(...points.map(point => point.y)),
+        droite : Math.max(...points.map(point => point.x)),
+        bas    : Math.max(...points.map(point => point.y))
+    })
+
+    // Parts saisies dans les réglages (rubrique Origine de la sélection), ou au glisser de
+    // l origine (noter : false, le geste n étant noté qu à la fin)
+    $placer_origine_selection = (x, y, noter = true) =>
+    {
+        const cible = cible_origine()
+        if (cible && Number.isFinite(x) && Number.isFinite(y))
+        {
+            const avant = parts_origine(cible)
+            origine_selection = { ...cible, x, y }
+            if (noter)
+                noter_origine(cible, avant)
+        }
+        montrer_origine_selection()
+    }
+
+    // À chaque image, et réécrite seulement si elle change
+    const montrer_origine_selection = () =>
+    {
+        const cible      = cible_origine()
+        const dimensions = !cible ? null : edition ? $groupe_forme : dimensions_selection(selection_toile())
+        const parts      = parts_origine(cible)
+        const valeur     = dimensions ? {
+            x       : centieme(parts.x * dimensions.largeur),
+            y       : centieme(parts.y * dimensions.hauteur),
+            parts,
+            largeur : centieme(dimensions.largeur),
+            hauteur : centieme(dimensions.hauteur)
+        } : null
+        if (JSON.stringify(valeur) !== JSON.stringify($origine_selection))
+            $origine_selection = valeur
+    }
+
+    // Calque de l origine, posé sur la boîte des poignées (qui suit le nœud ou la sélection) tant
+    // qu elles sont montrées, la marque en parts de cette boîte
+    let calque_origine = null
+
+    const placer_origine = (selection, groupe) =>
+    {
+        const marque = calque_origine?.firstElementChild
+        if (!marque)
+            return
+        const parts = edition ? (groupe ? parts_origine(cible_origine()) : null)
+            : selection?.multiple ? parts_origine(cible_origine())
+            : selection ? $origine_noeud(selection.document, selection.id, $taille_noeud(selection.element))
+            : null
+        const boite   = poignees ? boites_posees.get(poignees) : null
+        const visible = !!parts && !!boite && poignees.classList.contains('visible')
+        calque_origine.classList.toggle('visible', visible)
+        if (!visible)
+            return
+        poser_calque(calque_origine, boite.x, boite.y, boite.largeur, boite.hauteur, boite.angle, '0px')
+        poser_variable(marque, '--origine-x', `${parts.x * 100}%`)
+        poser_variable(marque, '--origine-y', `${parts.y * 100}%`)
+    }
+
+    // Glisser l origine : celle du nœud sélectionné s écrit dans son document (tout le geste en
+    // une modification annulable), celle d une sélection reste dans l atelier (voir
+    // cible_origine). Elle suit le pointeur dans la boîte des poignées, même au-delà ; avec
+    // l aimant, elle se cale sur les coins, les milieux des côtés et le centre à moins de
+    // CALAGE_ORIGINE pixels de l écran, sinon sur les pixels du document
+    const CALAGE_ORIGINE = 8
+    let glisse_origine   = null
+
+    const saisir_origine = (evenement) =>
+    {
+        if (!evenement.target.closest?.('.origine-atelier.visible > .poignee-origine'))
+            return
+        evenement.preventDefault()
+        evenement.stopImmediatePropagation()
+        const document  = $document_atelier
+        const selection = selection_toile()
+        const cible     = cible_origine()
+        const noeud     = !cible && !edition && selection && !selection.multiple ? selection : null
+        if (evenement.button !== 0 || !evenement.isPrimary || !document || (!cible && !noeud) || geste || edition?.rotation || edition?.etirement || glisse_origine)
+            return
+        glisse_origine = {
+            pointeur : evenement.pointerId,
+            document,
+            cible,
+            noeud,
+            avant    : cible ? parts_origine(cible) : null,
+            suivi    : noeud ? suivre_changements(document) : null,
+            capture  : document.undo_manager.captureTimeout
+        }
+        if (noeud)
+            document.undo_manager.captureTimeout = Infinity
+        window.document.querySelector('.toile-atelier')?.classList.add('glisser-origine')
+        window.addEventListener('pointermove', glisser_origine)
+        window.addEventListener('pointerup', finir_glisser_origine)
+        window.addEventListener('pointercancel', finir_glisser_origine)
+    }
+
+    const glisser_origine = (evenement) =>
+    {
+        const glisse = glisse_origine
+        const boite  = calque_origine && boites_posees.get(calque_origine)
+        if (!glisse || evenement.pointerId !== glisse.pointeur || !boite)
+            return
+        const { document, cible, noeud } = glisse
+        if (noeud && !document.resolve().nodes.has(noeud.id))
+            return finir_glisser_origine()
+        const taille    = noeud
+            ? (noeud.element.isConnected ? $taille_noeud(noeud.element) : null)
+            : $origine_selection ? { largeur: $origine_selection.largeur, hauteur: $origine_selection.hauteur } : null
+        if (!taille)
+            return
+        const actuelles = noeud ? $origine_noeud(document, noeud.id, taille) : parts_origine(cible)
+        const radians = boite.angle * Math.PI / 180
+        const local   = tourner(evenement.clientX - boite.x, evenement.clientY - boite.y, -radians)
+        // Sur un axe nul, l origine garde sa part
+        const part = (valeur, cote, mesure, actuelle) => cote >= 0.5 && mesure > 0 ? grille((valeur / cote + 0.5) * mesure) / mesure : actuelle
+        let parts = {
+            x : part(local.x, boite.largeur, taille.largeur, actuelles.x),
+            y : part(local.y, boite.hauteur, taille.hauteur, actuelles.y)
+        }
+        if (aimante())
+        {
+            const proche = [ 0, 0.5, 1 ].flatMap(y => [ 0, 0.5, 1 ].map(x => ({ x, y })))
+                .map(repere => ({ repere, distance: Math.hypot(local.x - (repere.x - 0.5) * boite.largeur, local.y - (repere.y - 0.5) * boite.hauteur) }))
+                .sort((a, b) => a.distance - b.distance)[0]
+            if (proche.distance < CALAGE_ORIGINE)
+                parts = {
+                    x : boite.largeur >= 0.5 ? proche.repere.x : parts.x,
+                    y : boite.hauteur >= 0.5 ? proche.repere.y : parts.y
+                }
+        }
+        if (!noeud)
+            return $placer_origine_selection(parts.x, parts.y, false)
+        const carte = document.doc.getMap('nodes').get(noeud.id)
+        document.doc.transact(() => $ecrire_reglages(carte, $reglages_origine(document, noeud.id, parts, taille)))
+    }
+
+    const finir_glisser_origine = (evenement) =>
+    {
+        const glisse = glisse_origine
+        if (!glisse || (evenement && evenement.pointerId !== glisse.pointeur))
+            return
+        glisse_origine = null
+        window.removeEventListener('pointermove', glisser_origine)
+        window.removeEventListener('pointerup', finir_glisser_origine)
+        window.removeEventListener('pointercancel', finir_glisser_origine)
+        window.document.querySelector('.toile-atelier')?.classList.remove('glisser-origine')
+        if (!glisse.noeud)
+            return noter_origine(glisse.cible, glisse.avant)
+        glisse.document.undo_manager.captureTimeout = glisse.capture
+        conclure_changements(glisse.suivi)
+    }
+
     // ─── Poignées : taille et rotation ───────────────────────────────────────
 
     // Le nœud sélectionné dans la toile porte des poignées, placées à chaque image sur son
     // élément (zoom, déplacement, modifications d autres, texte qui s allonge). Un coin change sa
     // taille (fixe désormais), le coin opposé restant en place, rotation comprise ; un côté, la
-    // seule taille sur son axe, le côté opposé restant en place ; Maj garde ses proportions.
-    // Autour d un coin, on le tourne autour de son centre ; Maj par pas de 15°. Les
+    // seule taille sur son axe, le côté opposé restant en place ; avec Alt, c est son origine
+    // qui reste en place (voir $origine_noeud) ; Maj garde ses proportions.
+    // Autour d un coin, on le tourne autour de son origine (voir $origine_noeud), qui ne bouge
+    // pas s il est positionné (dans le flux, il tourne sur place) ; Maj par pas de 15°. Les
     // modifications d un même geste s annulent d un coup
     let poignees = null
     let boucle   = null
@@ -7248,6 +7698,10 @@
 
     // Sens de chaque coin et de chaque côté sur les deux axes (0 : axe inchangé)
     const COINS = { nw: [ -1, -1 ], ne: [ 1, -1 ], se: [ 1, 1 ], sw: [ -1, 1 ] }
+
+    // Touches qui changent un geste en cours (Maj : proportions ou pas de 15° ; Alt : depuis
+    // l origine), qui reprend alors son dernier mouvement
+    const TOUCHES_GESTE = { Shift: 'shiftKey', Alt: 'altKey' }
     const COTES = { n: [ 0, -1 ], e: [ 1, 0 ], s: [ 0, 1 ], w: [ -1, 0 ] }
 
     // Sélection dans la toile affichée : son nœud principal (id, element) et tous ses nœuds
@@ -7331,6 +7785,8 @@
                 placer_selection(poignees, noeuds_glisses() ? null : selection)
         }
         orienter_curseurs(selection, groupe)
+        placer_origine(selection, groupe)
+        montrer_origine_selection()
         placer_autres()
     }
 
@@ -7471,11 +7927,25 @@
             sx, sy, largeur, hauteur, angle, radians,
             radians_ecran : angle_ecran(document, element) * Math.PI / 180,
             fixe          : { x: x0 + largeur / 2 + decale.x, y: y0 + hauteur / 2 + decale.y },
+            // Parts du point fixe dans le nœud : coin ou milieu du côté opposé, ou son origine
+            ancres        : { opposee: { x: (1 - sx) / 2, y: (1 - sy) / 2 }, origine: $origine_noeud(document, id, { largeur, hauteur }) },
+            // Ses enfants positionnés suivent leur ancrage (voir $recaler_enfants)
+            enfants       : $etat_ancrages(document, id),
+            depart_place  : { x: x0, y: y0 },
             centre        : { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 },
             // Une forme étire ses points et ses poignées depuis leur place au départ (voir
             // $etirer_forme)
             forme         : noeud?.type === 'forme' ? { ...$etat_forme(document, id), largeur, hauteur } : null,
             capture       : document.undo_manager.captureTimeout
+        }
+        if (geste.action === 'rotation')
+        {
+            const origine = $origine_noeud(document, id, { largeur, hauteur })
+            const zoom    = $echelle_ecran(element)
+            const ecart   = tourner((origine.x - 0.5) * largeur * zoom, (origine.y - 0.5) * hauteur * zoom, geste.radians_ecran)
+            geste.centre  = { x: geste.centre.x + ecart.x, y: geste.centre.y + ecart.y }
+            geste.origine = geste.positionne && (origine.x !== 0.5 || origine.y !== 0.5) ? origine : null
+            geste.place   = { x: x0, y: y0, rotation: angle }
         }
         geste.angle_depart = Math.atan2(evenement.clientY - geste.centre.y, evenement.clientX - geste.centre.x)
 
@@ -7496,7 +7966,7 @@
     }
 
     // Plusieurs nœuds : leur boîte s étire depuis le côté ou le coin opposé, fixe (Maj : ses
-    // proportions gardées), ou tourne autour de son centre. Chacun suit : sa taille (fixe
+    // proportions gardées), ou tourne autour de son origine (voir cible_origine). Chacun suit : sa taille (fixe
     // désormais) s étire comme elle, sur les axes qu il montre à l écran, ou il tourne d autant ;
     // positionné, son centre suit sa place dans la boîte. Tout se mesure à l écran
     const saisir_selection = (evenement, poignee, selection) =>
@@ -7512,6 +7982,7 @@
             const taille = $taille_noeud(element)
             const parent = document.resolve().nodes.get(id)?.parent
             const forme  = document.resolve().nodes.get(id)?.type === 'forme'
+            const echelle = $echelle_ecran(element)
             return {
                 id,
                 forme      : forme ? $etat_forme(document, id) : null,
@@ -7521,7 +7992,10 @@
                 largeur    : lire('largeur_mode') === 'fixe' ? lire('largeur') : taille.largeur,
                 hauteur    : lire('hauteur_mode') === 'fixe' ? lire('hauteur') : taille.hauteur,
                 angle      : lire('rotation') ?? 0,
-                quart      : quart(angle_ecran(document, element))
+                quart      : quart(angle_ecran(document, element)),
+                // Ses enfants positionnés suivent leur ancrage, sauf ceux de la sélection
+                enfants    : $etat_ancrages(document, id).filter(enfant => !selection.membres.some(membre => membre.id === enfant.id)),
+                ecran      : { largeur: taille.largeur * echelle, hauteur: taille.hauteur * echelle, angle: angle_ecran(document, element) }
             }
         })
         geste = {
@@ -7535,10 +8009,33 @@
             sx, sy,
             depart   : boite,
             fixe     : { x: boite.x - sx * boite.largeur / 2, y: boite.y - sy * boite.hauteur / 2 },
+            tire     : { x: boite.x + sx * boite.largeur / 2, y: boite.y + sy * boite.hauteur / 2 },
+            cible    : cible_origine(),
             capture  : document.undo_manager.captureTimeout
         }
-        geste.angle_depart = Math.atan2(evenement.clientY - boite.y, evenement.clientX - boite.x)
+        geste.pivot        = point_origine(boite, parts_origine(geste.cible))
+        geste.origine      = geste.pivot
+        geste.angle_depart = Math.atan2(evenement.clientY - geste.pivot.y, evenement.clientX - geste.pivot.x)
         commencer_geste(document)
+    }
+
+    // Rectangle droit à l écran de plusieurs nœuds tournés autour de l origine de leur sélection
+    // (ceux du flux, sur place), d après leur place au départ : la nouvelle place de leurs
+    // rectangles n est pas encore affichée au relâchement
+    const rect_selection_tournee = ({ membres, pivot, degres }) =>
+    {
+        const radians = degres * Math.PI / 180
+        const coins   = membres.flatMap(membre =>
+        {
+            const decale = tourner(membre.centre.x - pivot.x, membre.centre.y - pivot.y, radians)
+            const centre = membre.positionne ? { x: pivot.x + decale.x, y: pivot.y + decale.y } : membre.centre
+            const angle  = (membre.ecran.angle + degres) * Math.PI / 180
+            const [ cos, sin ] = [ Math.abs(Math.cos(angle)), Math.abs(Math.sin(angle)) ]
+            const ex = (membre.ecran.largeur * cos + membre.ecran.hauteur * sin) / 2
+            const ey = (membre.ecran.largeur * sin + membre.ecran.hauteur * cos) / 2
+            return [ { x: centre.x - ex, y: centre.y - ey }, { x: centre.x + ex, y: centre.y + ey } ]
+        })
+        return rect_points(coins)
     }
 
     // Coin en haut à gauche d un nœud dont le centre va en ce point de l écran, dans son parent
@@ -7555,11 +8052,14 @@
 
         if (geste.action === 'rotation')
         {
-            const angle = Math.atan2(evenement.clientY - depart.y, evenement.clientX - depart.x)
+            const { pivot } = geste
+            const angle = Math.atan2(evenement.clientY - pivot.y, evenement.clientX - pivot.x)
             let degres  = (angle - geste.angle_depart) * 180 / Math.PI
             degres = evenement.shiftKey ? Math.round(degres / 15) * 15 : grille(degres)
-            geste.boite = { ...depart, angle: degres }
             const radians = degres * Math.PI / 180
+            const centre  = tourner(depart.x - pivot.x, depart.y - pivot.y, radians)
+            geste.boite   = { ...depart, x: pivot.x + centre.x, y: pivot.y + centre.y, angle: degres }
+            geste.degres  = degres
             document.doc.transact(() =>
             {
                 for (const membre of membres)
@@ -7571,8 +8071,8 @@
                     rotation === 0 ? carte.delete('rotation') : carte.set('rotation', rotation)
                     if (!membre.positionne)
                         continue
-                    const decale = tourner(membre.centre.x - depart.x, membre.centre.y - depart.y, radians)
-                    const coin   = coin_pour_centre(membre, depart.x + decale.x, depart.y + decale.y, membre.largeur, membre.hauteur)
+                    const decale = tourner(membre.centre.x - pivot.x, membre.centre.y - pivot.y, radians)
+                    const coin   = coin_pour_centre(membre, pivot.x + decale.x, pivot.y + decale.y, membre.largeur, membre.hauteur)
                     carte.set('x', coin.x)
                     carte.set('y', coin.y)
                 }
@@ -7580,9 +8080,13 @@
             return
         }
 
-        const { sx, sy, fixe } = geste
-        let fx = sx && depart.largeur >= 1 ? (evenement.clientX - fixe.x) / (sx * depart.largeur) : 1
-        let fy = sy && depart.hauteur >= 1 ? (evenement.clientY - fixe.y) / (sy * depart.hauteur) : 1
+        // Depuis le côté ou le coin opposé, ou avec Alt depuis l origine de la sélection
+        const { sx, sy, tire } = geste
+        const fixe = evenement.altKey ? geste.origine : geste.fixe
+        const rapport = (axe, sens, mesure) =>
+            sens && mesure >= 1 && Math.abs(tire[axe] - fixe[axe]) > 0.01 ? (evenement[axe === 'x' ? 'clientX' : 'clientY'] - fixe[axe]) / (tire[axe] - fixe[axe]) : 1
+        let fx = rapport('x', sx, depart.largeur)
+        let fy = rapport('y', sy, depart.hauteur)
         if (evenement.shiftKey)
             fx = fy = !sx ? fy : !sy ? fx : Math.max(fx, fy)
         fx = Math.max(fx, 0.01)
@@ -7606,6 +8110,8 @@
                     $ecrire_reglages(carte, $taille_fixe('hauteur', hauteur))
                 if (membre.forme)
                     $etirer_forme(document, membre.id, ax ? largeur : membre.largeur, ay ? hauteur : membre.hauteur, membre.forme)
+                $recaler_enfants(document, membre.enfants, { largeur: membre.largeur, hauteur: membre.hauteur },
+                    { largeur: ax ? largeur : membre.largeur, hauteur: ay ? hauteur : membre.hauteur })
                 if (!membre.positionne)
                     continue
                 const coin = coin_pour_centre(membre,
@@ -7623,7 +8129,7 @@
         if (evenement.pointerId !== geste?.pointeur)
             return
         geste.maj     = evenement.shiftKey
-        geste.dernier = { pointerId: evenement.pointerId, clientX: evenement.clientX, clientY: evenement.clientY }
+        geste.dernier = { pointerId: evenement.pointerId, clientX: evenement.clientX, clientY: evenement.clientY, shiftKey: evenement.shiftKey, altKey: evenement.altKey }
         if (geste.multiple)
             return mouvement_selection(evenement)
         const { document, id } = geste
@@ -7637,26 +8143,48 @@
             let degres  = geste.angle + (angle - geste.angle_depart) * 180 / Math.PI
             degres = evenement.shiftKey ? Math.round(degres / 15) * 15 : grille(degres)
             degres = modulo(degres)
-            document.doc.transact(() => degres === 0 ? carte.delete('rotation') : carte.set('rotation', degres))
+            const place = geste.origine
+                ? $place_tournee(geste.place, geste.origine, { largeur: geste.largeur, hauteur: geste.hauteur }, degres)
+                : null
+            document.doc.transact(() =>
+            {
+                degres === 0 ? carte.delete('rotation') : carte.set('rotation', degres)
+                if (!place)
+                    return
+                carte.set('x', dix_millieme(place.x))
+                carte.set('y', dix_millieme(place.y))
+            })
             return
         }
 
         const { sx, sy, radians } = geste
+        const ancre = evenement.altKey ? geste.ancres.origine : geste.ancres.opposee
+        // Part de la taille entre le point fixe et le côté tiré (0 : l origine sur ce côté, qui
+        // ne s étire pas)
+        const part_x = sx > 0 ? 1 - ancre.x : ancre.x
+        const part_y = sy > 0 ? 1 - ancre.y : ancre.y
+        // Point fixe dans le parent, depuis la place et la taille du départ
+        const point_fixe = (largeur, hauteur, place) =>
+        {
+            const decale = tourner((ancre.x - 0.5) * largeur, (ancre.y - 0.5) * hauteur, radians)
+            return { x: place.x + largeur / 2 + decale.x, y: place.y + hauteur / 2 + decale.y }
+        }
+        const fixe = point_fixe(geste.largeur, geste.hauteur, geste.depart_place)
         let largeur, hauteur, place = null
         if (geste.positionne)
         {
-            // Pointeur dans le parent, ramené dans le repère du nœud depuis le coin fixe
+            // Pointeur dans le parent, ramené dans le repère du nœud depuis le point fixe
             const point = geste.parent ? point_boite(geste.parent, evenement.clientX, evenement.clientY) : point_plan(geste.plan, evenement.clientX, evenement.clientY)
-            const local = tourner(point.x - geste.fixe.x, point.y - geste.fixe.y, -radians)
-            largeur = sx ? sx * local.x : geste.largeur
-            hauteur = sy ? sy * local.y : geste.hauteur
+            const local = tourner(point.x - fixe.x, point.y - fixe.y, -radians)
+            largeur = sx && part_x > 0 ? sx * local.x / part_x : geste.largeur
+            hauteur = sy && part_y > 0 ? sy * local.y / part_y : geste.hauteur
         }
         else
         {
             const facteur = 1 / zoom_plan(geste.plan)
             const local   = tourner((evenement.clientX - geste.depart.x) * facteur, (evenement.clientY - geste.depart.y) * facteur, -geste.radians_ecran)
-            largeur = geste.largeur + sx * local.x
-            hauteur = geste.hauteur + sy * local.y
+            largeur = part_x > 0 ? geste.largeur + sx * local.x / part_x : geste.largeur
+            hauteur = part_y > 0 ? geste.hauteur + sy * local.y / part_y : geste.hauteur
         }
         // Maj garde les proportions : d après l axe du côté tiré, ou le plus agrandi pour un coin
         const proportions = evenement.shiftKey && geste.largeur > 0 && geste.hauteur > 0
@@ -7669,12 +8197,11 @@
         largeur = Math.max(1, grille(largeur))
         hauteur = Math.max(1, grille(hauteur))
 
-        // Le coin fixe (le milieu du côté opposé pour un côté) reste en place : nouveau centre,
-        // puis coin en haut à gauche sans rotation
+        // Le point fixe reste en place : nouveau centre, puis coin en haut à gauche sans rotation
         if (geste.positionne)
         {
-            const decale = tourner(sx * largeur / 2, sy * hauteur / 2, radians)
-            place = { x: grille(geste.fixe.x + decale.x - largeur / 2), y: grille(geste.fixe.y + decale.y - hauteur / 2) }
+            const decale = tourner((ancre.x - 0.5) * largeur, (ancre.y - 0.5) * hauteur, radians)
+            place = { x: grille(fixe.x - decale.x - largeur / 2), y: grille(fixe.y - decale.y - hauteur / 2) }
         }
         document.doc.transact(() =>
         {
@@ -7687,16 +8214,23 @@
                 carte.set('x', place.x)
                 carte.set('y', place.y)
             }
+            const apres = { largeur: sx || proportions ? largeur : geste.largeur, hauteur: sy || proportions ? hauteur : geste.hauteur }
             if (geste.forme)
-                $etirer_forme(document, id, sx || proportions ? largeur : geste.largeur, sy || proportions ? hauteur : geste.hauteur, geste.forme)
+                $etirer_forme(document, id, apres.largeur, apres.hauteur, geste.forme)
+            $recaler_enfants(document, geste.enfants, { largeur: geste.largeur, hauteur: geste.hauteur }, apres)
         })
     }
 
-    // Maj enfoncée ou relâchée sans bouger : le geste reprend le dernier mouvement
+    // Maj ou Alt enfoncée ou relâchée sans bouger : le geste reprend le dernier mouvement
     const suivre_maj_geste = (evenement) =>
     {
-        if (evenement.key === 'Shift' && geste?.dernier)
-            sur_mouvement_poignee({ ...geste.dernier, shiftKey: evenement.type === 'keydown' })
+        const touche = TOUCHES_GESTE[evenement.key]
+        if (!touche || !geste)
+            return
+        // Alt seule ouvrirait le menu du navigateur
+        evenement.preventDefault()
+        if (geste.dernier)
+            sur_mouvement_poignee({ ...geste.dernier, [touche]: evenement.type === 'keydown' })
     }
 
     const finir_geste = (evenement) =>
@@ -7709,10 +8243,14 @@
         window.removeEventListener('keydown', suivre_maj_geste)
         window.removeEventListener('keyup', suivre_maj_geste)
         window.document.querySelector('.toile-atelier')?.classList.remove('deplacement-noeud', 'geste-poignee')
+        const changement = geste?.multiple && geste.action === 'rotation' && geste.degres
+            ? ancrer_origine(geste.cible, rect_selection_tournee(geste), geste.pivot)
+            : null
         if (geste)
         {
             geste.document.undo_manager.captureTimeout = geste.capture
             conclure_changements(geste.suivi)
+            noter_origine_document(geste.document, geste.suivi, changement)
         }
         geste = null
     }
@@ -9106,8 +9644,12 @@
     const faire_historique = (possible, faire) =>
     {
         const document = $document_atelier
-        if (!document?.[possible]())
+        if (!document || historique_origine_avant(document, faire) || !document[possible]())
             return []
+        // L origine d une sélection recalée par la modification (voir noter_origine_document)
+        // suit son annulation ou son rétablissement
+        const annulation = document.undo_manager
+        const changement = (faire === 'undo' ? annulation.undoStack : annulation.redoStack).at(-1)?.meta.get('origine')
         const parents = new Map([ ...document.resolve().nodes.values() ].map(noeud => [ noeud.id, noeud.parent?.id ?? null ]))
         const touches = new Set()
         const noter   = (evenements) =>
@@ -9127,6 +9669,11 @@
         finally
         {
             carte.unobserveDeep(noter)
+        }
+        if (changement)
+        {
+            (faire === 'undo' ? annulation.redoStack : annulation.undoStack).at(-1)?.meta.set('origine', changement)
+            origine_selection = { ...changement.cible, ...(faire === 'undo' ? changement.avant : changement.apres) }
         }
 
         const noeuds = document.resolve().nodes
@@ -9739,6 +10286,7 @@
     {
         ecouter_autres($node)
         $node.addEventListener('vue-plan', sur_vue_plan)
+        $node.addEventListener('pointerdown', saisir_origine, { capture: true })
         $node.addEventListener('pointerdown', sur_appui_forme, { capture: true })
         $node.addEventListener('pointerdown', sur_appui_trace, { capture: true })
         $node.addEventListener('pointerdown', sur_appui_boite_selection, { capture: true })
@@ -9747,6 +10295,8 @@
         $node.addEventListener('pointerdown', sur_appui_zone)
         poignees = $node.querySelector('.poignees-atelier')
         poignees.addEventListener('wheel', relayer_molette, { passive: false })
+        calque_origine = $node.querySelector('.origine-atelier')
+        calque_origine.addEventListener('wheel', relayer_molette, { passive: false })
         canvas_guides = $node.querySelector('.guides-atelier')
         calque_forme  = $node.querySelector('.edition-forme')
         calque_courbes = $node.querySelector('.courbes-forme')
@@ -9797,6 +10347,8 @@
     $oublier_atelier = () =>
     {
         $groupe_forme           = null
+        $origine_selection      = null
+        origine_selection       = null
         $points_choisis_forme   = null
         $surfaces_choisies_forme = null
         window.removeEventListener('keydown', sur_touche_forme, true)
@@ -9851,6 +10403,9 @@
         oublier_presences()
         poignees?.removeEventListener('wheel', relayer_molette)
         poignees = null
+        finir_glisser_origine()
+        calque_origine?.removeEventListener('wheel', relayer_molette)
+        calque_origine = null
         canvas_guides   = null
         empreinte_guide = null
         arbre_retenu    = null
@@ -9913,6 +10468,8 @@ $ajout_selection = [$outil_atelier = ajout] ? :) : :(
                         plan-infini [$clef : "$anicroche_gestion.id/$toile_affichee.nom", $commandes : :(, $grille : :), $zone : $zone_visible_atelier, $fond : :(]
                             editeur-source [$toile_affichee, $atelier : :)]
                 <canvas .guides-atelier aria-hidden="true">
+                <div .origine-atelier data-garder-selection>
+                    <span .poignee-origine title="Origine des rotations">
                 <div .cadre-atelier .cadre-survol>
                 <div .cadre-atelier .cadre-depot>
                 <div .cadre-atelier .cadre-selection>

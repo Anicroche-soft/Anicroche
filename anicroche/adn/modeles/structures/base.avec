@@ -593,6 +593,177 @@
             || document.trame.read(document.doc, id, 'positionne') === true)
     }
 
+    // Ancrages : ce qu un nœud garde sur un axe quand la taille de son parent change, ou son
+    // origine quand la sienne change (voir app.adn d apicroche), ramené au sens : debut (gauche
+    // ou haut), fin (droite ou bas), deux (les deux bords : la taille change), centre ou echelle
+    const SENS_ANCRAGES = {
+        gauche : 'debut', haut : 'debut', droite : 'fin', bas : 'fin',
+        gauche_droite : 'deux', haut_bas : 'deux', centre : 'centre', echelle : 'echelle'
+    }
+    $sens_ancrage = (valeur, defaut = 'debut') => SENS_ANCRAGES[valeur] ?? defaut
+
+    // Origine d un nœud de cette taille ({ largeur, hauteur }, en pixels du document) : la part
+    // de sa largeur et de sa hauteur où elle se trouve, depuis son coin en haut à gauche avant
+    // sa rotation, son centre à défaut. origine_x et origine_y se lisent selon l ancrage de
+    // l origine sur leur axe : une part de la taille à l échelle, des pixels sinon (depuis le
+    // bord de début ou de fin, ou depuis le centre)
+    $origine_noeud = (document, id, taille) =>
+    {
+        const lire = (nom) => document.trame.read(document.doc, id, nom)
+        const part = (nom, ancrage, mesure) =>
+        {
+            const valeur = Number(lire(nom))
+            const sens   = $sens_ancrage(lire(ancrage), 'echelle')
+            if (!Number.isFinite(valeur))
+                return 0.5
+            if (sens === 'echelle')
+                return valeur
+            if (!(mesure > 0))
+                return 0.5
+            return sens === 'fin' ? 1 - valeur / mesure : sens === 'centre' ? 0.5 + valeur / mesure : valeur / mesure
+        }
+        return {
+            x : part('origine_x', 'origine_ancrage_horizontal', taille?.largeur),
+            y : part('origine_y', 'origine_ancrage_vertical', taille?.hauteur)
+        }
+    }
+
+    // Réglages qui placent l origine d un nœud de cette taille en ces parts, selon l ancrage de
+    // chaque axe (celui du nœud, ou ancrages : { x, y }, les valeurs de ses réglages) ; à
+    // l échelle, au centre, le réglage est effacé
+    $reglages_origine = (document, id, parts, taille, ancrages = {}) =>
+    {
+        const lire   = (nom) => document.trame.read(document.doc, id, nom)
+        const valeur = (part, ancrage, mesure) =>
+        {
+            const sens = $sens_ancrage(ancrage, 'echelle')
+            if (sens === 'echelle' || !(mesure > 0))
+                return part === 0.5 ? null : part
+            const pixels = sens === 'fin' ? (1 - part) * mesure : sens === 'centre' ? (part - 0.5) * mesure : part * mesure
+            return Math.round(pixels * 10000) / 10000
+        }
+        return {
+            origine_x : valeur(parts.x, ancrages.x ?? lire('origine_ancrage_horizontal'), taille.largeur),
+            origine_y : valeur(parts.y, ancrages.y ?? lire('origine_ancrage_vertical'), taille.hauteur)
+        }
+    }
+
+    // Place (x, y) d un nœud tourné de place.rotation à rotation (en degrés) autour de son
+    // origine (parts de sa taille, en pixels du document), qui ne bouge pas : son document le
+    // tourne autour de son centre, qui se déplace d autant
+    $place_tournee = (place, origine, taille, rotation) =>
+    {
+        const ecart  = { x: (origine.x - 0.5) * taille.largeur, y: (origine.y - 0.5) * taille.hauteur }
+        const tourne = (degres) =>
+        {
+            const radians = degres * Math.PI / 180
+            return { x: ecart.x * Math.cos(radians) - ecart.y * Math.sin(radians), y: ecart.x * Math.sin(radians) + ecart.y * Math.cos(radians) }
+        }
+        const avant = tourne(place.rotation)
+        const apres = tourne(rotation)
+        return { x: place.x + avant.x - apres.x, y: place.y + avant.y - apres.y }
+    }
+
+    // ─── Ancrage des enfants ─────────────────────────────────────────────────
+
+    // Quand l atelier change la taille d un nœud, ses enfants positionnés suivent leur ancrage
+    // sur chaque axe (ancrage_horizontal, ancrage_vertical) : rien au début (gauche ou haut), la
+    // même distance à la fin, au centre, aux deux bords (leur taille change), ou à l échelle
+    // (leur place et leur taille). Les distances sont celles de leur cadre affiché, rotation
+    // comprise ; une taille qui remplit le parent ne bouge pas sur son axe. Leurs propres
+    // enfants suivent à leur tour. Tout part de leur état au départ (voir $etat_ancrages), pour
+    // qu un geste qui revient en arrière les y ramène
+    $etat_ancrages = (document, id) =>
+    {
+        const noeud = document.resolve().nodes.get(id)
+        return (noeud?.children ?? []).filter(enfant => $noeud_positionne(document, enfant.id)).map(enfant =>
+        {
+            const lire    = (nom) => document.trame.read(document.doc, enfant.id, nom)
+            const element = element_noeud(document, enfant.id)
+            const taille  = element ? $taille_noeud(element) : null
+            const mesure  = (axe) => lire(`${axe}_mode`) === 'fixe' && Number.isFinite(lire(axe)) ? lire(axe) : taille?.[axe]
+            const largeur = mesure('largeur')
+            const hauteur = mesure('hauteur')
+            return {
+                id       : enfant.id,
+                x        : lire('x') ?? 0,
+                y        : lire('y') ?? 0,
+                largeur,
+                hauteur,
+                rotation : lire('rotation') ?? 0,
+                remplit  : { largeur: lire('largeur_mode') === 'contenant', hauteur: lire('hauteur_mode') === 'contenant' },
+                fixe     : { largeur: lire('largeur_mode') === 'fixe', hauteur: lire('hauteur_mode') === 'fixe' },
+                sens     : { x: $sens_ancrage(lire('ancrage_horizontal')), y: $sens_ancrage(lire('ancrage_vertical')) },
+                forme    : enfant.type === 'forme' ? { ...$etat_forme(document, enfant.id), largeur, hauteur } : null,
+                enfants  : $etat_ancrages(document, enfant.id)
+            }
+        }).filter(etat => Number.isFinite(etat.largeur) && Number.isFinite(etat.hauteur))
+    }
+
+    // Recale des enfants (leur état au départ) quand leur parent passe de la taille avant à la
+    // taille apres ({ largeur, hauteur }, en pixels du document), dans la transaction en cours
+    $recaler_enfants = (document, etats, avant, apres) =>
+    {
+        const noeuds  = document.doc.getMap('nodes')
+        const centieme = (valeur) => Math.round(valeur * 100) / 100
+        for (const etat of etats)
+        {
+            const carte = noeuds.get(etat.id)
+            if (!carte)
+                continue
+            const radians = etat.rotation * Math.PI / 180
+            const cos     = Math.abs(Math.cos(radians))
+            const taille  = { largeur: etat.largeur, hauteur: etat.hauteur }
+            const centre  = { x: etat.x + etat.largeur / 2, y: etat.y + etat.hauteur / 2 }
+            for (const [ axe, mesure ] of [ [ 'x', 'largeur' ], [ 'y', 'hauteur' ] ])
+            {
+                if (etat.remplit[mesure])
+                    continue
+                const ecart   = apres[mesure] - avant[mesure]
+                const rapport = avant[mesure] > 0 ? apres[mesure] / avant[mesure] : 1
+                const sens    = etat.sens[axe]
+                if (sens === 'fin')
+                    centre[axe] += ecart
+                else if (sens === 'centre')
+                    centre[axe] += ecart / 2
+                else if (sens === 'deux')
+                {
+                    // Le cadre s agrandit de l écart : la taille, de l écart sur ce que la
+                    // rotation en montre sur cet axe
+                    centre[axe] += ecart / 2
+                    if (cos > 1e-6)
+                        taille[mesure] = Math.max(0, etat[mesure] + ecart / cos)
+                }
+                else if (sens === 'echelle')
+                {
+                    centre[axe]    *= rapport
+                    taille[mesure]  = etat[mesure] * rapport
+                }
+            }
+            const ecrire = (nom, valeur) =>
+            {
+                if (document.trame.read(document.doc, etat.id, nom) !== valeur)
+                    carte.set(nom, valeur)
+            }
+            // Une taille qui change devient fixe ; revenue à celle du départ, elle la reprend
+            for (const mesure of [ 'largeur', 'hauteur' ])
+            {
+                taille[mesure] = centieme(taille[mesure]) === centieme(etat[mesure]) ? etat[mesure] : centieme(taille[mesure])
+                const fixe = document.trame.read(document.doc, etat.id, `${mesure}_mode`) === 'fixe'
+                if (fixe)
+                    ecrire(mesure, taille[mesure])
+                else if (taille[mesure] !== etat[mesure])
+                    $ecrire_reglages(carte, $taille_fixe(mesure, taille[mesure]))
+            }
+            const place = (axe, valeur) => centieme(valeur) === centieme(etat[axe]) ? etat[axe] : centieme(valeur)
+            ecrire('x', place('x', centre.x - taille.largeur / 2))
+            ecrire('y', place('y', centre.y - taille.hauteur / 2))
+            if (etat.forme)
+                $etirer_forme(document, etat.id, taille.largeur, taille.hauteur, etat.forme)
+            $recaler_enfants(document, etat.enfants, { largeur: etat.largeur, hauteur: etat.hauteur }, taille)
+        }
+    }
+
     // Réglages d une taille qui devient fixe (axe : largeur ou hauteur) : ses limites, qui ne
     // valent que pour une taille automatique, sont retirées (null : réglage effacé)
     $taille_fixe = (axe, valeur) => ({ [`${axe}_mode`]: 'fixe', [axe]: valeur, [`${axe}_min`]: null, [`${axe}_max`]: null })
@@ -4120,6 +4291,7 @@ menu-contextuel
         curseur-ajout
         curseur-saisie
         curseur-prise
+        curseur-deplacement
         curseur-redimensionnement
         curseur-rotation
         curseur-interdit

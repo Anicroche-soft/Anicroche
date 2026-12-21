@@ -28,6 +28,7 @@
         --curseur-ajout             : var(--image-curseur-ajout);
         --curseur-saisie            : var(--image-curseur-saisie);
         --curseur-prise             : var(--image-curseur-prise);
+        --curseur-deplacement       : var(--image-curseur-deplacement);
         --curseur-redimensionnement : var(--image-curseur-redimensionnement);
         --curseur-rotation          : var(--image-curseur-rotation);
         --curseur-interdit          : var(--image-curseur-interdit);

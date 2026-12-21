@@ -84,11 +84,28 @@ groupes_proprietes : {
     # flux d un autre, seulement par exception (positionne), qu il perd si son parent devient libre
     # ou s il change de parent
     position : {
-        positionne : { type : booleen, defaut : :( }
-        x          : { type : nombre, defaut : 0 }
-        y          : { type : nombre, defaut : 0 }
+        positionne                 : { type : booleen, defaut : :( }
+        x                          : { type : nombre, defaut : 0 }
+        y                          : { type : nombre, defaut : 0 }
         # En degrés, dans le sens horaire, autour du centre du nœud (le site l écrit modulo 360)
-        rotation   : { type : nombre, defaut : 0 }
+        rotation                   : { type : nombre, defaut : 0 }
+        # Ancrage d un nœud positionné sur chaque axe : ce qu il garde quand l atelier change la
+        # taille de son parent (le cadre de sa rotation comprise) : sa distance au bord de début
+        # (gauche, haut), au bord de fin (droite, bas), aux deux (sa taille change), son écart
+        # au centre, ou sa place et sa taille à l échelle du parent
+        ancrage_horizontal         : { type : texte, valeurs : [ gauche, droite, gauche_droite, centre, echelle ], defaut : gauche }
+        ancrage_vertical           : { type : texte, valeurs : [ haut, bas, haut_bas, centre, echelle ], defaut : haut }
+        # Origine des rotations (et des redimensionnements depuis elle) que fait l atelier, depuis
+        # le coin en haut à gauche du nœud avant sa rotation. Elle ne change pas son affichage :
+        # tourner un nœud autour d elle le déplace d autant. Son ancrage sur chaque axe dit ce
+        # qu elle garde quand la taille du nœud change, et comment se lit sa coordonnée : à
+        # l échelle, la part de la taille (0.5 : le centre) ; sinon, des pixels du document
+        # depuis le bord de début (gauche, haut), depuis celui de fin (droite, bas, vers
+        # l intérieur), ou depuis le centre
+        origine_x                  : { type : nombre, defaut : 0.5 }
+        origine_y                  : { type : nombre, defaut : 0.5 }
+        origine_ancrage_horizontal : { type : texte, valeurs : [ gauche, droite, centre, echelle ], defaut : echelle }
+        origine_ancrage_vertical   : { type : texte, valeurs : [ haut, bas, centre, echelle ], defaut : echelle }
     }
     taille : {
         largeur_mode : { type : texte, valeurs : [ fixe, contenu, contenant ], defaut : contenant }

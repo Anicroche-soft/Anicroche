@@ -635,8 +635,75 @@
             return null
         const visees = surfaces_visees(document, ids)
         Object.assign(reglages, visees ? peintures_surfaces(document, visees) : { titre_peintures: "Peinture" })
+        reglages.origine  = lus.length === 1 ? origine_reglages(document, reglages) : null
+        reglages.ancrages = ancrages_reglages(reglages)
         return alignement_grille(limites_taille(rayon_commun(marges_par_axe(reglages))))
     }
+
+    // Origine d un seul nœud qui tourne (voir $origine_noeud), pour la rubrique Origine : { x, y
+    // (en pixels du document, depuis son coin en haut à gauche, vides s il n est pas affiché),
+    // parts, largeur, hauteur }, ou null. Plusieurs nœuds ont celle de leur sélection (voir
+    // $origine_selection, dans page-atelier)
+    const origine_reglages = (document, { id, disponibles, valeurs }) =>
+    {
+        if (!disponibles.origine_x || !disponibles.origine_y || !disponibles.rotation)
+            return null
+        const largeur = Number.isFinite(valeurs.largeur_affichee) ? valeurs.largeur_affichee : 0
+        const hauteur = Number.isFinite(valeurs.hauteur_affichee) ? valeurs.hauteur_affichee : 0
+        const parts   = $origine_noeud(document, id, { largeur, hauteur })
+        return {
+            x : Number.isFinite(valeurs.largeur_affichee) ? au_centieme(parts.x * largeur) : null,
+            y : Number.isFinite(valeurs.hauteur_affichee) ? au_centieme(parts.y * hauteur) : null,
+            parts,
+            largeur,
+            hauteur
+        }
+    }
+
+    // Modes d ancrage de chaque axe, dans l ordre de leur menu : [ valeur, étiquette, icône ]
+    const ANCRAGES = {
+        horizontal : [
+            [ 'gauche', "Gauche", 'icone-ancrage-gauche' ],
+            [ 'droite', "Droite", 'icone-ancrage-droite' ],
+            [ 'gauche_droite', "Gauche et droite", 'icone-ancrage-gauche-droite' ],
+            [ 'centre', "Centre", 'icone-ancrage-centre-horizontal' ],
+            [ 'echelle', "À l'échelle", 'icone-ancrage-echelle-horizontale' ]
+        ],
+        vertical   : [
+            [ 'haut', "Haut", 'icone-ancrage-haut' ],
+            [ 'bas', "Bas", 'icone-ancrage-bas' ],
+            [ 'haut_bas', "Haut et bas", 'icone-ancrage-haut-bas' ],
+            [ 'centre', "Centre", 'icone-ancrage-centre-vertical' ],
+            [ 'echelle', "À l'échelle", 'icone-ancrage-echelle-verticale' ]
+        ]
+    }
+
+    // Champs X et Y dont l ancrage se règle (la flèche de leur champ ouvre le menu de ses modes,
+    // voir $ouvrir_menu_ancrage) : chacun { reglage, axe, valeur (null si mixte), icone, titre,
+    // menu }. Ceux de la rubrique Position, si les nœuds peuvent être positionnés ; ceux de la
+    // rubrique Origine, pour un seul nœud
+    const CHAMPS_ANCRAGE = {
+        x         : [ 'ancrage_horizontal', 'horizontal' ],
+        y         : [ 'ancrage_vertical', 'vertical' ],
+        origine_x : [ 'origine_ancrage_horizontal', 'horizontal' ],
+        origine_y : [ 'origine_ancrage_vertical', 'vertical' ]
+    }
+
+    const ancrages_reglages = ({ disponibles, valeurs, mixtes, origine, parent_libre }) =>
+        Object.fromEntries(Object.entries(CHAMPS_ANCRAGE).map(([ champ, [ reglage, axe ] ]) =>
+        {
+            const valeur = mixtes[reglage] ? null : valeurs[reglage]
+            const mode   = ANCRAGES[axe].find(([ nom ]) => nom === valeur) ?? ANCRAGES[axe][champ.startsWith('origine') ? 4 : 0]
+            const menu   = !!disponibles[reglage] && (champ.startsWith('origine') ? !!origine : parent_libre || valeurs.positionne === true)
+            return [ champ, {
+                reglage,
+                axe,
+                valeur,
+                icone : mode[2],
+                titre : `Ancrage : ${valeur === null ? "mixte" : mode[1].toLowerCase()}`,
+                menu
+            } ]
+        }))
 
     // Surfaces choisies dans le mode d édition d une forme, seule sélectionnée (voir
     // $surfaces_choisies_forme) : { id, contours }, null sans surface choisie
@@ -1208,8 +1275,14 @@
             return
         }
         $event.target.value = String(Math.max(0, valeur))
-        // Une forme étire ses points (voir $etirer_forme)
+        // Une forme étire ses points (voir $etirer_forme), et les enfants positionnés suivent leur
+        // ancrage (voir $recaler_enfants)
         const { document, ids } = selectionnes()
+        const departs = new Map((document ? ids : []).map(id =>
+        {
+            const element = element_noeud(document, id)
+            return [ id, { enfants: $etat_ancrages(document, id), taille: element ? $taille_noeud(element) : null } ]
+        }))
         document?.doc.transact(() =>
         {
             for (const id of ids.filter(id => document.resolve().nodes.get(id)?.type === 'forme'))
@@ -1220,14 +1293,79 @@
                 : document.trame.read(document.doc, id, `${axe}_mode`) === 'fixe'
                 ? { [axe]: Math.max(0, valeur) }
                 : $taille_fixe(axe, Math.max(0, valeur)))
+            for (const [ id, { enfants, taille } ] of departs)
+                if (taille)
+                    $recaler_enfants(document, enfants, taille, { ...taille, [axe]: Math.max(0, valeur) })
         })
     }
 
-    // Rotation en degrés, ramenée entre 0 et 360 (exclu)
+    // Rotation en degrés, ramenée entre 0 et 360 (exclu), autour de l origine de chaque nœud
+    // positionné, qui ne bouge pas (voir $place_tournee) ; dans le flux, il tourne sur place
     $regler_rotation = () =>
     {
+        const valeur   = nombre()
+        const rotation = valeur === null ? 0 : ((valeur % 360) + 360) % 360
+        regler_chacun((id, document) =>
+        {
+            const reglages = { rotation: valeur === null ? null : rotation }
+            const element  = element_noeud(document, id)
+            const origine  = element ? $origine_noeud(document, id, $taille_noeud(element)) : null
+            if (!element || !$noeud_positionne(document, id) || (origine.x === 0.5 && origine.y === 0.5))
+                return reglages
+            const lire  = (nom) => document.trame.read(document.doc, id, nom)
+            const place = $place_tournee({ x: lire('x') ?? 0, y: lire('y') ?? 0, rotation: lire('rotation') ?? 0 }, origine, $taille_noeud(element), rotation)
+            return { ...reglages, x: au_dix_millieme(place.x), y: au_dix_millieme(place.y) }
+        })
+    }
+
+    // Origine des rotations (rubrique Origine) : d un nœud, gardée dans le document selon son
+    // ancrage (voir $reglages_origine), ou de la sélection de plusieurs nœuds ou de points d une
+    // forme (voir $origine_selection). Elle ne déplace rien. Une coordonnée saisie est en pixels
+    // du document depuis le coin en haut à gauche ; un champ vidé la ramène au centre
+    $regler_origine = () =>
+    {
+        const origine = $origine_selection ?? $reglages_panneau?.origine
+        if (!origine)
+            return
+        const axe    = nom_reglage().replace(/^origine_/, '')
+        const taille = { largeur: origine.largeur, hauteur: origine.hauteur }
+        const mesure = axe === 'x' ? taille.largeur : taille.hauteur
         const valeur = nombre()
-        regler({ rotation: valeur === null ? null : ((valeur % 360) + 360) % 360 })
+        if (valeur !== null && !(mesure > 0))
+            return
+        const parts = { ...origine.parts, [axe]: valeur === null ? 0.5 : valeur / mesure }
+        if ($origine_selection)
+            return $placer_origine_selection?.(parts.x, parts.y)
+        regler_chacun((id, document) => $reglages_origine(document, id, parts, taille))
+    }
+
+    // Menu des modes d ancrage d un champ X ou Y (voir ancrages_reglages), sous le champ ; une
+    // origine qui change d ancrage reste à sa place
+    $ouvrir_menu_ancrage = (evenement, champ) =>
+    {
+        const ancrage = $reglages_panneau?.ancrages?.[champ]
+        if (!ancrage?.menu)
+            return
+        const rect    = evenement.currentTarget.closest('.champ-reglage').getBoundingClientRect()
+        const origine = champ.startsWith('origine')
+        const choisir = (valeur) =>
+        {
+            if (!origine)
+                return regler({ [ancrage.reglage]: valeur })
+            const { largeur, hauteur, parts } = $reglages_panneau.origine
+            regler_chacun((id, document) => ({
+                [ancrage.reglage] : valeur,
+                ...$reglages_origine(document, id, parts, { largeur, hauteur }, { [champ === 'origine_x' ? 'x' : 'y']: valeur })
+            }))
+        }
+        $ouvrir_menu_contextuel(rect.left, rect.bottom + 4, ANCRAGES[ancrage.axe]
+            .filter(([ valeur ]) => !origine || $sens_ancrage(valeur) !== 'deux')
+            .map(([ valeur, etiquette, icone ]) => ({
+                etiquette,
+                icone,
+                actif  : ancrage.valeur === valeur,
+                action : () => choisir(valeur)
+            })))
     }
 
     $regler_case   = () => regler({ [nom_reglage()]: $event.target.checked })
@@ -2253,7 +2391,7 @@ $rangs_guides     = $rangs_de($reglages_panneau, 'guides')
 
 # Icônes que des noms calculés affichent (action des rubriques, choix de la disposition, format
 # de la source d un aperçu)
-@preload [icone-toile, icone-texte, icone-apercu, icone-noeud-autonome, icone-plus, icone-noeuds-desordonnes, icone-noeuds-verticaux, icone-noeuds-horizontaux, icone-largeur-fixe, icone-largeur-ajuster, icone-largeur-remplir, icone-hauteur-fixe, icone-hauteur-ajuster, icone-hauteur-remplir, icone-largeur-minimale, icone-largeur-maximale, icone-hauteur-minimale, icone-hauteur-maximale, icone-rayon, icone-rayon-haut-gauche, icone-rayon-haut-droite, icone-rayon-bas-droite, icone-rayon-bas-gauche, icone-point, icone-ecart-vertical-auto, icone-ecart-horizontal-auto, icone-ecart-vertical, icone-ecart-horizontal, icone-marges-horizontales, icone-marges-verticales, icone-marge-haute, icone-marge-droite, icone-marge-basse, icone-marge-gauche, icone-trace-interieur, icone-trace-centre, icone-trace-exterieur, icone-angle-carre, icone-angle-arrondi, icone-angle-biseaute, icone-petite-fleche-depliable, icone-guide-grille, icone-guide-verticales, icone-guide-horizontales, icone-guide-points]
+@preload [icone-toile, icone-texte, icone-apercu, icone-noeud-autonome, icone-plus, icone-noeuds-desordonnes, icone-noeuds-verticaux, icone-noeuds-horizontaux, icone-largeur-fixe, icone-largeur-ajuster, icone-largeur-remplir, icone-hauteur-fixe, icone-hauteur-ajuster, icone-hauteur-remplir, icone-largeur-minimale, icone-largeur-maximale, icone-hauteur-minimale, icone-hauteur-maximale, icone-rayon, icone-rayon-haut-gauche, icone-rayon-haut-droite, icone-rayon-bas-droite, icone-rayon-bas-gauche, icone-point, icone-ecart-vertical-auto, icone-ecart-horizontal-auto, icone-ecart-vertical, icone-ecart-horizontal, icone-marges-horizontales, icone-marges-verticales, icone-marge-haute, icone-marge-droite, icone-marge-basse, icone-marge-gauche, icone-trace-interieur, icone-trace-centre, icone-trace-exterieur, icone-angle-carre, icone-angle-arrondi, icone-angle-biseaute, icone-petite-fleche-depliable, icone-guide-grille, icone-guide-verticales, icone-guide-horizontales, icone-guide-points, icone-ancrage-gauche, icone-ancrage-droite, icone-ancrage-gauche-droite, icone-ancrage-centre-horizontal, icone-ancrage-echelle-horizontale, icone-ancrage-haut, icone-ancrage-bas, icone-ancrage-haut-bas, icone-ancrage-centre-vertical, icone-ancrage-echelle-verticale]
 
 <div .reglages-noeud @keydown="$quitter_valeur($event)">
     @if [! $reglages_panneau]
@@ -2262,7 +2400,7 @@ $rangs_guides     = $rangs_de($reglages_panneau, 'guides')
     @else
         # Dans le mode d édition d une forme, avec des points choisis, la rubrique Position est celle
         # de leur rectangle (voir $groupe_forme) : son coin en haut à gauche, et un angle qui les
-        # tourne autour de son centre (au moins deux points), revenu à 0 une fois appliqué
+        # tourne autour de l origine de la sélection (au moins deux points), revenu à 0 une fois appliqué
         @if [$groupe_forme]
             rubrique ["Position de la sélection"]
                 <div .ligne-reglage>
@@ -2319,34 +2457,48 @@ $rangs_guides     = $rangs_de($reglages_panneau, 'guides')
                     # peut l être (sinon, elles ne se règlent pas)
                     @if [$reglages_panneau.disponibles.x]
                         <div .ligne-reglage>
-                            <label .champ-reglage [! $reglages_panneau.valeurs.positionne & $reglages_panneau.disponibles.positionne] ? .automatique [! $reglages_panneau.valeurs.positionne & ! $reglages_panneau.disponibles.positionne] ? .inactif title="Abscisse" @pointerdown="$entrer_valeur($event)">
-                                <span .repere-reglage aria-hidden="true">
-                                    "X"
-                                <input
-                                    name="reglage-x"
-                                    type="number"
-                                    step="any"
-                                    inputmode="decimal"
-                                    aria-label="Abscisse"
-                                    [$nombre_reglage($reglages_panneau.valeurs.x) != :o] ? value="$nombre_reglage($reglages_panneau.valeurs.x)"
-                                    [$reglages_panneau.mixtes.x] ? placeholder="Mixte"
-                                    [! $reglages_panneau.valeurs.positionne & ! $reglages_panneau.disponibles.positionne] ? disabled
-                                    @change="$regler_nombre()"
-                                >
-                            <label .champ-reglage [! $reglages_panneau.valeurs.positionne & $reglages_panneau.disponibles.positionne] ? .automatique [! $reglages_panneau.valeurs.positionne & ! $reglages_panneau.disponibles.positionne] ? .inactif title="Ordonnée" @pointerdown="$entrer_valeur($event)">
-                                <span .repere-reglage aria-hidden="true">
-                                    "Y"
-                                <input
-                                    name="reglage-y"
-                                    type="number"
-                                    step="any"
-                                    inputmode="decimal"
-                                    aria-label="Ordonnée"
-                                    [$nombre_reglage($reglages_panneau.valeurs.y) != :o] ? value="$nombre_reglage($reglages_panneau.valeurs.y)"
-                                    [$reglages_panneau.mixtes.y] ? placeholder="Mixte"
-                                    [! $reglages_panneau.valeurs.positionne & ! $reglages_panneau.disponibles.positionne] ? disabled
-                                    @change="$regler_nombre()"
-                                >
+                            <div .champ-reglage [! $reglages_panneau.valeurs.positionne & $reglages_panneau.disponibles.positionne] ? .automatique [! $reglages_panneau.valeurs.positionne & ! $reglages_panneau.disponibles.positionne] ? .inactif>
+                                <label .valeur-reglage title="Abscisse" @pointerdown="$entrer_valeur($event)">
+                                    <span .repere-reglage aria-hidden="true">
+                                        @if [$reglages_panneau.ancrages.x.menu]
+                                            @model ["-$reglages_panneau.ancrages.x.icone"]
+                                        @else
+                                            "X"
+                                    <input
+                                        name="reglage-x"
+                                        type="number"
+                                        step="any"
+                                        inputmode="decimal"
+                                        aria-label="Abscisse"
+                                        [$nombre_reglage($reglages_panneau.valeurs.x) != :o] ? value="$nombre_reglage($reglages_panneau.valeurs.x)"
+                                        [$reglages_panneau.mixtes.x] ? placeholder="Mixte"
+                                        [! $reglages_panneau.valeurs.positionne & ! $reglages_panneau.disponibles.positionne] ? disabled
+                                        @change="$regler_nombre()"
+                                    >
+                                @if [$reglages_panneau.ancrages.x.menu]
+                                    <button .bouton-champ type="button" title="$reglages_panneau.ancrages.x.titre" aria-label="$reglages_panneau.ancrages.x.titre" aria-haspopup="menu" @click="$ouvrir_menu_ancrage($event, 'x')">
+                                        icone-petite-fleche-depliable
+                            <div .champ-reglage [! $reglages_panneau.valeurs.positionne & $reglages_panneau.disponibles.positionne] ? .automatique [! $reglages_panneau.valeurs.positionne & ! $reglages_panneau.disponibles.positionne] ? .inactif>
+                                <label .valeur-reglage title="Ordonnée" @pointerdown="$entrer_valeur($event)">
+                                    <span .repere-reglage aria-hidden="true">
+                                        @if [$reglages_panneau.ancrages.y.menu]
+                                            @model ["-$reglages_panneau.ancrages.y.icone"]
+                                        @else
+                                            "Y"
+                                    <input
+                                        name="reglage-y"
+                                        type="number"
+                                        step="any"
+                                        inputmode="decimal"
+                                        aria-label="Ordonnée"
+                                        [$nombre_reglage($reglages_panneau.valeurs.y) != :o] ? value="$nombre_reglage($reglages_panneau.valeurs.y)"
+                                        [$reglages_panneau.mixtes.y] ? placeholder="Mixte"
+                                        [! $reglages_panneau.valeurs.positionne & ! $reglages_panneau.disponibles.positionne] ? disabled
+                                        @change="$regler_nombre()"
+                                    >
+                                @if [$reglages_panneau.ancrages.y.menu]
+                                    <button .bouton-champ type="button" title="$reglages_panneau.ancrages.y.titre" aria-label="$reglages_panneau.ancrages.y.titre" aria-haspopup="menu" @click="$ouvrir_menu_ancrage($event, 'y')">
+                                        icone-petite-fleche-depliable
                     @if [$reglages_panneau.disponibles.rotation]
                         <label .champ-reglage title="Angle" @pointerdown="$entrer_valeur($event)">
                             <span .repere-reglage aria-hidden="true">
@@ -2665,6 +2817,78 @@ $rangs_guides     = $rangs_de($reglages_panneau, 'guides')
                             champ-reglage-nombre ["Épaisseur", "epaisseur_trace_$rang", $reglages_panneau.traces[$rang].icone_position, $valeur : $reglages_panneau.traces[$rang].epaisseur, $action : $regler_epaisseur_trace, $min : 0, $bouton : [$reglages_panneau.regles_traces.position] ? $ouvrir_menu_position_trace : :(, $icone_bouton : icone-petite-fleche-depliable, $titre_bouton : "Position du tracé", $menu : :)]
                             @if [$reglages_panneau.regles_traces.extremites]
                                 choix-unique ["Extrémités et angles", "extremites_trace_$rang", $choix_reglages.extremites, $action : $regler_extremites_trace, $valeur : $reglages_panneau.traces[$rang].extremites, $compact : :)]
+
+        # Origine des rotations, au-dessous des peintures et des tracés : celle de la sélection
+        # (plusieurs nœuds, ou points choisis d une forme ; voir $origine_selection), sinon celle
+        # du nœud (voir $lire_reglages), avec l ancrage de chaque axe, que la flèche de son champ
+        # choisit ; ses coordonnées (grisées sur un axe nul) la placent n importe où, même hors
+        # du nœud
+        @if [$origine_selection]
+            rubrique ["Origine de la sélection"]
+                <div .ligne-reglage>
+                    <div .champ-reglage [$origine_selection.largeur <= 0] ? .inactif>
+                        <label .valeur-reglage title="Abscisse de l'origine" @pointerdown="$entrer_valeur($event)">
+                            <span .repere-reglage aria-hidden="true">
+                                "X"
+                            <input
+                                name="reglage-origine_x"
+                                type="number"
+                                step="any"
+                                inputmode="decimal"
+                                aria-label="Abscisse de l'origine"
+                                [$nombre_reglage($origine_selection.x) != :o] ? value="$nombre_reglage($origine_selection.x)"
+                                [$origine_selection.largeur <= 0] ? disabled
+                                @change="$regler_origine()"
+                            >
+                    <div .champ-reglage [$origine_selection.hauteur <= 0] ? .inactif>
+                        <label .valeur-reglage title="Ordonnée de l'origine" @pointerdown="$entrer_valeur($event)">
+                            <span .repere-reglage aria-hidden="true">
+                                "Y"
+                            <input
+                                name="reglage-origine_y"
+                                type="number"
+                                step="any"
+                                inputmode="decimal"
+                                aria-label="Ordonnée de l'origine"
+                                [$nombre_reglage($origine_selection.y) != :o] ? value="$nombre_reglage($origine_selection.y)"
+                                [$origine_selection.hauteur <= 0] ? disabled
+                                @change="$regler_origine()"
+                            >
+        @else-if [$reglages_panneau.origine & ! $groupe_forme]
+            rubrique ["Origine"]
+                <div .ligne-reglage>
+                    <div .champ-reglage [$reglages_panneau.origine.largeur <= 0] ? .inactif>
+                        <label .valeur-reglage title="Abscisse de l'origine" @pointerdown="$entrer_valeur($event)">
+                            <span .repere-reglage aria-hidden="true">
+                                @model ["-$reglages_panneau.ancrages.origine_x.icone"]
+                            <input
+                                name="reglage-origine_x"
+                                type="number"
+                                step="any"
+                                inputmode="decimal"
+                                aria-label="Abscisse de l'origine"
+                                [$nombre_reglage($reglages_panneau.origine.x) != :o] ? value="$nombre_reglage($reglages_panneau.origine.x)"
+                                [$reglages_panneau.origine.largeur <= 0] ? disabled
+                                @change="$regler_origine()"
+                            >
+                        <button .bouton-champ type="button" title="$reglages_panneau.ancrages.origine_x.titre" aria-label="$reglages_panneau.ancrages.origine_x.titre" aria-haspopup="menu" @click="$ouvrir_menu_ancrage($event, 'origine_x')">
+                            icone-petite-fleche-depliable
+                    <div .champ-reglage [$reglages_panneau.origine.hauteur <= 0] ? .inactif>
+                        <label .valeur-reglage title="Ordonnée de l'origine" @pointerdown="$entrer_valeur($event)">
+                            <span .repere-reglage aria-hidden="true">
+                                @model ["-$reglages_panneau.ancrages.origine_y.icone"]
+                            <input
+                                name="reglage-origine_y"
+                                type="number"
+                                step="any"
+                                inputmode="decimal"
+                                aria-label="Ordonnée de l'origine"
+                                [$nombre_reglage($reglages_panneau.origine.y) != :o] ? value="$nombre_reglage($reglages_panneau.origine.y)"
+                                [$reglages_panneau.origine.hauteur <= 0] ? disabled
+                                @change="$regler_origine()"
+                            >
+                        <button .bouton-champ type="button" title="$reglages_panneau.ancrages.origine_y.titre" aria-label="$reglages_panneau.ancrages.origine_y.titre" aria-haspopup="menu" @click="$ouvrir_menu_ancrage($event, 'origine_y')">
+                            icone-petite-fleche-depliable
 
         # Guides (dans l atelier seulement) : chacun sa couleur (comme une peinture), puis son
         # écart, avec l icône de sa forme, que la flèche de son champ choisit, et à sa droite le

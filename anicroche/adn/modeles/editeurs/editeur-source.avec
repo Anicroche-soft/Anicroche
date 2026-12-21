@@ -252,8 +252,8 @@
                     $connexion_atelier      = $etat_editeur ?? ''
                     $nom_toile_atelier      = document.ready ? nom_donne({ nom: document.trame.read(document.doc, 'root', 'nom') }) : ''
                     $enregistrement_atelier = $etat_editeur ? 'hors_ligne' : document.saved ? 'en_ligne' : 'communication'
-                    $annulable_atelier      = document.can_undo()
-                    $retablissable_atelier  = document.can_redo()
+                    $annulable_atelier      = $peut_annuler_atelier?.(document) ?? document.can_undo()
+                    $retablissable_atelier  = $peut_retablir_atelier?.(document) ?? document.can_redo()
                 }
                 if (!document.ready)
                     return
