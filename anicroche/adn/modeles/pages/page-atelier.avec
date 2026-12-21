@@ -1464,6 +1464,52 @@
         height : rect.height
     })
 
+    // Pendant le tracé d une zone de sélection, un redimensionnement ou une rotation par des
+    // poignées (d un nœud, de plusieurs, ou des points choisis d une forme) ou le glisser de
+    // nœuds (sans Espace, qui déplace déjà la vue), à la souris comme au doigt, le
+    // pointeur près d un bord de la partie visible du plan (voir $zone_visible_atelier), ou
+    // au-delà (sur une carte), fait défiler la vue de ce côté, d autant plus vite qu il en est
+    // près, jusqu à la fin du geste ou son retour vers le milieu. À chaque image, le geste
+    // décale ses points de l écran retenus au départ (decaler, comme suivre_vue_glissee) et
+    // reprend son dernier mouvement (rejouer) ; une zone suit d elle-même (voir suivre_vue_zones)
+    const BORD_DEFILEMENT    = 48
+    const VITESSE_DEFILEMENT = 16
+    let bord_suivi  = null
+    let boucle_bord = null
+
+    const suivre_bord = (actif, pointeur, decaler = null, rejouer = null) =>
+    {
+        bord_suivi = { actif, pointeur, decaler, rejouer }
+        boucle_bord ??= requestAnimationFrame(defiler_bord)
+    }
+
+    const defiler_bord = () =>
+    {
+        boucle_bord = null
+        const suivi = bord_suivi
+        if (!suivi?.actif())
+            return bord_suivi = null
+        const zone = $zone_visible_atelier()
+        // Vers +1 près du début de l axe, -1 près de sa fin : la vue montre ce qui est de ce côté
+        const force = (valeur, debut, fin) =>
+        {
+            const bord = Math.min(BORD_DEFILEMENT, (fin - debut) / 4)
+            return valeur < debut + bord ? Math.min(1, (debut + bord - valeur) / bord)
+                : valeur > fin - bord ? -Math.min(1, (valeur - fin + bord) / bord)
+                : 0
+        }
+        const ecart = zone
+            ? { x: Math.round(force(suivi.pointeur.x, zone.left, zone.right) * VITESSE_DEFILEMENT), y: Math.round(force(suivi.pointeur.y, zone.top, zone.bottom) * VITESSE_DEFILEMENT) }
+            : { x: 0, y: 0 }
+        if (ecart.x || ecart.y)
+        {
+            commander_plan({ decaler: ecart })
+            suivi.decaler?.(ecart)
+            suivi.rejouer?.()
+        }
+        boucle_bord ??= requestAnimationFrame(defiler_bord)
+    }
+
     // Au doigt, l appui long sur la toile (hors des nœuds, ou hors des choix dans le mode
     // d édition d une forme) la zoome un peu autour du doigt, qui reste sur le même point,
     // comme un nœud saisi grossit, tant qu il appuie ; le zoom est défait au relâchement
@@ -4259,6 +4305,11 @@
         if (!rotation || evenement.pointerId !== rotation.pointeur)
             return
         rotation.dernier = { pointerId: evenement.pointerId, clientX: evenement.clientX, clientY: evenement.clientY }
+        suivre_bord(() => edition?.rotation === rotation, { x: evenement.clientX, y: evenement.clientY }, (ecart) =>
+        {
+            rotation.pivot  = decaler_point(rotation.pivot, ecart)
+            rotation.depart = decaler_point(rotation.depart, ecart)
+        }, () => tourner_points_forme(rotation.dernier))
         const { depart, centre, pivot } = rotation
         const angle = Math.atan2(evenement.clientY - pivot.y, evenement.clientX - pivot.x)
         let degres  = (angle - rotation.angle_depart) * 180 / Math.PI
@@ -4378,6 +4429,15 @@
         if (!element || evenement.pointerId !== etirement.pointeur)
             return
         etirement.dernier = { pointerId: evenement.pointerId, clientX: evenement.clientX, clientY: evenement.clientY, shiftKey: evenement.shiftKey, altKey: evenement.altKey }
+        suivre_bord(() => edition?.etirement === etirement, { x: evenement.clientX, y: evenement.clientY }, (ecart) =>
+        {
+            for (const nom of [ 'depart', 'fixe', 'tire', 'origine' ])
+                etirement[nom] = decaler_point(etirement[nom], ecart)
+            for (const [ cle, ecran ] of etirement.points)
+                etirement.points.set(cle, decaler_point(ecran, ecart))
+            for (const [ clef, bouts ] of etirement.traits)
+                etirement.traits.set(clef, { debut: decaler_point(bouts.debut, ecart), fin: decaler_point(bouts.fin, ecart) })
+        }, () => etirer_points_forme(etirement.dernier))
         const { tire, depart, sx, sy } = etirement
         const fixe = evenement.altKey ? etirement.origine : etirement.fixe
         // Le côté ou le coin tiré se cale sur la demi-unité de la toile, comme les points (voir
@@ -4540,6 +4600,8 @@
             return
         zone.actuel = { x: evenement.clientX, y: evenement.clientY }
         placer_zone_forme()
+        if (zone.cadre)
+            suivre_bord(() => edition?.zone === zone, zone.actuel)
     }
 
     const placer_zone_forme = () =>
@@ -6189,13 +6251,7 @@
         if (evenement.pointerId !== deplacement?.pointeur)
             return
         deplacement.dernier = mouvement(evenement)
-        evenement = suivre_vue_glissee(deplacement, evenement, (ecart) =>
-        {
-            deplacement.depart = decaler_point(deplacement.depart, ecart)
-            deplacement.rect   = decaler_rect(deplacement.rect, ecart)
-            for (const membre of deplacement.suiveurs)
-                membre.rect = decaler_rect(membre.rect, ecart)
-        })
+        evenement = suivre_vue_glissee(deplacement, evenement, (ecart) => decaler_deplacement(deplacement, ecart))
         if (!evenement)
             return
         const { document, depart } = deplacement
@@ -6234,6 +6290,22 @@
         deplacement.point     = { x, y }
         deplacement.ecart     = { x: x + calage.x - depart.x, y: y + calage.y - depart.y }
         suivre_pointeur(x + calage.x, y + calage.y)
+        // Espace enfoncé, la souris déplace déjà la vue (voir suivre_vue_glissee)
+        if (!vue_glissee)
+        {
+            const etat = deplacement
+            suivre_bord(() => deplacement === etat, { x: evenement.clientX, y: evenement.clientY },
+                (ecart) => decaler_deplacement(etat, ecart), () => sur_mouvement_deplacement(etat.dernier))
+        }
+    }
+
+    // La vue a défilé sous les nœuds glissés : leurs points de l écran retenus au départ suivent
+    const decaler_deplacement = (etat, ecart) =>
+    {
+        etat.depart = decaler_point(etat.depart, ecart)
+        etat.rect   = decaler_rect(etat.rect, ecart)
+        for (const membre of etat.suiveurs)
+            membre.rect = decaler_rect(membre.rect, ecart)
     }
 
     // À chaque image d un glisser : chaque nœud glissé est caché et sorti du flux de son parent
@@ -6439,6 +6511,11 @@
         }
         zone.actuel = { x: evenement.clientX, y: evenement.clientY }
         placer_zone()
+        if (zone?.cadre && !zone.copie)
+        {
+            const etat = zone
+            suivre_bord(() => zone === etat, zone.actuel)
+        }
     }
 
     const placer_zone = () =>
@@ -8500,12 +8577,27 @@
         })
     }
 
+    // La vue a défilé sous le geste (voir suivre_bord) : ses points de l écran retenus au départ
+    // suivent le contenu (un nœud positionné se mesure dans son parent, qui suit déjà)
+    const decaler_geste = (etat, ecart) =>
+    {
+        etat.depart = decaler_point(etat.depart, ecart)
+        if (!etat.multiple)
+            return etat.centre = decaler_point(etat.centre, ecart)
+        for (const nom of [ 'saisie', 'fixe', 'tire', 'pivot', 'origine' ])
+            etat[nom] = decaler_point(etat[nom], ecart)
+        for (const membre of etat.membres)
+            membre.centre = decaler_point(membre.centre, ecart)
+    }
+
     const sur_mouvement_poignee = (evenement) =>
     {
         if (evenement.pointerId !== geste?.pointeur)
             return
         geste.maj     = evenement.shiftKey
         geste.dernier = { pointerId: evenement.pointerId, clientX: evenement.clientX, clientY: evenement.clientY, shiftKey: evenement.shiftKey, altKey: evenement.altKey }
+        const etat = geste
+        suivre_bord(() => geste === etat, { x: evenement.clientX, y: evenement.clientY }, (ecart) => decaler_geste(etat, ecart), () => sur_mouvement_poignee(etat.dernier))
         if (geste.multiple)
             return mouvement_selection(evenement)
         const { document, id } = geste
