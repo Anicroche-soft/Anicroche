@@ -1577,6 +1577,7 @@
 
     $choisir_noeud_arbre = (evenement, id) =>
     {
+        choix_arbre = true
         const document = $document_atelier
         if (!document)
             return
@@ -1766,6 +1767,62 @@
         }
         return visibles
     }
+
+    // Le nœud principal de la sélection, choisi ailleurs que dans l arborescence (dans la toile,
+    // par l historique…), s y montre : ses ancêtres pliés se déplient, puis la ligne de son
+    // ancêtre enfant de la toile (la sienne s il en est un) se place en haut de la zone de
+    // défilement, ou, si la sienne passerait alors sous le bas de la zone, c est elle qui se place
+    // en bas. Un choix dans l arborescence (choix_arbre) ne la fait pas défiler
+    let principal_arbre = null
+    let choix_arbre     = false
+
+    const suivre_selection_arbre = () =>
+    {
+        const document  = $document_atelier
+        const selection = document && $selection_edition?.document === document ? $selection_edition : null
+        const depuis    = choix_arbre
+        choix_arbre = false
+        if (selection?.document === principal_arbre?.document && selection?.id === principal_arbre?.id)
+            return
+        principal_arbre = selection ? { document, id: selection.id } : null
+        if (selection && !depuis)
+            montrer_dans_arbre(document, selection.id)
+    }
+
+    // L entrée et ses ancêtres peuvent manquer le temps que l arborescence suive le document,
+    // puis se déplie : réessayé à chaque image, quelques fois
+    const montrer_dans_arbre = (document, id, essais = 60) => requestAnimationFrame(() =>
+    {
+        if ($document_atelier !== document || principal_arbre?.id !== id)
+            return
+        const reessayer = () => essais > 0 && montrer_dans_arbre(document, id, essais - 1)
+        const rang = $arbre_atelier.findIndex(entree => entree.id === id)
+        if (rang < 0)
+            return reessayer()
+        const lignee = [ $arbre_atelier[rang] ]
+        for (let i = rang - 1; i >= 0 && lignee.at(-1).profondeur > 0; i--)
+            if ($arbre_atelier[i].profondeur < lignee.at(-1).profondeur)
+                lignee.push($arbre_atelier[i])
+        const ancetres = lignee.slice(1).map(entree => entree.id)
+        if (ancetres.some(ancetre => $arbre_plies.includes(ancetre)))
+            $arbre_plies = $arbre_plies.filter(plie => !ancetres.includes(plie))
+        const zone  = window.document.querySelector('.page-atelier .arbre-atelier > .defilement')
+        const ligne = (cle) => zone?.querySelector(`:scope .entree-arbre[data-id="${CSS.escape(cle)}"]`)
+        const tete  = lignee.find(entree => entree.profondeur <= 1) ?? lignee.at(-1)
+        const lignes = { noeud: ligne(id), tete: ligne(tete.id) }
+        if (!lignes.noeud || !lignes.tete)
+            return reessayer()
+        if (!zone.clientHeight)
+            return
+        const style = getComputedStyle(zone)
+        const rect  = zone.getBoundingClientRect()
+        const haut  = rect.top + zone.clientTop + parseFloat(style.paddingTop)
+        const bas   = rect.top + zone.clientTop + zone.clientHeight - parseFloat(style.paddingBottom)
+        const ecart = lignes.tete.getBoundingClientRect().top - haut
+        const fond  = lignes.noeud.getBoundingClientRect().bottom
+        const decalage = fond - ecart <= bas ? ecart : fond - bas
+        zone.scrollTo({ top: zone.scrollTop + decalage, behavior: 'smooth' })
+    })
 
     $titre_atelier           = ''
     $adresse_edition_atelier = '/'
@@ -7841,6 +7898,7 @@
     {
         suivre_modes($document_atelier)
         selectionner_toile_par_defaut()
+        suivre_selection_arbre()
         placer_noms()
         placer_guides()
         const selection = selection_toile()
@@ -8574,6 +8632,7 @@
     const demarrer_glisser_arbre = () =>
     {
         glisser_arbre.demarre = true
+        choix_arbre           = true
         window.document.querySelector('.arbre-atelier')?.classList.add('glisser-arbre')
         $selectionner_noeud($document_atelier, glisser_arbre.id)
     }
