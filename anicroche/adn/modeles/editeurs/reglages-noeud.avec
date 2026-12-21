@@ -2819,7 +2819,7 @@ $rangs_guides     = $rangs_de($reglages_panneau, 'guides')
                                         icone-opacite
                         @if [$reglages_panneau.regles_peintures.visible]
                             <button .bouton-peinture type="button" title="$reglages_panneau.peintures[$rang].titre_visibilite" @click="$basculer_element('peintures', $rang, $reglages_panneau.peintures[$rang].visible)">
-                                icone-oeil [$reglages_panneau.peintures[$rang].visible, $recadre : :)]
+                                icone-oeil [$reglages_panneau.peintures[$rang].visible]
                         @if [$reglages_panneau.regles_peintures.suppression]
                             <button .bouton-peinture type="button" title="Supprimer" @click="$supprimer_element('peintures', $rang)">
                                 icone-moins
@@ -2854,7 +2854,7 @@ $rangs_guides     = $rangs_de($reglages_panneau, 'guides')
                                             icone-opacite
                             @if [$reglages_panneau.regles_traces.visible]
                                 <button .bouton-peinture type="button" title="$reglages_panneau.traces[$rang].titre_visibilite" @click="$basculer_element('traces', $rang, $reglages_panneau.traces[$rang].visible)">
-                                    icone-oeil [$reglages_panneau.traces[$rang].visible, $recadre : :)]
+                                    icone-oeil [$reglages_panneau.traces[$rang].visible]
                             @if [$reglages_panneau.regles_traces.suppression]
                                 <button .bouton-peinture type="button" title="Supprimer" @click="$supprimer_element('traces', $rang)">
                                     icone-moins
@@ -2966,7 +2966,7 @@ $rangs_guides     = $rangs_de($reglages_panneau, 'guides')
                                             icone-opacite
                             @if [$reglages_panneau.regles_guides.visible]
                                 <button .bouton-peinture type="button" title="$reglages_panneau.guides[$rang].titre_visibilite" @click="$basculer_element('guides', $rang, $reglages_panneau.guides[$rang].visible)">
-                                    icone-oeil [$reglages_panneau.guides[$rang].visible, $recadre : :)]
+                                    icone-oeil [$reglages_panneau.guides[$rang].visible]
                             @if [$reglages_panneau.regles_guides.suppression]
                                 <button .bouton-peinture type="button" title="Supprimer" @click="$supprimer_element('guides', $rang)">
                                     icone-moins

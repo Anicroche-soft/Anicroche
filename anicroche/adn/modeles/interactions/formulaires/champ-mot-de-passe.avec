@@ -110,8 +110,9 @@
         outline-color: var(--c-focus);
     }
 
+    /* Place de l œil, et 0.5rem avant lui */
     .champ-mot-de-passe > div > input.modifiable {
-        padding-right: 1.875rem;
+        padding-right: 1.75rem;
     }
 
     .champ-mot-de-passe > div:has(> input[minlength]) {
@@ -128,17 +129,20 @@
         display: none;
     }
 
+    /* Placé comme la flèche d un choix d option (voir choix-option), centré sur la hauteur */
     .champ-mot-de-passe .bascule {
         position: absolute;
-        right: 0.125rem;
-        top: 0.125rem;
-        bottom: 0.125rem;
+        right: 0.625rem;
+        top: 0;
+        bottom: 0;
+        height: 1rem;
+        margin: auto 0;
         /* Au-dessus du ::after du cadre, qui recouvrait le contour de focus */
         z-index: 1;
 
         display: flex;
 
-        border-radius: 0.25rem;
+        border-radius: 0.1875rem;
 
         --c-flux: var(--c-plus);
     }

@@ -784,21 +784,15 @@
     }
 
     /* Dans les cartes de côté, les textes (hors titres) sont en 12px ; les icônes de 24px qui
-       suivent la fonte gardent leur taille, sauf celles d un texte (lettre), et une icône
-       recadrée sur ses 16 × 16 du centre (voir icone-oeil) garde ses 16px, comme les icônes de
-       16 × 16 et de 8 × 8 leur taille */
+       suivent la fonte gardent leur taille, sauf celles d un texte (lettre), comme les icônes
+       de 16 × 16 et de 8 × 8 */
     .page-atelier :is(.carte-gauche, .carte-droite) {
         --l-fonte: 0.75rem;
     }
 
-    .page-atelier :is(.carte-gauche, .carte-droite) .icone:not(.lettre, .recadre, [viewBox="0 0 16 16"], [viewBox="0 0 8 8"]) {
+    .page-atelier :is(.carte-gauche, .carte-droite) .icone:not(.lettre, [viewBox="0 0 16 16"], [viewBox="0 0 8 8"]) {
         width: 1.5rem;
         height: 1.5rem;
-    }
-
-    .page-atelier :is(.carte-gauche, .carte-droite) .icone.recadre {
-        width: 1rem;
-        height: 1rem;
     }
 
     /* Sur grand écran, les cartes de côté prennent toute la hauteur ; sur petit écran, celle
