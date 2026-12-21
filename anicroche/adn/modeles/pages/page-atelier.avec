@@ -1677,6 +1677,9 @@
         double_clic_toile(evenement)
         if (!window.document.querySelector('dialog.tiroir[open]'))
             return
+        // Les réglages d un nœud que le clic désélectionne (la toile l est alors) se ferment
+        if ($tiroir_ouvert === 'reglages' && ![ '', 'root' ].includes(avant) && cle_selection() === 'root')
+            return $fermer_tiroir()
         if (cle_selection() !== avant)
             montrer_selection()
     }
@@ -1684,8 +1687,8 @@
     // Sur petit écran, un double clic (ou double toucher) sur un nœud ouvre le tiroir de ses
     // réglages (un aperçu compris, dont la toile s ouvre alors depuis ses réglages ; une forme
     // entre aussi dans son mode d édition, voir sur_double_clic_forme) : deux clics rapprochés, dans le temps et l espace, qui laissent ce même nœud
-    // seul sélectionné (pas la toile). Sur la toile (hors des nœuds, sans nœud sélectionné), il
-    // ferme ce tiroir s il est ouvert. Le second clic sur un texte y entre (voir
+    // seul sélectionné ; sur la toile (hors des nœuds, sans nœud sélectionné), celui des
+    // réglages de la toile. Le second clic sur un texte y entre (voir
     // sur_appui_deplacement) : il en ressort ; mais un double clic dans un texte déjà en cours
     // d édition (au premier clic) y reste, pour sélectionner un mot
     const DELAI_DOUBLE_CLIC = 400
@@ -1709,7 +1712,7 @@
             return
         dernier_clic = null
         if (id === 'root')
-            return $tiroir_ouvert === 'reglages' && $fermer_tiroir()
+            return $tiroir_ouvert !== 'reglages' && ceder_tiroir('reglages')
         $quitter_texte(window.document.querySelector('.toile-atelier') ?? undefined)
         if (element_toile(id)?.dataset.type === 'forme')
             entrer_edition_forme($document_atelier, id)
@@ -1717,17 +1720,18 @@
             ceder_tiroir('reglages')
     }
 
-    // Ouvre ce tiroir de l atelier ; un autre tiroir ouvert (ou qui se ferme) lui cède la place :
-    // il s ouvre une fois l autre fermé
+    // Ouvre ce tiroir de l atelier ; un autre tiroir ouvert (ou qui se ferme, lui aussi) lui
+    // cède la place : il s ouvre une fois l autre fermé
     const ceder_tiroir = (nom) =>
     {
         const autre = window.document.querySelector('dialog.tiroir[open]')
         if (!autre)
             return $ouvrir_tiroir_atelier(nom)
-        if (autre.dataset.tiroir === nom)
+        if (autre.dataset.tiroir === nom && $tiroir_ouvert === nom)
             return
         autre.addEventListener('close', () => $ouvrir_tiroir_atelier(nom), { once: true })
-        $fermer_tiroir()
+        if ($tiroir_ouvert)
+            $fermer_tiroir()
     }
 
     // Nœuds pliés dans l arborescence (leurs descendants sont cachés), oubliés avec la toile
