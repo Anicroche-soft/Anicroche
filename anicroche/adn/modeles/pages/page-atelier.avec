@@ -291,8 +291,8 @@
 
     /* Origine des rotations du nœud ou de la sélection, dans son propre calque posé à chaque
        image sur la boîte des poignées (voir placer_origine), derrière les cadres, les points des
-       formes et les poignées : un rond barré d une croix, de la couleur du cadre, dans une zone
-       plus large qui se saisit pour la glisser (voir saisir_origine) */
+       formes et les poignées : un losange arrondi, de la couleur du cadre, dans une zone plus
+       large qui se saisit pour la glisser (voir saisir_origine) */
     .page-atelier .origine-atelier {
         position: absolute;
         z-index: 1;
@@ -309,25 +309,25 @@
         cursor: var(--curseur-deplacement, move);
     }
 
-    .page-atelier .poignee-origine::before {
-        content: "";
+    .page-atelier .poignee-origine > svg {
         position: absolute;
         inset: 0.375rem;
-        border: 0.125rem solid var(--c-cadre, var(--c-vif));
-        border-radius: 50%;
-        background:
-            linear-gradient(var(--c-cadre, var(--c-vif)), var(--c-cadre, var(--c-vif))) center / 0.125rem 100% no-repeat,
-            linear-gradient(var(--c-cadre, var(--c-vif)), var(--c-cadre, var(--c-vif))) center / 100% 0.125rem no-repeat,
-            var(--c-theme);
+        overflow: visible;
         opacity: 0;
-        transition: opacity var(--d-animation), border-color var(--d-animation);
+        transition: opacity var(--d-animation);
+    }
+
+    .page-atelier .poignee-origine path {
+        stroke: var(--c-cadre, var(--c-vif));
+        fill: var(--c-theme);
+        transition: stroke var(--d-animation);
     }
 
     .page-atelier .toile-atelier:not(.outil-trace) .origine-atelier.visible > .poignee-origine {
         pointer-events: auto;
     }
 
-    .page-atelier .toile-atelier:not(.outil-trace) .origine-atelier.visible > .poignee-origine::before {
+    .page-atelier .toile-atelier:not(.outil-trace) .origine-atelier.visible > .poignee-origine > svg {
         opacity: 1;
     }
 
@@ -10786,6 +10786,8 @@ $ajout_selection = [$outil_atelier = ajout] ? :) : :(
                 <canvas .guides-atelier aria-hidden="true">
                 <div .origine-atelier data-garder-selection>
                     <span .poignee-origine title="Origine des rotations">
+                        <svg viewBox="0 0 12 12" aria-hidden="true">
+                            <path d="M7.41391 1.58581L10.4139 4.58581C11.195 5.36686 11.195 6.63289 10.4139 7.41394L7.41391 10.4139C6.63286 11.195 5.36684 11.195 4.58579 10.4139L1.58579 7.41394C0.804739 6.63289 0.804767 5.36686 1.58582 4.58582L4.58582 1.58582C5.36686 0.804768 6.63287 0.804762 7.41391 1.58581Z">
                 <div .cadre-atelier .cadre-survol>
                 <div .cadre-atelier .cadre-depot>
                 <div .cadre-atelier .cadre-selection>
