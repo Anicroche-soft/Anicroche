@@ -5392,8 +5392,8 @@
     const parent_libre = (document, parent) => lire_noeud(document, parent.id, 'direction') === 'libre'
 
     // Un glisser ou un geste qui revient à l état de départ (ses échanges de frères en chemin
-    // défaits, par exemple) ne laisse rien à annuler : ses changements sont annulés à la fin,
-    // sans rien à rétablir
+    // défaits, par exemple) ne laisse rien à annuler : ses entrées sont retirées de
+    // l historique à la fin
     const suivre_changements = (document) =>
     {
         document.undo_manager.stopCapturing()
@@ -5409,9 +5409,9 @@
         annulation.stopCapturing()
         if (annulation.undoStack.length <= pile || JSON.stringify(document.to_json().root) !== etat)
             return
-        while (annulation.undoStack.length > pile)
-            annulation.undo()
-        annulation.clear(false, true)
+        // Retirées sans être appliquées : undo passerait aux entrées précédentes tant qu il ne
+        // trouve rien à défaire (un réglage posé puis retiré, par exemple)
+        annulation.undoStack.splice(pile)
         montrer_historique(document)
     }
 
