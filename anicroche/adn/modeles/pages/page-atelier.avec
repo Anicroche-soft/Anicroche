@@ -7814,6 +7814,14 @@
             placer_atelier()
     }
 
+    // Le texte du nœud sélectionné seul est-il en cours d édition : ses poignées (et l origine,
+    // montrée avec elles) se cachent
+    const texte_edite = (selection) =>
+    {
+        const actif = window.document.activeElement
+        return !!selection && !selection.multiple && !!actif?.isContentEditable && selection.element.contains(actif)
+    }
+
     const placer_atelier = () =>
     {
         suivre_modes($document_atelier)
@@ -7839,7 +7847,7 @@
             if ($forme_editee)
                 placer_boite(poignees, groupe)
             else
-                placer_selection(poignees, noeuds_glisses() ? null : selection)
+                placer_selection(poignees, noeuds_glisses() || texte_edite(selection) ? null : selection)
         }
         orienter_curseurs(selection, groupe)
         placer_origine(selection, groupe)
