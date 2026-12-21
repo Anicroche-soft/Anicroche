@@ -741,7 +741,7 @@
     // alignement : { cases, selection, icone : { direction, secondaire, reparti }, position(rang) :
     // { principal, secondaire } }, null sans grille (disposition libre, directions différentes
     // d un nœud à l autre) ; ecart_principal, l écart de l axe principal (son menu propose Auto,
-    // qui le répartit)
+    // qui le répartit) ; icones_ecarts, l icône de chaque champ d écart (-auto s il est réparti)
     const POSITIONS = [ 'debut', 'centre', 'fin' ]
     const LIGNES    = [ "En haut", "Au milieu", "En bas" ]
     const COLONNES  = [ "à gauche", "au centre", "à droite" ]
@@ -752,6 +752,9 @@
         const direction = valeurs.direction
         reglages.ecart_principal = { verticale: 'ecart_vertical', horizontale: 'ecart_horizontal' }[direction] ?? null
         reglages.alignement      = null
+        reglages.icones_ecarts   = { ecart_vertical: 'icone-ecart-vertical', ecart_horizontal: 'icone-ecart-horizontal' }
+        if (reglages.ecart_principal && valeurs.alignement_principal === 'reparti')
+            reglages.icones_ecarts[reglages.ecart_principal] += '-auto'
         if (reglages.libre || !disponibles.alignement_principal || !disponibles.alignement_secondaire || !reglages.ecart_principal)
             return reglages
 
@@ -2689,11 +2692,11 @@ $rangs_guides     = $rangs_de($reglages_panneau, 'guides')
                             choix-grille ["Alignement", $reglages_panneau.alignement.cases, $selection : $reglages_panneau.alignement.selection, $action : $choisir_alignement, $action_double : $repartir_alignement]
                                 icone-alignement [$reglages_panneau.alignement.icone]
                         @if [$reglages_panneau.ecarts.vertical & ! $reglages_panneau.ecarts.blocs]
-                            champ-reglage-nombre ["Écart vertical", ecart_vertical, icone-ecart-vertical, $valeur : $reglages_panneau.valeurs.ecart_vertical, $mixte : $reglages_panneau.mixtes.ecart_vertical, $action : $regler_ecart, $min : 0, $automatique : [$reglages_panneau.ecart_principal = ecart_vertical & $reglages_panneau.valeurs.alignement_principal = reparti] ? :) : :(, $bouton : [$reglages_panneau.ecart_principal = ecart_vertical] ? $ouvrir_menu_ecart : :(, $icone_bouton : icone-petite-fleche-depliable, $titre_bouton : "Mode de l'écart", $menu : :)]
+                            champ-reglage-nombre ["Écart vertical", ecart_vertical, $reglages_panneau.icones_ecarts.ecart_vertical, $valeur : $reglages_panneau.valeurs.ecart_vertical, $mixte : $reglages_panneau.mixtes.ecart_vertical, $action : $regler_ecart, $min : 0, $automatique : [$reglages_panneau.ecart_principal = ecart_vertical & $reglages_panneau.valeurs.alignement_principal = reparti] ? :) : :(, $bouton : [$reglages_panneau.ecart_principal = ecart_vertical] ? $ouvrir_menu_ecart : :(, $icone_bouton : icone-petite-fleche-depliable, $titre_bouton : "Mode de l'écart", $menu : :)]
                         @else-if [$reglages_panneau.ecarts.vertical]
                             champ-reglage-nombre ["Écart entre les blocs", ecart_vertical, icone-ecart-vertical, $valeur : $reglages_panneau.valeurs.ecart_vertical, $mixte : $reglages_panneau.mixtes.ecart_vertical, $action : $regler_ecart, $min : 0]
                         @if [$reglages_panneau.ecarts.horizontal]
-                            champ-reglage-nombre ["Écart horizontal", ecart_horizontal, icone-ecart-horizontal, $valeur : $reglages_panneau.valeurs.ecart_horizontal, $mixte : $reglages_panneau.mixtes.ecart_horizontal, $action : $regler_ecart, $min : 0, $automatique : [$reglages_panneau.ecart_principal = ecart_horizontal & $reglages_panneau.valeurs.alignement_principal = reparti] ? :) : :(, $bouton : [$reglages_panneau.ecart_principal = ecart_horizontal] ? $ouvrir_menu_ecart : :(, $icone_bouton : icone-petite-fleche-depliable, $titre_bouton : "Mode de l'écart", $menu : :)]
+                            champ-reglage-nombre ["Écart horizontal", ecart_horizontal, $reglages_panneau.icones_ecarts.ecart_horizontal, $valeur : $reglages_panneau.valeurs.ecart_horizontal, $mixte : $reglages_panneau.mixtes.ecart_horizontal, $action : $regler_ecart, $min : 0, $automatique : [$reglages_panneau.ecart_principal = ecart_horizontal & $reglages_panneau.valeurs.alignement_principal = reparti] ? :) : :(, $bouton : [$reglages_panneau.ecart_principal = ecart_horizontal] ? $ouvrir_menu_ecart : :(, $icone_bouton : icone-petite-fleche-depliable, $titre_bouton : "Mode de l'écart", $menu : :)]
                 @if [$reglages_panneau.disponibles.marge_haut]
                     <div .grille-reglages>
                         @if [$marges_detaillees($reglages_panneau, $bascules_details)]
