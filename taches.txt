@@ -5,6 +5,9 @@ Tâches :
 - ajout des comptes sous contrôle parental
 - nœuds figure (« Figure », forme contrainte) construits à partir de formes de construction (ne pas les appeler « guides », déjà pris) reliées par des contraintes (parallèle, égal, perpendiculaire…), dont certains traits sont choisis pour former la figure
 - formes : vérifier le comportement tactile du mode d'édition (glisser au doigt trace une zone au lieu de déplacer la vue, double appui, pincement, poignées et plume au doigt ou au stylet)
+- corriger l'emplacement de l'icône d'œil (pour avoir le même écart en haut, à droite et à gauche de la bordure) dans le champ de mot de passe, et peut-être le même problème avec les flèches dépliables dans les champs de sélection d'options ; il me semble qu'il faut 6px d'espacement (en rem) de chaque côté (sauf à gauche)
+- sauvegarder la teinte choisie pour le dernier profil utilisé de l'utilisateur connecté (supprimer à la déconnexion), pour pouvoir l'utiliser pour mettre dès le début la bonne teinte (dès l'affichage du chargement, ça doit être la bonne couleur, avec celle par défaut uniquement si aucune couleur n'est trouvée : ni celle-ci, ni celle des utilisateurs non connectés)
+- revoir l'organisation du menu contextuel et y ajouter des icônes
 
 Tâches dépendantes :
 - quand les étiquettes existeront : dans le signalement d'un thème non indiqué (section-signalement.avec), choisir le thème parmi les étiquettes qui ont une limite d'âge ou un avertissement, et non plus le saisir en texte libre
