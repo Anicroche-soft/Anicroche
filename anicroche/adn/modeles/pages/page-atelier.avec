@@ -9167,7 +9167,7 @@
             } ] : []),
             ...(ecrasables.length ? [ {
                 etiquette : ecrasables.length > 1 ? "Écraser les formes" : "Écraser la forme",
-                icone     : 'icone-presse',
+                icone     : 'icone-poids',
                 titre     : "Ramener la rotation à 0 et changer les angles arrondis en traits, sans changer le dessin (Ctrl + E)",
                 action    : $ecraser_formes
             } ] : [])
@@ -10483,7 +10483,7 @@
 $titre = [$titre_atelier] ? "Atelier : $titre_atelier" : "Atelier"
 
 # Icônes que des noms calculés affichent (variantes des outils, dans la barre et leur menu)
-@preload [icone-curseur, icone-ajout, icone-copie, icone-boite, icone-apercu, icone-carre, icone-cercle, icone-ciseaux, icone-presse]
+@preload [icone-curseur, icone-ajout, icone-copie, icone-boite, icone-apercu, icone-carre, icone-cercle, icone-ciseaux, icone-poids]
 $puce  = creer
 
 # Le clic sur un nœud ajoute à la sélection avec l outil ajout (voir noeud-document)
