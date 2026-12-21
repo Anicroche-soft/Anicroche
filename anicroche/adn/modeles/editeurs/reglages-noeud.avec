@@ -323,9 +323,8 @@
         cursor: var(--curseur-interdit, not-allowed);
     }
 
-    /* Le repère d un champ qui se règle (son icône, ou le « % » de l opacité d une peinture) se
-       glisse sur les côtés (voir glisser_valeur) : le curseur de redimensionnement, sur toute la
-       page pendant le glissement */
+    /* Le repère d un champ qui se règle (son icône) se glisse sur les côtés (voir
+       glisser_valeur) : le curseur de redimensionnement, sur toute la page pendant le glissement */
     .reglages-noeud :is(.champ-reglage, .valeur-reglage, .opacite-peinture):has(> input:not(:disabled)) > .repere-reglage {
         cursor: var(--curseur-redimensionnement, ew-resize);
     }
@@ -364,8 +363,8 @@
         stroke-width: inherit;
     }
 
-    /* Repère (X, Y, icône, ou unité % de l opacité d une peinture) d un champ, estompé : un
-       caractère en gras, centré dans un carré de 16 pixels, comme une icône */
+    /* Repère (X, Y ou icône) d un champ, estompé : un caractère en gras, centré dans un carré de
+       16 pixels, comme une icône */
     .reglages-noeud .repere-reglage {
         display: flex;
         flex-shrink: 0;
@@ -2774,7 +2773,7 @@ $rangs_guides     = $rangs_de($reglages_panneau, 'guides')
                                 <label .opacite-peinture title="Opacité" @pointerdown="$entrer_valeur($event)">
                                     <input type="number" aria-label="Opacité (%)" min="0" max="100" inputmode="numeric" value="$reglages_panneau.peintures[$rang].pourcentage" @change="$regler_opacite($event, 'peintures', $rang)">
                                     <span .repere-reglage aria-hidden="true">
-                                        "%"
+                                        icone-opacite
                         @if [$reglages_panneau.regles_peintures.visible]
                             <button .bouton-peinture type="button" title="$reglages_panneau.peintures[$rang].titre_visibilite" @click="$basculer_element('peintures', $rang, $reglages_panneau.peintures[$rang].visible)">
                                 icone-oeil [$reglages_panneau.peintures[$rang].visible, $recadre : :)]
@@ -2809,7 +2808,7 @@ $rangs_guides     = $rangs_de($reglages_panneau, 'guides')
                                     <label .opacite-peinture title="Opacité" @pointerdown="$entrer_valeur($event)">
                                         <input type="number" aria-label="Opacité (%)" min="0" max="100" inputmode="numeric" value="$reglages_panneau.traces[$rang].pourcentage" @change="$regler_opacite($event, 'traces', $rang)">
                                         <span .repere-reglage aria-hidden="true">
-                                            "%"
+                                            icone-opacite
                             @if [$reglages_panneau.regles_traces.visible]
                                 <button .bouton-peinture type="button" title="$reglages_panneau.traces[$rang].titre_visibilite" @click="$basculer_element('traces', $rang, $reglages_panneau.traces[$rang].visible)">
                                     icone-oeil [$reglages_panneau.traces[$rang].visible, $recadre : :)]
@@ -2921,7 +2920,7 @@ $rangs_guides     = $rangs_de($reglages_panneau, 'guides')
                                     <label .opacite-peinture title="Opacité" @pointerdown="$entrer_valeur($event)">
                                         <input type="number" aria-label="Opacité (%)" min="0" max="100" inputmode="numeric" value="$reglages_panneau.guides[$rang].pourcentage" @change="$regler_opacite($event, 'guides', $rang)">
                                         <span .repere-reglage aria-hidden="true">
-                                            "%"
+                                            icone-opacite
                             @if [$reglages_panneau.regles_guides.visible]
                                 <button .bouton-peinture type="button" title="$reglages_panneau.guides[$rang].titre_visibilite" @click="$basculer_element('guides', $rang, $reglages_panneau.guides[$rang].visible)">
                                     icone-oeil [$reglages_panneau.guides[$rang].visible, $recadre : :)]
