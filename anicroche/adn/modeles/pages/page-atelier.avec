@@ -7639,7 +7639,7 @@
     // une modification annulable), celle d une sélection reste dans l atelier (voir
     // cible_origine). Elle suit le pointeur dans la boîte des poignées, même au-delà ; avec
     // l aimant, elle se cale sur les coins, les milieux des côtés et le centre à moins de
-    // CALAGE_ORIGINE pixels de l écran, sinon sur les pixels du document
+    // CALAGE_ORIGINE pixels de l écran, sinon sur les demi-pixels du document
     const CALAGE_ORIGINE = 8
     let glisse_origine   = null
 
@@ -7707,7 +7707,7 @@
         if (origine_en_miroir(noeud))
             local.x = -local.x
         // Sur un axe nul, l origine garde sa part
-        const part = (valeur, cote, mesure, actuelle) => cote >= 0.5 && mesure > 0 ? grille((valeur / cote + 0.5) * mesure) / mesure : actuelle
+        const part = (valeur, cote, mesure, actuelle) => cote >= 0.5 && mesure > 0 ? grille((valeur / cote + 0.5) * mesure, 0.5) / mesure : actuelle
         let parts = {
             x : part(local.x, boite.largeur, taille.largeur, actuelles.x),
             y : part(local.y, boite.hauteur, taille.hauteur, actuelles.y)
