@@ -2784,6 +2784,10 @@
         const document = $document_atelier
         if (evenement.type === 'pointercancel' || !document)
             return cadre?.remove()
+        // Le clic qui suit ne sélectionne pas ce qui est sous le pointeur à la place du nœud
+        // créé : une forme ne le reçoit que sur son dessin, sinon il irait à la boîte qui la
+        // contient
+        bloquer_clic(evenement.pointerType === 'touch' ? DELAI_CLIC_TACTILE : 0)
 
         const parent = conteneur && document.resolve().nodes.get(conteneur.dataset.id) ? conteneur.dataset.id : 'root'
         if (type === 'rectangle' || type === 'ellipse')
