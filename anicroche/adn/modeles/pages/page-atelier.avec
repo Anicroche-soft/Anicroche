@@ -1766,7 +1766,10 @@
     // par l historique…), s y montre : ses ancêtres pliés se déplient, puis la ligne de son
     // ancêtre enfant de la toile (la sienne s il en est un) se place en haut de la zone de
     // défilement, ou, si la sienne passerait alors sous le bas de la zone, c est elle qui se place
-    // en bas. Un choix dans l arborescence (choix_arbre) ne la fait pas défiler
+    // en bas. Un choix dans l arborescence (choix_arbre) ne la fait pas défiler. La toile, ou
+    // tous ses nœuds (Ctrl + A), choisie de n importe où, la fait défiler tout en haut, son
+    // titre compris (cle : TOUT_ARBRE)
+    const TOUT_ARBRE = '*'
     let principal_arbre = null
     let choix_arbre     = false
 
@@ -1776,20 +1779,26 @@
         const selection = document && $selection_edition?.document === document ? $selection_edition : null
         const depuis    = choix_arbre
         choix_arbre = false
-        if (selection?.document === principal_arbre?.document && selection?.id === principal_arbre?.id)
+        const enfants = selection ? document.resolve().nodes.get('root')?.children ?? [] : []
+        const tout    = selection?.id === 'root' || (enfants.length > 0 && enfants.every(enfant => selection.ids.includes(enfant.id)))
+        const cle     = !selection ? null : tout ? TOUT_ARBRE : selection.id
+        if (selection?.document === principal_arbre?.document && cle === principal_arbre?.cle)
             return
-        principal_arbre = selection ? { document, id: selection.id } : null
-        if (selection && !depuis)
-            montrer_dans_arbre(document, selection.id)
+        principal_arbre = selection ? { document, cle } : null
+        if (selection && (tout || !depuis))
+            montrer_dans_arbre(document, cle)
     }
 
     // L entrée et ses ancêtres peuvent manquer le temps que l arborescence suive le document,
     // puis se déplie : réessayé à chaque image, quelques fois
     const montrer_dans_arbre = (document, id, essais = 60) => requestAnimationFrame(() =>
     {
-        if ($document_atelier !== document || principal_arbre?.id !== id)
+        if ($document_atelier !== document || principal_arbre?.cle !== id)
             return
         const reessayer = () => essais > 0 && montrer_dans_arbre(document, id, essais - 1)
+        const zone      = window.document.querySelector('.page-atelier .arbre-atelier > .defilement')
+        if (id === TOUT_ARBRE)
+            return zone ? zone.scrollTo({ top: 0, behavior: 'smooth' }) : reessayer()
         const rang = $arbre_atelier.findIndex(entree => entree.id === id)
         if (rang < 0)
             return reessayer()
@@ -1800,7 +1809,6 @@
         const ancetres = lignee.slice(1).map(entree => entree.id)
         if (ancetres.some(ancetre => $arbre_plies.includes(ancetre)))
             $arbre_plies = $arbre_plies.filter(plie => !ancetres.includes(plie))
-        const zone  = window.document.querySelector('.page-atelier .arbre-atelier > .defilement')
         const ligne = (cle) => zone?.querySelector(`:scope .entree-arbre[data-id="${CSS.escape(cle)}"]`)
         const tete  = lignee.find(entree => entree.profondeur <= 1) ?? lignee.at(-1)
         const lignes = { noeud: ligne(id), tete: ligne(tete.id) }
