@@ -6181,8 +6181,14 @@
         if (evenement && vue_glissee?.etat === deplacement && !vue_glissee.en_attente)
             evenement = evenement_vue(evenement)
         const suivi = deplacement.suivi
+        // Au doigt, saisi puis relâché sans avoir bougé : le menu contextuel s ouvre
+        const menu  = !abandon && evenement?.type === 'pointerup' && deplacement.tactile && deplacement.demarre && !deplacement.bouge
+            ? { document: deplacement.document, id: deplacement.id, x: evenement.clientX, y: evenement.clientY }
+            : null
         relacher_deplacement(evenement, abandon || (deplacement.tactile && deplacement.demarre && !deplacement.bouge))
         conclure_changements(suivi)
+        if (menu && menu.document === $document_atelier && menu.document.status !== 'closed' && !edition && !trace && !zone)
+            ouvrir_menu(menu.x, menu.y, menu_noeud(menu.document, menu.id))
     }
 
     const relacher_deplacement = (evenement, abandon) =>
@@ -9506,38 +9512,139 @@
     $ecrasement_possible = (selection, version, forme_editee, choisis) =>
         $formes_ecrasables(selection_atelier(selection), cles_ecrasement(forme_editee, choisis)).length > 0
 
-    // Menu contextuel d un nœud de la toile (clic droit, souris ou stylet) : le nœud cliqué est
-    // d abord sélectionné, s il ne l est pas ; s il y a des formes à diviser ou à écraser, le
-    // menu propose de le faire, sinon celui du navigateur s ouvre
-    const ouvrir_menu_noeud = (evenement) =>
+    // ─── Menus contextuels ───────────────────────────────────────────────────
+
+    // Menu contextuel de la toile (clic droit, souris ou stylet ; au doigt, appui long relâché
+    // sans bouger, voir sur_relache_deplacement) : celui du nœud visé (le nom d une boîte de
+    // toile, sa boîte ; les poignées, le nœud sélectionné), sélectionné d abord s il ne l est
+    // pas, sinon celui de la toile, sélectionnée ; dans le mode d édition d une forme, celui de
+    // ses choix (voir menu_forme). Il ne s ouvre que si l une de ses entrées est possible
+    const ouvrir_menu_atelier = (evenement) =>
+    {
+        if (evenement.defaultPrevented || evenement.pointerType === 'touch' || !evenement.target.closest?.('.toile-atelier .plan-infini')
+            || evenement.target.closest('.commandes-plan'))
+            return
+        if (ouvrir_menu_en(evenement.target, evenement.clientX, evenement.clientY))
+            evenement.preventDefault()
+    }
+
+    // Ouvre à ce point de l écran le menu de ce qu y vise cet élément ; faux s il ne s ouvre pas
+    const ouvrir_menu_en = (cible, x, y) =>
     {
         const document = $document_atelier
-        const cible    = evenement.target.closest?.('.toile-atelier .noeud.en-edition:not([data-id="root"])')
-        // Au doigt, l appui long saisit le nœud (voir Déplacement à la souris)
-        if (evenement.defaultPrevented || evenement.pointerType === 'touch' || !document || !cible || $forme_editee || trace || zone)
-            return
-        if ($selection_edition?.document !== document || !$selection_edition.ids.includes(cible.dataset.id))
-            $selectionner_noeud(document, cible.dataset.id)
-        const divisibles = $formes_divisibles($selection_edition)
-        const ecrasables = $formes_ecrasables($selection_edition)
-        const entrees    = [
+        if (!document || document.status === 'closed' || trace || zone || copie_portee)
+            return false
+        if (edition)
+            return ouvrir_menu(x, y, menu_forme(x, y))
+        const nom      = cible.closest('.nom-boite')
+        const noeud    = nom ? element_toile(nom.dataset.boite) : cible.closest('.toile-atelier .noeud.en-edition:not([data-id="root"])')
+        const poignees = cible.closest('.poignees-atelier, .origine-atelier') ? selection_toile() : null
+        const id       = poignees?.id ?? noeud?.dataset.id
+        return ouvrir_menu(x, y, id && id !== 'root' ? menu_noeud(document, id) : menu_toile(document))
+    }
+
+    const ouvrir_menu = (x, y, entrees) => entrees.some(entree => !entree.desactivee) && $ouvrir_menu_contextuel(x, y, entrees)
+
+    const INSUPPRIMABLE = "Un parent garderait moins d'enfants qu'il ne lui en faut"
+
+    const entree_coller = (possible, action) => ({
+        etiquette  : 'Coller',
+        titre      : possible ? 'Coller (Ctrl + V)' : 'Rien à coller',
+        desactivee : !possible,
+        action
+    })
+
+    // Hors du mode d édition d une forme, comme Ctrl + V
+    const collable_atelier = () => dernier_presse_papiers === 'forme' ? !!presse_papiers_forme?.points.length : !!presse_papiers
+    const coller_atelier   = () => dernier_presse_papiers === 'forme' ? coller_nouvelle_forme() : $coller_noeud()
+
+    // Couper, copier, coller, dupliquer ; sélectionner les enfants des nœuds qui en ont ;
+    // diviser ou écraser leurs formes ; supprimer
+    const menu_noeud = (document, id) =>
+    {
+        if (!document.resolve().nodes.has(id))
+            return []
+        if ($selection_edition?.document !== document || !$selection_edition.ids.includes(id))
+            $selectionner_noeud(document, id)
+        const supprimable = $peut_supprimer()
+        const parents     = noeuds_selectionnes().filter(noeud => noeud.children.length)
+        const divisibles  = $formes_divisibles($selection_edition)
+        const ecrasables  = $formes_ecrasables($selection_edition)
+        return [
+            { etiquette: 'Couper', titre: supprimable ? 'Couper (Ctrl + X)' : INSUPPRIMABLE, desactivee: !supprimable, action: $couper_noeud },
+            { etiquette: 'Copier', titre: 'Copier (Ctrl + C)', action: $copier_noeud },
+            entree_coller(collable_atelier(), coller_atelier),
+            { etiquette: 'Dupliquer', titre: 'Dupliquer (Ctrl + D)', action: $dupliquer_noeud },
+            ...(parents.length ? [ {
+                etiquette : 'Sélectionner les enfants',
+                separee   : true,
+                action    : () =>
+                {
+                    const enfants = parents.flatMap(noeud => noeud.children.map(enfant => enfant.id))
+                    $selectionner_noeuds(document, enfants, enfants[0])
+                }
+            } ] : []),
             ...(divisibles.length ? [ {
                 etiquette : divisibles.length > 1 ? "Diviser les formes" : "Diviser la forme",
                 icone     : 'icone-ciseaux',
                 titre     : "Changer chaque tracé et chaque peinture en une forme remplie de sa couleur (Ctrl + Maj + O)",
+                separee   : true,
                 action    : $diviser_formes
             } ] : []),
             ...(ecrasables.length ? [ {
                 etiquette : ecrasables.length > 1 ? "Écraser les formes" : "Écraser la forme",
                 icone     : 'icone-poids',
                 titre     : "Ramener la rotation à 0, retirer les inversions et changer les angles arrondis en traits, sans changer le dessin (Ctrl + E)",
+                separee   : !divisibles.length,
                 action    : $ecraser_formes
-            } ] : [])
+            } ] : []),
+            { etiquette: 'Supprimer', titre: supprimable ? 'Supprimer (Suppr)' : INSUPPRIMABLE, desactivee: !supprimable, separee: true, action: $supprimer_noeud }
         ]
-        if (!entrees.length)
-            return
-        evenement.preventDefault()
-        $ouvrir_menu_contextuel(evenement.clientX, evenement.clientY, entrees)
+    }
+
+    // Coller ; tout sélectionner
+    const menu_toile = (document) =>
+    {
+        $selectionner_noeud(document, 'root')
+        const enfants = document.resolve().nodes.get('root')?.children ?? []
+        return [
+            entree_coller(collable_atelier(), coller_atelier),
+            { etiquette: 'Tout sélectionner', titre: 'Tout sélectionner (Ctrl + A)', desactivee: !enfants.length, separee: true, action: tout_selectionner }
+        ]
+    }
+
+    // Dans le mode d édition d une forme : sur un point ou un trait (choisi d abord s il ne
+    // l est pas), ou sur une surface choisie (une autre ne se choisit pas ainsi, comme au
+    // glisser), couper, copier, coller et supprimer les choix ; ailleurs, coller et tout
+    // choisir
+    const menu_forme = (x, y) =>
+    {
+        const cible    = cible_forme(x, y)
+        const element  = cible?.point ?? cible?.trait
+        const surface  = !element ? surface_sous(x, y) : null
+        const collable = !!((dernier_presse_papiers === 'noeuds' && presse_papiers?.formes) || presse_papiers_forme)
+        if (element)
+        {
+            const choix = cible.point ? edition.points : edition.traits
+            if (!choix.has(element))
+            {
+                oublier_choix()
+                ajouter_choix_forme(cible.point ? { point: cible.point } : { trait: cible.trait })
+            }
+        }
+        else if (!edition.surfaces.has(surface))
+            return [
+                entree_coller(collable, coller_forme),
+                { etiquette: 'Tout sélectionner', titre: 'Tout sélectionner (Ctrl + A)', separee: true, action: tout_choisir_forme }
+            ]
+        const copiable = traits_choisis(lire_forme(edition.document, edition.id).traits).length > 0
+        const SANS_TRAIT = 'Seuls des traits se copient'
+        return [
+            { etiquette: 'Couper', titre: copiable ? 'Couper (Ctrl + X)' : SANS_TRAIT, desactivee: !copiable, action: couper_forme },
+            { etiquette: 'Copier', titre: copiable ? 'Copier (Ctrl + C)' : SANS_TRAIT, desactivee: !copiable, action: copier_forme },
+            entree_coller(collable, coller_forme),
+            { etiquette: 'Supprimer', titre: 'Supprimer (Suppr)', separee: true, action: supprimer_choix_forme }
+        ]
     }
 
     // ─── Outil copie ─────────────────────────────────────────────────────────
@@ -10748,7 +10855,7 @@
         window.addEventListener('focusin', bloquer_focus_saisie, true)
         window.addEventListener('touchmove', bloquer_defilement_glisser, { passive: false })
         window.addEventListener('contextmenu', bloquer_menu_glisser)
-        window.addEventListener('contextmenu', ouvrir_menu_noeud)
+        window.addEventListener('contextmenu', ouvrir_menu_atelier)
         // La division des formes (voir $diviser_formes) se sert de polygon-clipping : chargé
         // d avance, pour qu elle n attende pas le serveur la première fois
         import('polygon-clipping').catch(() => {})
@@ -10792,7 +10899,7 @@
         window.removeEventListener('focusin', bloquer_focus_saisie, true)
         window.removeEventListener('touchmove', bloquer_defilement_glisser)
         window.removeEventListener('contextmenu', bloquer_menu_glisser)
-        window.removeEventListener('contextmenu', ouvrir_menu_noeud)
+        window.removeEventListener('contextmenu', ouvrir_menu_atelier)
         finir_renommage(true)
         quitter_edition_forme()
         calque_forme     = null
