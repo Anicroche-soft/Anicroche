@@ -1,0 +1,28 @@
+@style [
+    .icone-plis {
+        width: 1rem;
+        height: 1rem;
+    }
+
+    /* Plus précise que la transition de couleur d un bouton qui la contient (action-rubrique),
+       qu elle reprend */
+    .icone.icone-plis .fleche {
+        transition: d var(--d-animation), stroke var(--d-animation);
+    }
+
+    .icone-plis.deplier .fleche {
+        d: path("M8.99951 12.8287L10.5864 14.4155C11.3674 15.1966 12.6334 15.1966 13.4145 14.4155L15.0013 12.8287");
+    }
+]
+
+# Flèche pour tout replier, ou pour tout déplier si $deplier
+@args [$deplier : :(]
+
+<svg
+    .icone
+    .icone-plis
+    [$deplier] ? .deplier
+    viewBox="0 0 16 16"
+>
+    <path d="M7 1H15M1 5H15M1 9H15M1 13H5">
+    <path .fleche d="M8.99951 15.0013L10.5864 13.4145C11.3674 12.6334 12.6334 12.6334 13.4145 13.4145L15.0013 15.0013">

@@ -9,7 +9,7 @@
 
 # Icône de l'action du titre des toiles, que rubrique affiche par un nom calculé, et celles des
 # aperçus (le format de la source qu'ils montrent)
-@preload [icone-plus, icone-toile, icone-texte, icone-apercu]
+@preload [icone-plus, icone-toile, icone-texte, icone-apercu, icone-plis]
 
 @script [
     // Un aperçu prend l icône du format de sa source, et sans nom, le nom de sa source, qui peut
@@ -24,7 +24,14 @@
 @if [_ $arbre_atelier > 0]
     <div .arbre-atelier data-garder-selection>
         defilement [vertical]
-            rubrique ["Arborescence"]
+            # L action du titre replie tous les nœuds si l un d eux est déplié, sinon les déplie tous
+            rubrique [
+                "Arborescence"
+                $action       : [$plis_possibles_arbre($arbre_atelier)] ? $basculer_plis_arbre : :(
+                $icone_action : icone-plis
+                $titre_action : [$tout_plie_arbre($arbre_atelier, $arbre_plies)] ? "Tout déplier" : "Tout replier"
+                $etat_action  : [$tout_plie_arbre($arbre_atelier, $arbre_plies)] ? :) : :(
+            ]
                 # Chaque entrée : sa flèche de pli s il a des enfants, sinon sa place (la racine n a
                 # ni l une ni l autre), puis l icône de son type et son nom
                 @for-each [$entree] of [$arbre_visible($arbre_atelier, $arbre_plies)]

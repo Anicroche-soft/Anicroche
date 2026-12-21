@@ -58,10 +58,11 @@
 # Rubrique à titre : sur la ligne du titre, une icône facultative (nom de son modèle) et, tout à
 # droite, une action facultative (fonction, icône et titre) ; un clic sur le reste de la ligne
 # appelle $clic, s'il est donné. Une action qui bascule un état reçoit cet état dans
-# $action_active (vrai ou faux ; aria-pressed, et couleur --c-moins une fois activée). Vide
+# $action_active (vrai ou faux ; aria-pressed, et couleur --c-moins une fois activée) ; une
+# icône d'action à plusieurs états reçoit le sien en argument, $etat_action. Vide
 # ($vide : sans valeur, où l'on peut en ajouter), son titre et son action sont estompés, jusqu'au
 # survol de leur ligne. Le contenu se passe en @stud
-@args [$titre, $icone : '', $action : :(, $icone_action : '', $titre_action : '', $action_active : :o, $clic : :(, $vide : :(]
+@args [$titre, $icone : '', $action : :(, $icone_action : '', $titre_action : '', $action_active : :o, $etat_action : :o, $clic : :(, $vide : :(]
 
 <div .rubrique [$vide] ? .vide>
     <div .entete-rubrique>
@@ -82,5 +83,8 @@
                 [$action_active = :(] ? aria-pressed="false"
                 @click="$action()"
             >
-                @model ["-$icone_action"]
+                @if [$etat_action = :o]
+                    @model ["-$icone_action"]
+                @else
+                    @model ["-$icone_action"] [$etat_action]
     @stud

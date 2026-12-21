@@ -1746,6 +1746,16 @@
         fin_bascule  = setTimeout(() => $pli_bascule = null, 1000)
     }
 
+    // Action du titre de l arborescence : tous les nœuds qui ont des enfants se replient si l un
+    // d eux est déplié (même caché sous un autre, replié), sinon tous se déplient
+    const pliables_arbre = (arbre) => arbre.filter(entree => entree.enfants && entree.id !== 'root').map(entree => entree.id)
+
+    $plis_possibles_arbre = (arbre) => pliables_arbre(arbre).length > 0
+    $tout_plie_arbre      = (arbre, plies) => pliables_arbre(arbre).every(id => plies.includes(id))
+
+    $basculer_plis_arbre = () =>
+        $arbre_plies = $tout_plie_arbre($arbre_atelier, $arbre_plies) ? [] : pliables_arbre($arbre_atelier)
+
     // Entrées affichées : sans les descendants d un nœud plié (la liste est dans l ordre, chaque
     // descendant suivant son ancêtre avec une profondeur plus grande)
     $arbre_visible = (arbre, plies) =>
