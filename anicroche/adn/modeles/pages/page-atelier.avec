@@ -7643,9 +7643,24 @@
     const CALAGE_ORIGINE = 8
     let glisse_origine   = null
 
+    // Les côtés et les zones de rotation, invisibles, passent au-dessus d elle : sous eux, dans
+    // son cercle, elle reste saisie (sinon, sur une forme fine, croyant la tirer, on tirerait un
+    // côté, et le moindre écart au-delà de l autre l inverserait)
+    const sur_origine = (evenement) =>
+    {
+        const cible = evenement.target
+        if (cible.closest?.('.origine-atelier.visible > .poignee-origine'))
+            return true
+        const marque = calque_origine?.classList.contains('visible') && calque_origine.firstElementChild
+        if (!marque || !cible.closest?.('.poignees-atelier > :is(.poignee-cote, .poignee-rotation)'))
+            return false
+        const rect = marque.getBoundingClientRect()
+        return Math.hypot(evenement.clientX - (rect.left + rect.width / 2), evenement.clientY - (rect.top + rect.height / 2)) <= marque.offsetWidth / 2
+    }
+
     const saisir_origine = (evenement) =>
     {
-        if (!evenement.target.closest?.('.origine-atelier.visible > .poignee-origine'))
+        if (!sur_origine(evenement))
             return
         evenement.preventDefault()
         evenement.stopImmediatePropagation()
