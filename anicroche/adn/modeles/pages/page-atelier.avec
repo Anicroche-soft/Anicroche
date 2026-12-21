@@ -1464,6 +1464,31 @@
         height : rect.height
     })
 
+    // Au doigt, l appui long sur la toile (hors des nœuds, ou hors des choix dans le mode
+    // d édition d une forme) la zoome un peu autour du doigt, qui reste sur le même point,
+    // comme un nœud saisi grossit, tant qu il appuie ; le zoom est défait au relâchement
+    const ZOOM_APPUI  = 1.05
+    let appui_toile   = null
+
+    const marquer_appui_toile = (x, y) =>
+    {
+        oublier_appui_toile()
+        const plan = window.document.querySelector('.toile-atelier .plan-infini')
+        if (!plan)
+            return
+        // Le zoom est borné : celui qui est défait est celui qui a été fait
+        const facteur = Math.max(1, Math.min(ZOOM_APPUI, ZOOM_MAX_ATELIER / zoom_plan(plan)))
+        appui_toile = { x, y, facteur }
+        commander_plan({ facteur, x, y })
+    }
+
+    const oublier_appui_toile = () =>
+    {
+        if (appui_toile)
+            commander_plan({ facteur: 1 / appui_toile.facteur, x: appui_toile.x, y: appui_toile.y })
+        appui_toile = null
+    }
+
     // Partie du plan que les cartes laissent voir, à 0.5rem d elles (passée au plan, pour son
     // cadrage et son zoom) : une carte plus haute que la moitié du plan (de côté, sur grand
     // écran) le borne à gauche ou à droite, une autre en haut ou en bas
@@ -3951,6 +3976,13 @@
             suivi    : suivre_changements(document)
         }
         document.undo_manager.captureTimeout = Infinity
+        // Au doigt, tenu sans bouger, ce qu il touche ouvre le menu au relâchement (voir
+        // finir_glisser_forme)
+        if (evenement.pointerType === 'touch')
+        {
+            const glisser = edition.glisser
+            glisser.appui = armer_appui_long(() => glisser.long = true)
+        }
         window.addEventListener('pointermove', sur_mouvement_points)
         window.addEventListener('pointerup', finir_glisser_forme)
         window.addEventListener('pointercancel', finir_glisser_forme)
@@ -3973,6 +4005,7 @@
         if (!glisser.demarre && Math.hypot(evenement.clientX - glisser.ecran.x, evenement.clientY - glisser.ecran.y) <= SEUIL_GLISSER)
             return
         glisser.demarre = true
+        clearTimeout(glisser.appui)
         let   actuel = point_boite(glisser.element, evenement.clientX, evenement.clientY)
         let   dx     = actuel.x - glisser.depart.x
         let   dy     = actuel.y - glisser.depart.y
@@ -4097,10 +4130,12 @@
         window.removeEventListener('pointerup', finir_glisser_forme)
         window.removeEventListener('pointercancel', finir_glisser_forme)
         relacher_vue()
+        clearTimeout(glisser.appui)
         edition.glisser = null
+        const menu = glisser.long && !glisser.demarre && evenement?.type === 'pointerup'
         // Un point, un trait ou une surface déjà choisi, cliqué sans glisser, reste seul choisi
         // (une surface avec ses traits)
-        if (!glisser.demarre && glisser.seul && evenement?.type === 'pointerup')
+        if (!menu && !glisser.demarre && glisser.seul && evenement?.type === 'pointerup')
         {
             const { surface } = glisser.seul
             oublier_choix()
@@ -4123,6 +4158,10 @@
             })
         document.undo_manager.captureTimeout = glisser.capture
         conclure_changements(glisser.suivi)
+        if (!menu)
+            return
+        bloquer_clic(DELAI_CLIC_TACTILE)
+        ouvrir_menu(evenement.clientX, evenement.clientY, menu_forme(glisser.ecran.x, glisser.ecran.y))
     }
 
     // ─── Rotation des points choisis ─────────────────────────────────────────
@@ -4561,6 +4600,20 @@
         window.removeEventListener('pointercancel', finir_zone_forme)
         zone.cadre?.remove()
         edition.zone = null
+        if (zone.tactile)
+        {
+            oublier_appui_toile()
+            if (zone.cadre)
+                return
+            // Appui long relâché sans bouger : les choix reviennent, et le menu s ouvre
+            edition.points   = zone.avant.points
+            edition.traits   = zone.avant.traits
+            edition.surfaces = zone.avant.surfaces
+            if (evenement?.type !== 'pointerup')
+                return
+            bloquer_clic(DELAI_CLIC_TACTILE)
+            return ouvrir_menu(zone.depart.x, zone.depart.y, menu_forme(zone.depart.x, zone.depart.y))
+        }
         if (annuler)
         {
             edition.points  = zone.avant.points
@@ -5136,36 +5189,117 @@
     // En phase de capture, avant tout le reste (le plan, les nœuds, la sélection de base.avec) :
     // avec l outil plume ou dans le mode d édition, la toile ne reçoit que les clics de la forme
     // (le clic du milieu et Espace enfoncé déplacent toujours la vue)
+    // Au doigt, deux touchers sont moins précis que deux clics
     const DELAI_DOUBLE_FORME = 400
     const ECART_DOUBLE_FORME = 6
+    const ECART_DOUBLE_DOIGT = 24
 
     const sur_appui_forme = (evenement) =>
     {
-        const plan = evenement.target.closest?.('.plan-infini')
+        const plan    = evenement.target.closest?.('.plan-infini')
+        const tactile = evenement.pointerType === 'touch'
+        if (edition?.appui && tactile && !evenement.isPrimary)
+            return finir_appui_forme()
         if ((!edition && $outil_atelier !== 'plume') || !$document_atelier || !plan || plan.classList.contains('espace')
             || evenement.button !== 0 || !evenement.isPrimary || evenement.target.closest('.renommage'))
             return
-        evenement.preventDefault()
-        evenement.stopImmediatePropagation()
+        const element = edition && element_toile(edition.id)
+        // Au doigt, avec le sous-outil de sélection, hors d un point, d une poignée, d un trait
+        // ou d une surface choisie : le plan reçoit l appui, glisser déplace la vue (voir
+        // attendre_appui_forme)
+        const libre = edition && element && tactile && $sous_outil_forme === 'selection' && !edition.glisser && !edition.zone && !edition.tirage
+            && !cible_forme(evenement.clientX, evenement.clientY)
+            && !edition.surfaces.has(surface_sous(evenement.clientX, evenement.clientY))
+        if (!libre)
+        {
+            evenement.preventDefault()
+            evenement.stopImmediatePropagation()
+        }
         $quitter_texte(plan)
         // Le clic qui suit ne sélectionne aucun nœud
-        window.addEventListener('pointerup', () => bloquer_clic(), { once: true })
+        window.addEventListener('pointerup', () => bloquer_clic(tactile ? DELAI_CLIC_TACTILE : 0), { once: true })
         if (!edition)
             return creer_forme(evenement, plan)
 
-        const element = element_toile(edition.id)
-        if (!element || edition.glisser || edition.zone || edition.tirage)
+        if (!element || edition.glisser || edition.zone || edition.tirage || edition.appui)
             return
         const precedent = edition.clic
         const maintenant = performance.now()
         edition.clic = { temps: maintenant, x: evenement.clientX, y: evenement.clientY }
         if (precedent && maintenant - precedent.temps <= DELAI_DOUBLE_FORME
-            && Math.hypot(evenement.clientX - precedent.x, evenement.clientY - precedent.y) <= ECART_DOUBLE_FORME)
+            && Math.hypot(evenement.clientX - precedent.x, evenement.clientY - precedent.y) <= (tactile ? ECART_DOUBLE_DOIGT : ECART_DOUBLE_FORME))
+        {
+            if (libre)
+            {
+                evenement.preventDefault()
+                evenement.stopImmediatePropagation()
+            }
             return quitter_edition_forme()
-        if ($sous_outil_forme === 'plume')
+        }
+        if (libre)
+            attendre_appui_forme(evenement, plan)
+        else if ($sous_outil_forme === 'plume')
             poser_point_forme(evenement, element)
         else
             choisir_dans_forme(evenement, element, plan)
+    }
+
+    // Toucher libre dans le mode d édition (voir sur_appui_forme) : glissé, il déplace la vue ;
+    // relâché tout de suite, il choisit la surface touchée, ou retire les choix (comme un clic) ;
+    // tenu (voir armer_appui_long), la vue zoome un peu (voir marquer_appui_toile) et une zone
+    // se trace depuis lui, ou, relâché sans bouger, le menu de la forme s ouvre (voir menu_forme)
+    const attendre_appui_forme = (evenement, plan) =>
+    {
+        const appui = { pointeur: evenement.pointerId, x: evenement.clientX, y: evenement.clientY, plan }
+        appui.minuteur = armer_appui_long(() =>
+        {
+            if (edition?.appui !== appui)
+                return
+            finir_appui_forme()
+            commander_plan({ lacher: appui.pointeur })
+            marquer_appui_toile(appui.x, appui.y)
+            tracer_zone_forme({ clientX: appui.x, clientY: appui.y, pointerId: appui.pointeur, shiftKey: false }, plan)
+            edition.zone.tactile = true
+        })
+        edition.appui = appui
+        window.addEventListener('pointermove', suivre_appui_forme)
+        window.addEventListener('pointerup', relacher_appui_forme)
+        window.addEventListener('pointercancel', finir_appui_forme)
+    }
+
+    const finir_appui_forme = () =>
+    {
+        window.removeEventListener('pointermove', suivre_appui_forme)
+        window.removeEventListener('pointerup', relacher_appui_forme)
+        window.removeEventListener('pointercancel', finir_appui_forme)
+        clearTimeout(edition?.appui?.minuteur)
+        if (edition)
+            edition.appui = null
+    }
+
+    // Glissé : la vue se déplace, et ce n est pas le premier toucher d un double toucher
+    const suivre_appui_forme = (evenement) =>
+    {
+        const appui = edition?.appui
+        if (!appui || evenement.pointerId !== appui.pointeur
+            || Math.hypot(evenement.clientX - appui.x, evenement.clientY - appui.y) <= SEUIL_GLISSER)
+            return
+        edition.clic = null
+        finir_appui_forme()
+    }
+
+    const relacher_appui_forme = (evenement) =>
+    {
+        const appui = edition?.appui
+        if (!appui || evenement.pointerId !== appui.pointeur)
+            return
+        finir_appui_forme()
+        const surface = surface_sous(appui.x, appui.y)
+        oublier_choix()
+        if (!surface)
+            return
+        edition.surfaces.add(surface)
+        surface.split('|').forEach(trait => ajouter_choix_forme({ trait }))
     }
 
     // Double clic sur une forme, avec l outil de sélection : son mode d édition (sur petit écran,
@@ -5647,7 +5781,7 @@
         const texte    = nom ? null : evenement.target.closest?.('.editeur-texte')?.closest('.noeud')
         const choisi   = selection_toile()
         const editable = !!texte && !!choisi && !choisi.multiple && choisi.element === texte
-        if (!selectionne() || !document || !plan || !element || plan.classList.contains('espace')
+        if (!selectionne() || !document || !plan || !element || plan.classList.contains('espace') || edition
             || evenement.button !== 0 || !evenement.isPrimary || deplacement || trace)
             return
         if (actif?.isContentEditable && actif.contains(evenement.target))
@@ -5697,7 +5831,7 @@
         const plan      = evenement.target.closest?.('.plan-infini')
         const document  = $document_atelier
         const selection = selection_toile()
-        if ($outil_atelier !== 'selection' || !document || !plan || !selection?.multiple || geste || plan.classList.contains('espace')
+        if ($outil_atelier !== 'selection' || !document || !plan || !selection?.multiple || geste || plan.classList.contains('espace') || edition
             || evenement.button !== 0 || !evenement.isPrimary || ajoute(evenement) || deplacement || trace || zone
             || evenement.target.closest('.poignees-atelier, .commandes-plan, [data-objet-plan]'))
             return
@@ -6231,21 +6365,34 @@
         window.removeEventListener('pointerup', sur_relache_zone)
         window.removeEventListener('pointercancel', sur_relache_zone)
         const tracee = !!zone?.cadre
+        clearTimeout(zone?.appui)
+        if (zone?.tactile && !zone.copie)
+            oublier_appui_toile()
         zone?.cadre?.remove()
         zone = null
         if (tracee)
             prevoir_presence()
     }
 
+    // Au doigt, glisser déplace la vue : la zone attend un appui long, sans bouger (voir
+    // armer_appui_long), montré par la toile qui grossit un peu (voir marquer_appui_toile) ;
+    // relâché sans avoir bougé, il ouvre le menu de la toile (voir menu_toile). Un second doigt
+    // (pincement) abandonne l attente
     const sur_appui_zone = (evenement) =>
     {
-        const plan = evenement.target.closest?.('.plan-infini')
-        if (!selectionne() || !$document_atelier || !plan || plan.classList.contains('espace')
-            || evenement.button !== 0 || !evenement.isPrimary || evenement.pointerType === 'touch' || zone || deplacement || trace
+        const plan    = evenement.target.closest?.('.plan-infini')
+        const tactile = evenement.pointerType === 'touch'
+        if (tactile && !evenement.isPrimary && zone?.attente)
+            return finir_zone()
+        if (!selectionne() || !$document_atelier || !plan || plan.classList.contains('espace') || edition
+            || evenement.button !== 0 || !evenement.isPrimary || zone || deplacement || trace
             || evenement.target.closest('.noeud.en-edition:not([data-id="root"]), .commandes-plan, [data-objet-plan]'))
             return
-        evenement.preventDefault()
-        $quitter_texte(plan)
+        if (!tactile)
+        {
+            evenement.preventDefault()
+            $quitter_texte(plan)
+        }
         // Avec Maj, la sélection reste pendant le tracé (base.avec la retirerait hors de la toile)
         if (ajoute(evenement))
             evenement.stopPropagation()
@@ -6255,11 +6402,25 @@
             document : $document_atelier,
             pointeur : evenement.pointerId,
             depart,
+            appui    : null,
             origine  : point_plan(plan, depart.x, depart.y),
             actuel   : depart,
             avant    : ajoute(evenement) && $selection_edition?.document === $document_atelier ? $selection_edition.ids : [],
-            cadre    : null
+            cadre    : null,
+            tactile,
+            attente  : tactile,
+            ecran    : depart
         }
+        if (tactile)
+            zone.appui = armer_appui_long(() =>
+            {
+                if (!zone?.attente)
+                    return
+                zone.attente = false
+                commander_plan({ lacher: zone.pointeur })
+                $quitter_texte(zone.plan)
+                marquer_appui_toile(zone.ecran.x, zone.ecran.y)
+            })
         window.addEventListener('pointermove', sur_mouvement_zone)
         window.addEventListener('pointerup', sur_relache_zone)
         window.addEventListener('pointercancel', sur_relache_zone)
@@ -6269,6 +6430,13 @@
     {
         if (evenement.pointerId !== zone?.pointeur)
             return
+        // Bouger avant l appui long déplace la vue
+        if (zone.attente)
+        {
+            if (Math.hypot(evenement.clientX - zone.ecran.x, evenement.clientY - zone.ecran.y) > SEUIL_GLISSER)
+                finir_zone()
+            return
+        }
         zone.actuel = { x: evenement.clientX, y: evenement.clientY }
         placer_zone()
     }
@@ -6344,14 +6512,21 @@
     {
         if (evenement.pointerId !== zone?.pointeur)
             return
-        const { document, depart, actuel, avant, cadre, plan, copie } = ancrer_zone(zone)
+        const { document, depart, actuel, avant, cadre, plan, copie, tactile, attente } = ancrer_zone(zone)
         if (copie)
             return relacher_appui_copie(evenement)
+        const dedans = cadre ? noeuds_dans_zone({ plan, depart, actuel }) : []
         finir_zone()
-        if (!cadre || evenement.type !== 'pointerup' || document.status === 'closed')
+        if (evenement.type !== 'pointerup' || document.status === 'closed' || attente)
             return
-        bloquer_clic()
-        const dedans = noeuds_dans_zone({ plan, depart, actuel })
+        if (!cadre)
+        {
+            if (!tactile)
+                return
+            bloquer_clic(DELAI_CLIC_TACTILE)
+            return ouvrir_menu(evenement.clientX, evenement.clientY, menu_toile(document))
+        }
+        bloquer_clic(tactile ? DELAI_CLIC_TACTILE : 0)
         const ids = [ ...avant.filter(id => id !== 'root'), ...dedans ]
         if (ids.length)
             $selectionner_noeuds(document, ids, avant.at(-1) ?? dedans[0])

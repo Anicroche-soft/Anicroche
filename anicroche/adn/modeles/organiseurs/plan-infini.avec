@@ -101,7 +101,7 @@
 # ne l'est pas
 # Sans $commandes, ses commandes de zoom ne s'affichent pas : la page les place elle-même, et le
 # plan reçoit ses ordres par l'événement commande-plan ({ facteur } ou { zoom } autour du centre,
-# d'un coup avec { fluide : false },
+# ou { facteur, x, y } autour de ce point de l'écran, d'un coup avec { fluide : false },
 # { cadrer } sur le contenu, { centrer : élément } sur un élément du contenu, au même zoom,
 # { placer : élément ou liste d'éléments, zoom, x, y } : à ce zoom, le milieu du haut de leur
 # cadre au point (x, y) de l'écran, { decaler : { x, y } } : la vue décalée d'autant de pixels de
@@ -691,6 +691,11 @@
             return centrer_sur(centrer)
         if (placer)
             return placer_element(placer, zoom, x, y)
+        if (Number.isFinite(facteur) && Number.isFinite(x) && Number.isFinite(y))
+        {
+            const boite = element.getBoundingClientRect()
+            return aller_vers(vue_zoomee(vue_visee(), facteur, x - boite.left, y - boite.top), fluide)
+        }
         if (Number.isFinite(facteur))
             return $zoomer_plan(facteur)
         if (Number.isFinite(zoom))
