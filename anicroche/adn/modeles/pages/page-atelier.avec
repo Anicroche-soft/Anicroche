@@ -3390,6 +3390,7 @@
     const entrer_edition_forme = (document, id, sous_outil = 'selection', dernier = null) =>
     {
         quitter_edition_forme()
+        document.undo_manager.stopCapturing()
         finir_trace()
         $quitter_texte(window.document.querySelector('.toile-atelier') ?? undefined)
         $outil_atelier    = 'selection'
@@ -3411,6 +3412,7 @@
         fixer_a_part()
         const { document, id } = edition
         const autres_ici  = editeurs_forme()
+        document.undo_manager.stopCapturing()
         edition           = null
         $forme_editee     = null
         $sous_outil_forme = 'selection'
@@ -7760,6 +7762,7 @@
 
     const placer_atelier = () =>
     {
+        suivre_modes($document_atelier)
         selectionner_toile_par_defaut()
         placer_noms()
         placer_guides()
@@ -9647,9 +9650,11 @@
         if (!document || historique_origine_avant(document, faire) || !document[possible]())
             return []
         // L origine d une sélection recalée par la modification (voir noter_origine_document)
-        // suit son annulation ou son rétablissement
+        // et son mode d édition (voir suivre_modes) suivent son annulation ou son rétablissement
         const annulation = document.undo_manager
-        const changement = (faire === 'undo' ? annulation.undoStack : annulation.redoStack).at(-1)?.meta.get('origine')
+        const entree     = (faire === 'undo' ? annulation.undoStack : annulation.redoStack).at(-1)
+        const changement = entree?.meta.get('origine')
+        const mode       = entree?.meta.get('mode')
         const parents = new Map([ ...document.resolve().nodes.values() ].map(noeud => [ noeud.id, noeud.parent?.id ?? null ]))
         const touches = new Set()
         const noter   = (evenements) =>
@@ -9670,13 +9675,26 @@
         {
             carte.unobserveDeep(noter)
         }
+        const arrivee = (faire === 'undo' ? annulation.redoStack : annulation.undoStack).at(-1)
         if (changement)
         {
-            (faire === 'undo' ? annulation.redoStack : annulation.undoStack).at(-1)?.meta.set('origine', changement)
+            arrivee?.meta.set('origine', changement)
             origine_selection = { ...changement.cible, ...(faire === 'undo' ? changement.avant : changement.apres) }
         }
+        if (mode)
+            arrivee?.meta.set('mode', mode)
 
         const noeuds = document.resolve().nodes
+        // Faite dans le mode d édition d une forme, la modification y ramène, sur cette forme
+        // seule sélectionnée (déjà éditée, ses choix restent) ; faite hors de lui, elle le quitte
+        if (mode?.forme && noeuds.get(mode.forme)?.type === 'forme')
+        {
+            if (edition?.document !== document || edition.id !== mode.forme)
+                entrer_edition_forme(document, mode.forme)
+            return [ mode.forme ]
+        }
+        if (mode && edition)
+            quitter_edition_forme()
         const ids    = [ ...touches ].map(id =>
         {
             while (id && !noeuds.has(id))
@@ -9687,6 +9705,25 @@
         if (selection.length)
             selectionner_apres_affichage(document, selection, false)
         return selection
+    }
+
+    // Mode d édition de chaque modification annulable d un document, noté à son entrée dans
+    // l historique (meta mode : { forme, l identifiant de la forme éditée, ou null }) ; les
+    // entrées et sorties du mode coupent l historique (voir entrer_edition_forme), pour qu une
+    // modification ne mêle pas deux modes
+    const modes_suivis = new WeakSet()
+
+    const suivre_modes = (document) =>
+    {
+        if (!document || modes_suivis.has(document))
+            return
+        modes_suivis.add(document)
+        const annulation = document.undo_manager
+        annulation.on('stack-item-added', ({ stackItem }) =>
+        {
+            if (!annulation.undoing && !annulation.redoing)
+                stackItem.meta.set('mode', { forme: edition?.document === document ? edition.id : null })
+        })
     }
 
     $annuler_atelier  = () => faire_historique('can_undo', 'undo')
