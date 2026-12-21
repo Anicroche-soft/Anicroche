@@ -7,5 +7,5 @@
     <div .barre-actions-atelier .actions-noeud>
         <button type="button" title="Diviser : chaque tracé et chaque peinture devient une forme remplie de sa couleur (Ctrl + Maj + O)" aria-label="Diviser" [! $division_possible($selection_edition, $version_reglages)] ? disabled @click="$diviser_formes()">
             icone-ciseaux
-        <button type="button" title="Écraser : rotation ramenée à 0 et angles arrondis changés en traits, sans changer le dessin ; dans le mode d'édition, les angles des seuls points choisis (Ctrl + E)" aria-label="Écraser" [! $ecrasement_possible($selection_edition, $version_reglages, $forme_editee, $points_choisis_forme)] ? disabled @click="$ecraser_formes()">
+        <button type="button" title="Écraser : rotation ramenée à 0, inversions retirées et angles arrondis changés en traits, sans changer le dessin ; dans le mode d'édition, les angles des seuls points choisis (Ctrl + E)" aria-label="Écraser" [! $ecrasement_possible($selection_edition, $version_reglages, $forme_editee, $points_choisis_forme)] ? disabled @click="$ecraser_formes()">
             icone-poids

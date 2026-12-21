@@ -157,14 +157,14 @@
             return produit
         }
 
-        // Rotation de l aperçu à l écran, en radians : la sienne et celles des nœuds qui le
-        // contiennent, jusque dans les aperçus qui le montrent
-        const angle = () =>
+        // Repère de l aperçu à l écran (voir $repere_noeud) : sa rotation et ses inversions, et
+        // celles des nœuds qui le contiennent, jusque dans les aperçus qui le montrent
+        const repere = () =>
         {
-            let degres = 0
+            let compose = $repere_noeud(0)
             for (let autre = boite; autre; autre = autre.parentElement?.closest('.noeud'))
-                degres += parseFloat(autre.style.rotate) || 0
-            return degres * Math.PI / 180
+                compose = $composer_reperes($repere_element(autre), compose)
+            return compose
         }
 
         // Taille de la vue, en pixels du document (sans sa rotation)
@@ -301,7 +301,7 @@
         const point_local = (client_x, client_y) =>
         {
             const rect = boite.getBoundingClientRect()
-            const local = tourner(client_x - (rect.left + rect.width / 2), client_y - (rect.top + rect.height / 2), -angle())
+            const local = $redresser(client_x - (rect.left + rect.width / 2), client_y - (rect.top + rect.height / 2), repere())
             const e     = echelle()
             return { x: local.x / e, y: local.y / e }
         }
@@ -309,7 +309,7 @@
         const deplacer = (dx, dy) =>
         {
             partir()
-            const local = tourner(dx, dy, -angle())
+            const local = $redresser(dx, dy, repere())
             const e     = echelle()
             vue.x -= local.x / e / vue.zoom
             vue.y -= local.y / e / vue.zoom

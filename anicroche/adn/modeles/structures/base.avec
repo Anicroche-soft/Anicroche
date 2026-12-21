@@ -648,20 +648,76 @@
         }
     }
 
-    // Place (x, y) d un nœud tourné de place.rotation à rotation (en degrés) autour de son
-    // origine (parts de sa taille, en pixels du document), qui ne bouge pas : son document le
-    // tourne autour de son centre, qui se déplace d autant
-    $place_tournee = (place, origine, taille, rotation) =>
+    // Repère d un nœud dans son parent, autour de son centre : un point (x, y) depuis son centre y
+    // va en R(angle) · M (x, y), M inversant x s il est en miroir. Une inversion verticale est une
+    // inversion horizontale suivie d un demi-tour : deux inversions, un demi-tour sans miroir
+    $repere_noeud = (rotation, horizontale = false, verticale = false) =>
+        ({ angle: (Number(rotation) || 0) + (verticale === true ? 180 : 0), miroir: (horizontale === true) !== (verticale === true) })
+
+    $repere_lu = (document, id) =>
     {
-        const ecart  = { x: (origine.x - 0.5) * taille.largeur, y: (origine.y - 0.5) * taille.hauteur }
-        const tourne = (degres) =>
-        {
-            const radians = degres * Math.PI / 180
-            return { x: ecart.x * Math.cos(radians) - ecart.y * Math.sin(radians), y: ecart.x * Math.sin(radians) + ecart.y * Math.cos(radians) }
+        const lire = (nom) => document.trame.read(document.doc, id, nom)
+        return $repere_noeud(lire('rotation'), lire('inversion_horizontale'), lire('inversion_verticale'))
+    }
+
+    // Repère d un élément de nœud, d après son style (rotate, et transform pour ses inversions,
+    // voir $style_noeud) : il se lit aussi dans les aperçus, hors du document de l atelier
+    $repere_element = (element) =>
+    {
+        const transformation = element?.style?.transform ?? ''
+        const debut          = transformation.indexOf('scale(')
+        const echelles       = debut < 0 ? [] : transformation.slice(debut + 6, transformation.indexOf(')', debut)).split(',').map(parseFloat)
+        const sx             = echelles[0] ?? 1
+        const sy             = echelles[1] ?? sx
+        return $repere_noeud(parseFloat(element?.style?.rotate) || 0, sx < 0, sy < 0)
+    }
+
+    // Repère d un nœud dans celui de son parent, composés ; contraire d un repère (un miroir,
+    // tourné ou non, est son propre contraire)
+    $composer_reperes = (parent, enfant) =>
+        ({ angle: parent.angle + (parent.miroir ? -enfant.angle : enfant.angle), miroir: parent.miroir !== enfant.miroir })
+
+    $contraire_repere = (repere) => repere.miroir ? { ...repere } : { angle: -repere.angle, miroir: false }
+
+    // Vecteur (x, y) du repère vers son parent, et du parent vers le repère
+    $orienter = (x, y, repere) =>
+    {
+        const radians = repere.angle * Math.PI / 180
+        const dx      = repere.miroir ? -x : x
+        return { x: dx * Math.cos(radians) - y * Math.sin(radians), y: dx * Math.sin(radians) + y * Math.cos(radians) }
+    }
+
+    $redresser = (x, y, repere) =>
+    {
+        const radians = -repere.angle * Math.PI / 180
+        const dx      = x * Math.cos(radians) - y * Math.sin(radians)
+        return { x: repere.miroir ? -dx : dx, y: x * Math.sin(radians) + y * Math.cos(radians) }
+    }
+
+    // Réglages d un nœud pour ce repère : la rotation (entre 0 et 360, au centième ; null à 0)
+    // et les inversions (null sans), l une gardée telle qu elle est (garde : { horizontale } ou
+    // { verticale }), l autre suivant le miroir
+    $reglages_repere = (repere, garde) =>
+    {
+        const verticale   = 'verticale' in garde ? garde.verticale === true : repere.miroir !== (garde.horizontale === true)
+        const horizontale = repere.miroir !== verticale
+        const rotation    = Math.round((((repere.angle - (verticale ? 180 : 0)) % 360) + 360) % 360 * 100) / 100 % 360
+        return {
+            rotation              : rotation === 0 ? null : rotation,
+            inversion_horizontale : horizontale || null,
+            inversion_verticale   : verticale || null
         }
-        const avant = tourne(place.rotation)
-        const apres = tourne(rotation)
-        return { x: place.x + avant.x - apres.x, y: place.y + avant.y - apres.y }
+    }
+
+    // Place (x, y) d un nœud qui passe du repère avant au repère apres (voir $repere_noeud)
+    // autour de son origine (parts de sa taille, en pixels du document), qui ne bouge pas : son
+    // document le tourne et l inverse autour de son centre, qui se déplace d autant
+    $place_orientee = (place, origine, taille, avant, apres) =>
+    {
+        const ecart = { x: (origine.x - 0.5) * taille.largeur, y: (origine.y - 0.5) * taille.hauteur }
+        const de    = $orienter(ecart.x, ecart.y, avant)
+        const vers  = $orienter(ecart.x, ecart.y, apres)
+        return { x: place.x + de.x - vers.x, y: place.y + de.y - vers.y }
     }
 
     // ─── Ancrage des enfants ─────────────────────────────────────────────────
@@ -820,9 +876,12 @@
             styles.isolation              = 'isolate'
         }
 
-        // Rotation autour du centre (rotate, et non transform, que d autres outils emploient)
+        // Rotation autour du centre (rotate), après les inversions (transform, que la rotation
+        // suit, voir $repere_noeud ; la propriété scale reste à l atelier, qui grossit un nœud saisi)
         if (Number.isFinite(noeud.rotation) && noeud.rotation % 360 !== 0)
             styles.rotate = `${noeud.rotation}deg`
+        if (noeud.inversion_horizontale === true || noeud.inversion_verticale === true)
+            styles.transform = `scale(${noeud.inversion_horizontale === true ? -1 : 1}, ${noeud.inversion_verticale === true ? -1 : 1})`
 
         if (noeud.direction)
             styles['flex-direction'] = noeud.direction === 'horizontale' ? 'row' : 'column'
@@ -1725,14 +1784,8 @@
     $dessin_icone_forme = (noeud, taille = 16, marge = 1) =>
     {
         const { largeur, hauteur } = taille_forme(noeud)
-        const radians = (Number(noeud?.rotation) || 0) * Math.PI / 180
-        const [ cos, sin ] = [ Math.cos(radians), Math.sin(radians) ]
-        const tourner  = (point) =>
-        {
-            const dx = point.x - largeur / 2
-            const dy = point.y - hauteur / 2
-            return { x: dx * cos - dy * sin, y: dx * sin + dy * cos }
-        }
+        const repere  = $repere_noeud(noeud?.rotation, noeud?.inversion_horizontale, noeud?.inversion_verticale)
+        const tourner = (point) => $orienter(point.x - largeur / 2, point.y - hauteur / 2, repere)
         const etendues = $segments_forme(noeud, tourner).map($etendue_segment)
         if (!etendues.length)
             return ''
@@ -1875,12 +1928,11 @@
             if (apres.hauteur !== avant.hauteur)
                 carte.set('hauteur', apres.hauteur)
 
-            // Coin : O' = O + c - c' + R(m + c' - c), c et c' les centres avant et après
-            const radians = (lire('rotation') ?? 0) * Math.PI / 180
-            const dx      = min.x + (apres.largeur - avant.largeur) / 2
-            const dy      = min.y + (apres.hauteur - avant.hauteur) / 2
-            const x       = (lire('x') ?? 0) - (apres.largeur - avant.largeur) / 2 + dx * Math.cos(radians) - dy * Math.sin(radians)
-            const y       = (lire('y') ?? 0) - (apres.hauteur - avant.hauteur) / 2 + dx * Math.sin(radians) + dy * Math.cos(radians)
+            // Coin : O' = O + c - c' + R(m + c' - c), c et c' les centres avant et après, R
+            // le repère de la forme (rotation et inversions)
+            const decale = $orienter(min.x + (apres.largeur - avant.largeur) / 2, min.y + (apres.hauteur - avant.hauteur) / 2, $repere_lu(document, id))
+            const x      = (lire('x') ?? 0) - (apres.largeur - avant.largeur) / 2 + decale.x
+            const y      = (lire('y') ?? 0) - (apres.hauteur - avant.hauteur) / 2 + decale.y
             if (arrondi(x) !== (lire('x') ?? 0))
                 carte.set('x', arrondi(x))
             if (arrondi(y) !== (lire('y') ?? 0))
@@ -1948,9 +2000,10 @@
         return lignes_forme($segments_forme(noeud), rayons).lignes.map(ligne => ({ ligne, morceaux: arrondir_ligne(ligne, rayons) }))
     }
 
-    // Une forme s écrase si elle est tournée ou si l un de ses angles est arrondi ; avec cles,
-    // seulement si l un des angles de ces points l est
-    const ecrasable = (noeud, cles = null) => (!cles && (Number(noeud.rotation) || 0) % 360 !== 0)
+    // Une forme s écrase si elle est tournée ou inversée, ou si l un de ses angles est arrondi ;
+    // avec cles, seulement si l un des angles de ces points l est
+    const ecrasable = (noeud, cles = null) =>
+        (!cles && ((Number(noeud.rotation) || 0) % 360 !== 0 || noeud.inversion_horizontale === true || noeud.inversion_verticale === true))
         || lignes_arrondies(noeud, cles).some(({ morceaux }) => morceaux.some(morceau => morceau.arc))
 
     // Formes de la sélection (identifiants)
@@ -1969,18 +2022,24 @@
         const document = selection?.document
         const lire     = (id, nom) => document.trame.read(document.doc, id, nom)
         return $formes_selection(selection).filter(id =>
-            ecrasable({ rotation: lire(id, 'rotation'), points: lire(id, 'points') ?? [], traits: lire(id, 'traits') ?? [] }, cles))
+            ecrasable({
+                rotation              : lire(id, 'rotation'),
+                inversion_horizontale : lire(id, 'inversion_horizontale'),
+                inversion_verticale   : lire(id, 'inversion_verticale'),
+                points                : lire(id, 'points') ?? [],
+                traits                : lire(id, 'traits') ?? []
+            }, cles))
     }
 
     // Écrase une forme, dans une transaction, sans que son dessin bouge à l écran : sa rotation
-    // passe dans ses points et ses poignées (tournés autour du centre de sa boîte, autour duquel
-    // elle tournait), puis revient à 0 ; ses angles arrondis deviennent des traits du chemin :
+    // et ses inversions passent dans ses points et ses poignées (autour du centre de sa boîte,
+    // autour duquel elle tournait), puis reviennent à 0 ; ses angles arrondis deviennent des traits du chemin :
     // chacun est remplacé par deux points, aux coupes de ses traits, reliés par l arc qui
     // l arrondissait (voir arrondir_ligne), une courbe partant de ces points ; enfin, sa boîte
     // épouse son dessin (voir $ajuster_forme), sauf avec ajuster faux (le mode d édition
     // l ajuste lui-même). Les autres points gardent leur clef (et leur rayon, sans effet : ce ne
     // sont pas des angles). Avec cles (un ensemble de clefs de points), seuls les angles de ces
-    // points sont écrasés, et la rotation reste. Renvoie les clefs des nouveaux points
+    // points sont écrasés, et la rotation et les inversions restent. Renvoie les clefs des nouveaux points
     $ecraser_forme = (document, id, { cles = null, ajuster = true } = {}) =>
     {
         const carte = document.doc.getMap('nodes').get(id)
@@ -1993,11 +2052,12 @@
         {
             let   points   = lire('points') ?? []
             let   traits   = lire('traits') ?? []
-            const rotation = cles ? 0 : Number(lire('rotation')) || 0
-            if (rotation % 360 !== 0)
+            const repere     = cles ? $repere_noeud(0) : $repere_lu(document, id)
+            const inversions = !cles && (lire('inversion_horizontale') === true || lire('inversion_verticale') === true)
+            const rotation   = cles ? 0 : Number(lire('rotation')) || 0
+            if (repere.angle % 360 !== 0 || repere.miroir)
             {
-                const radians = rotation * Math.PI / 180
-                const tourner = ({ x, y }) => ({ x: x * Math.cos(radians) - y * Math.sin(radians), y: x * Math.sin(radians) + y * Math.cos(radians) })
+                const tourner = ({ x, y }) => $orienter(x, y, repere)
                 const centre  = { x: (lire('largeur') ?? 0) / 2, y: (lire('hauteur') ?? 0) / 2 }
                 points = points.map(point =>
                 {
@@ -2070,6 +2130,8 @@
             }))
             if (rotation !== 0)
                 carte.set('rotation', 0)
+            if (inversions)
+                $ecrire_reglages(carte, { inversion_horizontale: null, inversion_verticale: null })
             if (ajuster)
                 $ajuster_forme(document, id)
         })

@@ -101,6 +101,14 @@
         gap: 0.5rem;
     }
 
+    /* Inversions, à droite de l angle, dans la seconde colonne de la ligne */
+    .reglages-noeud .ligne-reglage > .inversions-reglage {
+        flex: 1;
+        flex-direction: row;
+        align-items: center;
+        gap: 0.5rem;
+    }
+
     /* Grille de la rubrique Nœud : la largeur et ses limites dans la colonne de gauche, la
        hauteur et les siennes dans celle de droite, une case vide tenant la place d un champ
        absent */
@@ -1302,7 +1310,7 @@
     }
 
     // Rotation en degrés, ramenée entre 0 et 360 (exclu), autour de l origine de chaque nœud
-    // positionné, qui ne bouge pas (voir $place_tournee) ; dans le flux, il tourne sur place
+    // positionné, qui ne bouge pas (voir $place_orientee) ; dans le flux, il tourne sur place
     $regler_rotation = () =>
     {
         const valeur   = nombre()
@@ -1315,7 +1323,8 @@
             if (!element || !$noeud_positionne(document, id) || (origine.x === 0.5 && origine.y === 0.5))
                 return reglages
             const lire  = (nom) => document.trame.read(document.doc, id, nom)
-            const place = $place_tournee({ x: lire('x') ?? 0, y: lire('y') ?? 0, rotation: lire('rotation') ?? 0 }, origine, $taille_noeud(element), rotation)
+            const apres = $repere_noeud(rotation, lire('inversion_horizontale'), lire('inversion_verticale'))
+            const place = $place_orientee({ x: lire('x') ?? 0, y: lire('y') ?? 0 }, origine, $taille_noeud(element), $repere_lu(document, id), apres)
             return { ...reglages, x: au_dix_millieme(place.x), y: au_dix_millieme(place.y) }
         })
     }
@@ -2430,19 +2439,25 @@ $rangs_guides     = $rangs_de($reglages_panneau, 'guides')
                             value="$groupe_forme.y"
                             @change="$regler_selection()"
                         >
-                <label .champ-reglage [! $groupe_forme.tournable] ? .inactif title="Angle de la sélection" @pointerdown="$entrer_valeur($event)">
-                    <span .repere-reglage aria-hidden="true">
-                        icone-angle
-                    <input
-                        name="reglage-rotation_selection"
-                        type="number"
-                        step="any"
-                        inputmode="decimal"
-                        aria-label="Angle de la sélection"
-                        value="0"
-                        [! $groupe_forme.tournable] ? disabled
-                        @change="$regler_selection()"
-                    >
+                <div .ligne-reglage>
+                    <label .champ-reglage [! $groupe_forme.tournable] ? .inactif title="Angle de la sélection" @pointerdown="$entrer_valeur($event)">
+                        <span .repere-reglage aria-hidden="true">
+                            icone-angle
+                        <input
+                            name="reglage-rotation_selection"
+                            type="number"
+                            step="any"
+                            inputmode="decimal"
+                            aria-label="Angle de la sélection"
+                            value="0"
+                            [! $groupe_forme.tournable] ? disabled
+                            @change="$regler_selection()"
+                        >
+                    <div .inversions-reglage>
+                        <button .bascule-reglage type="button" title="Inverser horizontalement (Maj + H)" aria-label="Inverser horizontalement" [! $groupe_forme.tournable] ? disabled @click="$inverser_selection('x')">
+                            icone-inversion-horizontale
+                        <button .bascule-reglage type="button" title="Inverser verticalement (Maj + V)" aria-label="Inverser verticalement" [! $groupe_forme.tournable] ? disabled @click="$inverser_selection('y')">
+                            icone-inversion-verticale
         @else
             @if [$reglages_panneau.disponibles.positionne | $reglages_panneau.disponibles.x | $reglages_panneau.disponibles.rotation]
                 # Dans un parent disposé automatiquement, le bouton du titre positionne les nœuds hors
@@ -2501,20 +2516,48 @@ $rangs_guides     = $rangs_de($reglages_panneau, 'guides')
                                 @if [$reglages_panneau.ancrages.y.menu]
                                     <button .bouton-champ type="button" title="$reglages_panneau.ancrages.y.titre" aria-label="$reglages_panneau.ancrages.y.titre" aria-haspopup="menu" @click="$ouvrir_menu_ancrage($event, 'y')">
                                         icone-petite-fleche-depliable
+                    # L angle, et à sa droite les inversions, actives quand tous les nœuds ont la leur
                     @if [$reglages_panneau.disponibles.rotation]
-                        <label .champ-reglage title="Angle" @pointerdown="$entrer_valeur($event)">
-                            <span .repere-reglage aria-hidden="true">
-                                icone-angle
-                            <input
-                                name="reglage-rotation"
-                                type="number"
-                                step="any"
-                                inputmode="decimal"
-                                aria-label="Angle"
-                                [$nombre_reglage($reglages_panneau.valeurs.rotation) != :o] ? value="$nombre_reglage($reglages_panneau.valeurs.rotation)"
-                                [$reglages_panneau.mixtes.rotation] ? placeholder="Mixte"
-                                @change="$regler_rotation()"
-                            >
+                        <div .ligne-reglage>
+                            <label .champ-reglage title="Angle" @pointerdown="$entrer_valeur($event)">
+                                <span .repere-reglage aria-hidden="true">
+                                    icone-angle
+                                <input
+                                    name="reglage-rotation"
+                                    type="number"
+                                    step="any"
+                                    inputmode="decimal"
+                                    aria-label="Angle"
+                                    [$nombre_reglage($reglages_panneau.valeurs.rotation) != :o] ? value="$nombre_reglage($reglages_panneau.valeurs.rotation)"
+                                    [$reglages_panneau.mixtes.rotation] ? placeholder="Mixte"
+                                    @change="$regler_rotation()"
+                                >
+                            @if [$reglages_panneau.disponibles.inversion_horizontale & $reglages_panneau.disponibles.inversion_verticale]
+                                <div .inversions-reglage>
+                                    <button
+                                        .bascule-reglage
+                                        [$reglages_panneau.valeurs.inversion_horizontale = :)] ? .active
+                                        type="button"
+                                        title="Inverser horizontalement (Maj + H)"
+                                        aria-label="Inverser horizontalement"
+                                        [$reglages_panneau.valeurs.inversion_horizontale = :)] ? aria-pressed="true"
+                                        [$reglages_panneau.valeurs.inversion_horizontale != :)] ? aria-pressed="false"
+                                        @click="$inverser_selection('x')"
+                                    >
+                                        icone-inversion-horizontale
+                                    <button
+                                        .bascule-reglage
+                                        [$reglages_panneau.valeurs.inversion_verticale = :)] ? .active
+                                        type="button"
+                                        title="Inverser verticalement (Maj + V)"
+                                        aria-label="Inverser verticalement"
+                                        [$reglages_panneau.valeurs.inversion_verticale = :)] ? aria-pressed="true"
+                                        [$reglages_panneau.valeurs.inversion_verticale != :)] ? aria-pressed="false"
+                                        @click="$inverser_selection('y')"
+                                    >
+                                        icone-inversion-verticale
+                            @else
+                                <div .inversions-reglage>
 
         # Largeur et hauteur, dans un champ chacune : l icône de leur mode, leur valeur, grisée si la
         # taille est automatique (une saisie la rend fixe), et la flèche du menu des modes (qui ajoute

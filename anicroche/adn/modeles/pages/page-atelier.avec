@@ -2258,14 +2258,18 @@
         }
     }
 
-    // Rotation d un nœud à l écran, en degrés : la sienne et celles des boîtes qui le contiennent
-    const angle_ecran = (document, element) =>
+    // Repère d un nœud à l écran (voir $repere_noeud) : le sien composé avec ceux des boîtes qui
+    // le contiennent ; son angle, en degrés, est celui de son cadre à l écran (un rectangle, qu une
+    // inversion ne change pas)
+    const repere_ecran = (document, element) =>
     {
-        let angle = 0
+        let repere = $repere_noeud(0)
         for (let noeud = element; noeud && noeud.dataset.id !== 'root'; noeud = noeud.parentElement?.closest('.noeud'))
-            angle += lire_noeud(document, noeud.dataset.id, 'rotation') ?? 0
-        return angle
+            repere = $composer_reperes($repere_lu(document, noeud.dataset.id), repere)
+        return repere
     }
+
+    const angle_ecran = (document, element) => repere_ecran(document, element).angle
 
     // Point de l écran dans une boîte, en pixels du document, depuis son coin en haut à gauche
     // sans rotation : ramené autour de son centre (celui de son rectangle à l écran, même
@@ -2275,8 +2279,7 @@
         const rect    = element.getBoundingClientRect()
         const zoom    = $echelle_ecran(element)
         const taille  = $taille_noeud(element)
-        const radians = angle_ecran($document_atelier, element) * Math.PI / 180
-        const local   = tourner(client_x - (rect.left + rect.width / 2), client_y - (rect.top + rect.height / 2), -radians)
+        const local   = $redresser(client_x - (rect.left + rect.width / 2), client_y - (rect.top + rect.height / 2), repere_ecran($document_atelier, element))
         return {
             x : local.x / zoom + taille.largeur / 2,
             y : local.y / zoom + taille.hauteur / 2
@@ -2569,8 +2572,7 @@
         const rect    = conteneur.getBoundingClientRect()
         const zoom    = $echelle_ecran(conteneur)
         const taille  = $taille_noeud(conteneur)
-        const radians = angle_ecran($document_atelier, conteneur) * Math.PI / 180
-        const ecart   = tourner((point.x - taille.largeur / 2) * zoom, (point.y - taille.hauteur / 2) * zoom, radians)
+        const ecart   = $orienter((point.x - taille.largeur / 2) * zoom, (point.y - taille.hauteur / 2) * zoom, repere_ecran($document_atelier, conteneur))
         return { x: rect.left + rect.width / 2 + ecart.x, y: rect.top + rect.height / 2 + ecart.y }
     }
 
@@ -3082,8 +3084,7 @@
         const rect    = element.getBoundingClientRect()
         const zoom    = $echelle_ecran(element)
         const taille  = $taille_noeud(element)
-        const radians = angle_ecran($document_atelier, element) * Math.PI / 180
-        const decale  = tourner((point.x - taille.largeur / 2) * zoom, (point.y - taille.hauteur / 2) * zoom, radians)
+        const decale  = $orienter((point.x - taille.largeur / 2) * zoom, (point.y - taille.hauteur / 2) * zoom, repere_ecran($document_atelier, element))
         return { x: rect.left + rect.width / 2 + decale.x, y: rect.top + rect.height / 2 + decale.y }
     }
 
@@ -4096,7 +4097,7 @@
     // (repère de la forme) : l origine de la sélection reste au point de l écran pivot
     const ancrer_origine_forme = (element, depart, centre, degres, pivot) =>
     {
-        const radians = degres * Math.PI / 180
+        const radians = degres_forme(element, degres) * Math.PI / 180
         const ecrans  = [ ...depart.points.values() ].map(point =>
         {
             const place = tourner(point.x - centre.x, point.y - centre.y, radians)
@@ -4157,13 +4158,16 @@
         document.doc.transact(() => ecrire_rotation_points(document, id, rotation, centre, degres))
     }
 
+    // Angle à l écran dans le repère d une forme (tourné, à la même échelle sur ses deux axes) :
+    // le même, de sens contraire si elle s y montre en miroir
+    const degres_forme = (element, degres) => repere_ecran($document_atelier, element).miroir ? -degres : degres
+
     // Écrit les points d un état de départ ({ points, traits : leurs poignées }) tournés de
-    // degres autour du centre (dans le repère de la forme), avec les poignées de leurs traits.
-    // Tourner à l écran ou dans le repère de la forme (tourné, à la même échelle sur ses deux
-    // axes), c est tourner du même angle
+    // degres (à l écran) autour du centre (dans le repère de la forme), avec les poignées de
+    // leurs traits
     const ecrire_rotation_points = (document, id, depart, centre, degres) =>
     {
-        const radians = degres * Math.PI / 180
+        const radians = degres_forme(element_toile(id), degres) * Math.PI / 180
         const tourne  = (vecteur) => tourner(vecteur.x, vecteur.y, radians)
         ;(lire_noeud(document, id, 'points') ?? []).forEach((point, rang) =>
         {
@@ -4824,8 +4828,7 @@
         if (!bougent.size || (!dx_parent && !dy_parent))
             return
         const { document, id } = edition
-        const radians = -(lire_noeud(document, id, 'rotation') ?? 0) * Math.PI / 180
-        const decale  = tourner(dx_parent, dy_parent, radians)
+        const decale  = $redresser(dx_parent, dy_parent, $repere_lu(document, id))
         const dx      = decale.x
         const dy      = decale.y
         modifier_forme((document, id) =>
@@ -4908,18 +4911,18 @@
             return
         const rapport = valeur / base.rect[nom]
         const { document, id } = edition
-        const radians = -(lire_noeud(document, id, 'rotation') ?? 0) * Math.PI / 180
+        const repere  = $repere_lu(document, id)
         const decales = new Map([ ...base.places ].map(([ cle, point ]) =>
         {
             const ecart = (point[axe] - base.rect[axe]) * (rapport - 1)
-            return [ cle, tourner(axe === 'x' ? ecart : 0, axe === 'y' ? ecart : 0, radians) ]
+            return [ cle, $redresser(axe === 'x' ? ecart : 0, axe === 'y' ? ecart : 0, repere) ]
         }))
         // Les poignées des traits dont les deux bouts s étirent s étirent aussi, sur l axe du parent
         const etirer = (poignee) =>
         {
-            const parent = tourner(poignee.x, poignee.y, -radians)
+            const parent = $orienter(poignee.x, poignee.y, repere)
             parent[axe] *= rapport
-            return tourner(parent.x, parent.y, radians)
+            return $redresser(parent.x, parent.y, repere)
         }
         const ecrire = (document, id) =>
         {
@@ -5125,6 +5128,8 @@
             : modifiee                                          ? null
             : touche === 'tab'                                  ? () => parcourir_forme(evenement.shiftKey ? -1 : 1)
             : touche === 'enter'                                ? quitter_edition_forme
+            : evenement.shiftKey && touche === 'h'              ? () => $inverser_selection('x')
+            : evenement.shiftKey && touche === 'v'              ? () => $inverser_selection('y')
             : touche === 'v'                                    ? () => $choisir_sous_outil_forme('selection')
             : touche === 'p'                                    ? () => $choisir_sous_outil_forme('plume')
             : touche === 'c' && traits_choisis(lire_forme(edition.document, edition.id).traits).length ? porter_traits_forme
@@ -5413,8 +5418,8 @@
 
     // Place un nœud dans un parent, à un index parmi ses frères (sans lui ; à la fin par défaut).
     // Il y est positionné si le parent est libre, dans son flux sinon (il perd son exception) ;
-    // coords : ses coordonnées dans un parent libre (et son angle, facultatif). Une seule
-    // transaction, annulée d un coup
+    // coords : ses coordonnées dans un parent libre (et son orientation, facultative, voir
+    // orientation_gardee). Une seule transaction, annulée d un coup
     const deplacer_dans = (document, id, id_parent, index = null, coords = null) =>
     {
         const parent = document.resolve().nodes.get(id_parent)
@@ -5441,8 +5446,7 @@
             {
                 carte.set('x', centieme(coords.x))
                 carte.set('y', centieme(coords.y))
-                if (coords.rotation !== undefined && coords.rotation !== (lire_noeud(document, id, 'rotation') ?? 0))
-                    carte.set('rotation', coords.rotation)
+                ecrire_orientation(document, id, carte, coords.orientation ?? {})
             }
         })
         requestAnimationFrame(() => requestAnimationFrame(() => $marquer_selection()))
@@ -5660,6 +5664,28 @@
     }
 
     const lire_noeud = (document, id, nom) => document.trame.read(document.doc, id, nom)
+
+    // Rotation et inversions d un nœud (élément) qui passe de son parent à un autre (accueil,
+    // l élément d une boîte, null pour la racine) sans changer d orientation à l écran : les
+    // réglages de son repère dans le nouveau (voir $reglages_repere), son inversion verticale
+    // gardée
+    const DEFAUTS_ORIENTATION = { rotation: 0, inversion_horizontale: false, inversion_verticale: false }
+
+    // Écrit ceux de ces réglages d orientation qui changent (null : effacé)
+    const ecrire_orientation = (document, id, carte, orientation) =>
+    {
+        for (const [ nom, valeur ] of Object.entries(orientation))
+            if ((valeur ?? DEFAUTS_ORIENTATION[nom]) !== (lire_noeud(document, id, nom) ?? DEFAUTS_ORIENTATION[nom]))
+                $ecrire_reglages(carte, { [nom]: valeur })
+    }
+
+    const orientation_gardee = (document, id, element, accueil) =>
+    {
+        const ancien = element.parentElement?.closest('.noeud')
+        const ecran  = $composer_reperes(ancien ? repere_ecran(document, ancien) : $repere_noeud(0), $repere_lu(document, id))
+        const repere = $composer_reperes($contraire_repere(accueil ? repere_ecran(document, accueil) : $repere_noeud(0)), ecran)
+        return $reglages_repere(repere, { verticale: lire_noeud(document, id, 'inversion_verticale') === true })
+    }
 
     // Boîte où irait le nœud, sous le pointeur : { id, element }, la racine (element null), ou
     // null hors de la toile (au-dessus d une carte)
@@ -5899,7 +5925,7 @@
         const taille  = meneur.taille ?? $taille_noeud(element)
         const zoom    = zoom_plan(plan)
         const c       = centre(meneur)
-        const decale  = tourner(-taille.largeur / 2 * zoom, -taille.hauteur / 2 * zoom, angle_ecran(document, element) * Math.PI / 180)
+        const decale  = $orienter(-taille.largeur / 2 * zoom, -taille.hauteur / 2 * zoom, repere_ecran(document, element))
         const coin    = point_plan(plan, c.x + decale.x, c.y + decale.y)
         return { x: (Math.round(coin.x) - coin.x) * zoom, y: (Math.round(coin.y) - coin.y) * zoom, cale: true }
     }
@@ -6049,13 +6075,13 @@
             element.classList.add('source-apercu')
             const dans  = conteneur && peut_contenir(document, conteneur.id, noeud)
             const hote  = dans ? conteneur.element ?? racine : element.parentElement.closest('.noeud')
-            // Dans un flux, il garde sa rotation, à laquelle s ajoute celle de la boîte ; ailleurs,
-            // son angle à l écran
-            const angle = dans && en_flux(membre)
-                ? (lire_noeud(document, membre.id, 'rotation') ?? 0) + angle_ecran(document, hote)
-                : angle_ecran(document, element)
+            // Dans un flux, il garde sa rotation et ses inversions, dans le repère de la boîte ;
+            // ailleurs, son orientation à l écran
+            const repere = dans && en_flux(membre)
+                ? $composer_reperes(repere_ecran(document, hote), $repere_lu(document, membre.id))
+                : repere_ecran(document, element)
             const centre = centre_rect(membre.rect)
-            poser_apercu(membre.apercu, document, plan, hote, { x: centre.x + ecart.x, y: centre.y + ecart.y }, angle)
+            poser_apercu(membre.apercu, document, plan, hote, { x: centre.x + ecart.x, y: centre.y + ecart.y }, repere)
         }
     }
 
@@ -6280,13 +6306,8 @@
             const point  = conteneur.element ? point_boite(conteneur.element, centre.x, centre.y) : point_plan(plan, centre.x, centre.y)
             const coords = { x: point.x - taille.largeur / 2, y: point.y - taille.hauteur / 2 }
             if (!meme)
-            {
-                const ancien   = element.parentElement?.closest('.noeud')
-                const rotation = modulo((lire_noeud(document, membre.id, 'rotation') ?? 0)
-                    + (ancien ? angle_ecran(document, ancien) : 0)
-                    - (conteneur.element ? angle_ecran(document, conteneur.element) : 0))
-                return deplacer_dans(document, membre.id, conteneur.id, null, { ...coords, rotation })
-            }
+                return deplacer_dans(document, membre.id, conteneur.id, null,
+                    { ...coords, orientation: orientation_gardee(document, membre.id, element, conteneur.element) })
             const [ nx, ny ] = [ centieme(coords.x), centieme(coords.y) ]
             if (nx !== lire_noeud(document, membre.id, 'x'))
                 noeuds.get(membre.id)?.set('x', nx)
@@ -6502,7 +6523,9 @@
         // Comme le navigateur, des rayons trop grands pour le côté sont réduits ensemble
         const reduction = Math.min(1, ...[ [ 0, 1, d - g ], [ 1, 2, b - h ], [ 2, 3, d - g ], [ 3, 0, b - h ] ]
             .map(([ i, j, cote ]) => (rayons[i] + rayons[j]) * echelle > cote ? cote / ((rayons[i] + rayons[j]) * echelle) : 1))
-        const [ hg, hd, bd, bg ] = rayons.map(rayon => rayon * echelle * reduction)
+        // Le cadre n est pas retourné (voir angle_ecran) : en miroir, la gauche du nœud est à sa droite
+        const ordre = $document_atelier && repere_ecran($document_atelier, element).miroir ? [ 1, 0, 3, 2 ] : [ 0, 1, 2, 3 ]
+        const [ hg, hd, bd, bg ] = ordre.map(rang => rayons[rang] * echelle * reduction)
 
         if (!trace)
         {
@@ -6523,7 +6546,8 @@
     }
 
     // Tracé d une forme dans son cadre, posé sur le cadre déjà placé (dans son repère, tourné
-    // avec lui) : ses traits à l échelle de l écran, de l épaisseur du contour et de sa couleur
+    // avec lui, et retourné sur sa largeur si elle s y montre en miroir : le cadre ne l est
+    // pas, voir angle_ecran) : ses traits à l échelle de l écran, de l épaisseur du contour et de sa couleur
     // (avec sa transition), en tirets pour le survol, qui le remplace alors (.forme), plein pour
     // la sélection, en plus du cadre. Sans forme, le tracé est retiré
     const tracer_forme_cadre = (cadre, element, tirets) =>
@@ -6538,6 +6562,8 @@
 
         const echelle = zoom_plan(plan) * echelle_noeud(element)
         const decale  = marge_px(cadre, 'var(--l-contour)') / 2
+        const largeur = $taille_noeud(element).largeur
+        const miroir  = repere_ecran(document, element).miroir
         if (!trace)
         {
             trace = window.document.createElementNS('http://www.w3.org/2000/svg', 'svg')
@@ -6546,7 +6572,7 @@
             cadre.append(trace)
         }
         const chemin = trace.firstChild
-        chemin.setAttribute('d', $chemin_forme(lire_forme(document, id).noeud, (point) => ({ x: decale + point.x * echelle, y: decale + point.y * echelle })))
+        chemin.setAttribute('d', $chemin_forme(lire_forme(document, id).noeud, (point) => ({ x: decale + (miroir ? largeur - point.x : point.x) * echelle, y: decale + point.y * echelle })))
         if (tirets)
         {
             const tiret = marge_px(cadre, 'var(--l-tiret)')
@@ -6918,6 +6944,7 @@
             const taille  = $taille_noeud(element)
             const echelle = zoom * echelle_noeud(element)
             const infinie = noeud.id === 'root' && !taille.largeur && !taille.hauteur
+            const repere  = repere_ecran(document, element)
             const rempli  = noeud.type === 'forme' ? remplissage_zone(document, noeud.id) : null
             const zone    = {
                 id      : noeud.id,
@@ -6929,7 +6956,8 @@
                 y       : rect.top + (infinie ? 0 : rect.height / 2),
                 largeur : taille.largeur * echelle,
                 hauteur : taille.hauteur * echelle,
-                angle   : angle_ecran(document, element) * Math.PI / 180,
+                angle   : repere.angle * Math.PI / 180,
+                miroir  : repere.miroir,
                 echelle,
                 rayons  : ANGLES_NOEUD.map(angle => Math.max(0, Number(lire_noeud(document, noeud.id, `rayon_${angle}`)) || 0) * echelle),
                 rogne   : !infinie && lire_noeud(document, noeud.id, 'rogner') === true,
@@ -6970,11 +6998,13 @@
         return false
     }
 
-    // Coin en haut à gauche d une zone à l écran, et ses axes (unitaires)
+    // Coin en haut à gauche d une zone à l écran (celui du nœud, à droite s il est en miroir), et
+    // ses axes (unitaires)
     const repere_zone = (zone) =>
     {
-        const u = { x: Math.cos(zone.angle), y: Math.sin(zone.angle) }
-        const v = { x: -u.y, y: u.x }
+        const sens = zone.miroir ? -1 : 1
+        const u    = { x: sens * Math.cos(zone.angle), y: sens * Math.sin(zone.angle) }
+        const v    = { x: -Math.sin(zone.angle), y: Math.cos(zone.angle) }
         if (zone.infinie)
             return { x: zone.x, y: zone.y, u, v }
         return {
@@ -6994,6 +7024,8 @@
         contexte.save()
         contexte.translate(zone.x, zone.y)
         contexte.rotate(zone.angle)
+        if (zone.miroir)
+            contexte.scale(-1, 1)
         contexte.roundRect(-zone.largeur / 2, -zone.hauteur / 2, zone.largeur, zone.hauteur, zone.rayons)
         contexte.restore()
     }
@@ -7039,7 +7071,7 @@
     const dessiner_guides = (contexte, zone, guides, fond, borne, ecran, densite) =>
     {
         const repere = repere_zone(zone)
-        const droite = Math.abs(Math.sin(zone.angle)) < 1e-6 && Math.cos(zone.angle) > 0
+        const droite = !zone.miroir && Math.abs(Math.sin(zone.angle)) < 1e-6 && Math.cos(zone.angle) > 0
         // Coins de la borne dans le repère de la zone
         const coins  = [ [ borne.gauche, borne.haut ], [ borne.droite, borne.haut ], [ borne.droite, borne.bas ], [ borne.gauche, borne.bas ] ]
             .map(([ x, y ]) => ({ u: (x - repere.x) * repere.u.x + (y - repere.y) * repere.u.y, v: (x - repere.x) * repere.v.x + (y - repere.y) * repere.v.y }))
@@ -7108,6 +7140,8 @@
                 contexte.setTransform(densite, 0, 0, densite, -ecran.left * densite, -ecran.top * densite)
                 contexte.translate(repere.x, repere.y)
                 contexte.rotate(zone.angle)
+                if (zone.miroir)
+                    contexte.scale(-1, 1)
                 const trait = epaisseur / densite
                 if (points)
                     for (const u of colonnes)
@@ -7149,6 +7183,8 @@
         const repere = contexte.getTransform()
         contexte.translate(zone.x, zone.y)
         contexte.rotate(zone.angle)
+        if (zone.miroir)
+            contexte.scale(-1, 1)
         contexte.translate(-zone.largeur / 2, -zone.hauteur / 2)
         contexte.scale(zone.echelle, zone.echelle)
         contexte.clip(new Path2D(zone.rempli), 'evenodd')
@@ -7217,7 +7253,7 @@
             [ l0, l1, m0, m1 ] = [ Math.max(0, l0), Math.min(largeur, l1), Math.max(0, m0), Math.min(hauteur, m1) ]
         if (l0 >= l1 || m0 >= m1)
             return false
-        const droite = Math.abs(Math.sin(zone.angle)) < 1e-6 && Math.cos(zone.angle) > 0
+        const droite = !zone.miroir && Math.abs(Math.sin(zone.angle)) < 1e-6 && Math.cos(zone.angle) > 0
         if (droite)
         {
             l0 = (Math.floor((repere.x + l0 * e) * densite) / densite - repere.x) / e
@@ -7287,7 +7323,7 @@
         const avec     = zones.some(zone => zone.guides.length)
         const noms     = avec ? [ ...canvas.parentElement.querySelectorAll('.nom-boite .texte-nom') ].map(nom => nom.getBoundingClientRect()) : []
         const empreinte = !canvas ? null : JSON.stringify([ largeur, hauteur, densite, ecran.left, ecran.top, avec && zones.map(zone =>
-            [ zone.x, zone.y, zone.largeur, zone.hauteur, zone.angle, zone.echelle, zone.rayons, zone.rogne, zone.fond, zone.opacite, zone.rempli, zone.guides, zone.parent?.id ]),
+            [ zone.x, zone.y, zone.largeur, zone.hauteur, zone.angle, zone.miroir, zone.echelle, zone.rayons, zone.rogne, zone.fond, zone.opacite, zone.rempli, zone.guides, zone.parent?.id ]),
             noms.map(nom => [ nom.left, nom.top, nom.width, nom.height ]) ])
         const derriere  = (zone) => zone.guides.filter(guide => guide.devant === false)
         const recrees   = avec && zones.some(zone =>
@@ -7573,8 +7609,11 @@
     }
 
     // Calque de l origine, posé sur la boîte des poignées (qui suit le nœud ou la sélection) tant
-    // qu elles sont montrées, la marque en parts de cette boîte
+    // qu elles sont montrées, la marque en parts de cette boîte (de l autre côté sur la largeur
+    // d un nœud qui s y montre en miroir)
     let calque_origine = null
+
+    const origine_en_miroir = (noeud) => !!noeud?.element?.isConnected && repere_ecran(noeud.document ?? $document_atelier, noeud.element).miroir
 
     const placer_origine = (selection, groupe) =>
     {
@@ -7590,8 +7629,9 @@
         calque_origine.classList.toggle('visible', visible)
         if (!visible)
             return
+        const miroir = !edition && !selection.multiple && origine_en_miroir(selection)
         poser_calque(calque_origine, boite.x, boite.y, boite.largeur, boite.hauteur, boite.angle, '0px')
-        poser_variable(marque, '--origine-x', `${parts.x * 100}%`)
+        poser_variable(marque, '--origine-x', `${(miroir ? 1 - parts.x : parts.x) * 100}%`)
         poser_variable(marque, '--origine-y', `${parts.y * 100}%`)
     }
 
@@ -7649,6 +7689,8 @@
         const actuelles = noeud ? $origine_noeud(document, noeud.id, taille) : parts_origine(cible)
         const radians = boite.angle * Math.PI / 180
         const local   = tourner(evenement.clientX - boite.x, evenement.clientY - boite.y, -radians)
+        if (origine_en_miroir(noeud))
+            local.x = -local.x
         // Sur un axe nul, l origine garde sa part
         const part = (valeur, cote, mesure, actuelle) => cote >= 0.5 && mesure > 0 ? grille((valeur / cote + 0.5) * mesure) / mesure : actuelle
         let parts = {
@@ -7694,7 +7736,8 @@
     // élément (zoom, déplacement, modifications d autres, texte qui s allonge). Un coin change sa
     // taille (fixe désormais), le coin opposé restant en place, rotation comprise ; un côté, la
     // seule taille sur son axe, le côté opposé restant en place ; avec Alt, c est son origine
-    // qui reste en place (voir $origine_noeud) ; Maj garde ses proportions.
+    // qui reste en place (voir $origine_noeud) ; Maj garde ses proportions. Tiré au-delà du côté
+    // opposé (ou de l origine), il s inverse sur cet axe (voir $repere_noeud).
     // Autour d un coin, on le tourne autour de son origine (voir $origine_noeud), qui ne bouge
     // pas s il est positionné (dans le flux, il tourne sur place) ; Maj par pas de 15°. Les
     // modifications d un même geste s annulent d un coup
@@ -7709,6 +7752,13 @@
     // l origine), qui reprend alors son dernier mouvement
     const TOUCHES_GESTE = { Shift: 'shiftKey', Alt: 'altKey' }
     const COTES = { n: [ 0, -1 ], e: [ 1, 0 ], s: [ 0, 1 ], w: [ -1, 0 ] }
+
+    // Position d une poignée (coin ou côté) passée de l autre côté sur la largeur (x) ou sur la
+    // hauteur (y)
+    const SYMETRIQUES = { n: 's', s: 'n', e: 'w', w: 'e' }
+
+    const retourner_position = (position, x, y) =>
+        [ ...position ].map(lettre => (x && 'ew'.includes(lettre)) || (y && 'ns'.includes(lettre)) ? SYMETRIQUES[lettre] : lettre).join('')
 
     // Sélection dans la toile affichée : son nœud principal (id, element) et tous ses nœuds
     // affichés (membres), plusieurs ou non (multiple)
@@ -7913,17 +7963,22 @@
         const taille  = $taille_noeud(element)
         const largeur = lire('largeur_mode') === 'fixe' ? lire('largeur') : taille.largeur
         const hauteur = lire('hauteur_mode') === 'fixe' ? lire('hauteur') : taille.hauteur
-        const [ sx, sy ] = COINS[poignee.dataset.coin] ?? COTES[poignee.dataset.cote]
+        // Repères du nœud dans son parent et à l écran ; la poignée, posée sur son cadre à
+        // l écran, est de l autre côté sur sa largeur s il s y montre en miroir
+        const repere  = $repere_lu(document, id)
+        const ecran   = repere_ecran(document, element)
+        const [ px, py ] = COINS[poignee.dataset.coin] ?? COTES[poignee.dataset.cote]
+        const [ sx, sy ] = [ ecran.miroir ? -px : px, py ]
 
         // Coin opposé (milieu du côté opposé pour un côté), fixe, en pixels du document du parent
         const x0 = lire('x') ?? 0
         const y0 = lire('y') ?? 0
-        const radians = angle * Math.PI / 180
-        const decale  = tourner(-sx * largeur / 2, -sy * hauteur / 2, radians)
+        const decale = $orienter(-sx * largeur / 2, -sy * hauteur / 2, repere)
 
         geste = {
             action        : poignee.classList.contains('poignee-rotation') ? 'rotation' : 'taille',
             poignee       : decrire_poignee(poignee),
+            position      : decrire_poignee(poignee).position,
             document,
             id,
             plan,
@@ -7931,8 +7986,10 @@
             pointeur      : evenement.pointerId,
             depart        : { x: evenement.clientX, y: evenement.clientY },
             positionne    : $noeud_positionne(document, id),
-            sx, sy, largeur, hauteur, angle, radians,
-            radians_ecran : angle_ecran(document, element) * Math.PI / 180,
+            sx, sy, largeur, hauteur, angle, repere, ecran,
+            // Tourner à l écran tourne de sens contraire sous un parent qui s y montre en miroir
+            sens          : ecran.miroir !== repere.miroir ? -1 : 1,
+            inversions    : { horizontale: lire('inversion_horizontale') === true, verticale: lire('inversion_verticale') === true },
             fixe          : { x: x0 + largeur / 2 + decale.x, y: y0 + hauteur / 2 + decale.y },
             // Parts du point fixe dans le nœud : coin ou milieu du côté opposé, ou son origine
             ancres        : { opposee: { x: (1 - sx) / 2, y: (1 - sy) / 2 }, origine: $origine_noeud(document, id, { largeur, hauteur }) },
@@ -7945,11 +8002,13 @@
             forme         : noeud?.type === 'forme' ? { ...$etat_forme(document, id), largeur, hauteur } : null,
             capture       : document.undo_manager.captureTimeout
         }
+        // Pointeur au départ dans le parent (voir sur_mouvement_poignee)
+        geste.depart_parent = geste.parent ? point_boite(geste.parent, evenement.clientX, evenement.clientY) : point_plan(plan, evenement.clientX, evenement.clientY)
         if (geste.action === 'rotation')
         {
             const origine = $origine_noeud(document, id, { largeur, hauteur })
             const zoom    = $echelle_ecran(element)
-            const ecart   = tourner((origine.x - 0.5) * largeur * zoom, (origine.y - 0.5) * hauteur * zoom, geste.radians_ecran)
+            const ecart   = $orienter((origine.x - 0.5) * largeur * zoom, (origine.y - 0.5) * hauteur * zoom, ecran)
             geste.centre  = { x: geste.centre.x + ecart.x, y: geste.centre.y + ecart.y }
             geste.origine = geste.positionne && (origine.x !== 0.5 || origine.y !== 0.5) ? origine : null
             geste.place   = { x: x0, y: y0, rotation: angle }
@@ -7975,7 +8034,8 @@
     // Plusieurs nœuds : leur boîte s étire depuis le côté ou le coin opposé, fixe (Maj : ses
     // proportions gardées), ou tourne autour de son origine (voir cible_origine). Chacun suit : sa taille (fixe
     // désormais) s étire comme elle, sur les axes qu il montre à l écran, ou il tourne d autant ;
-    // positionné, son centre suit sa place dans la boîte. Tout se mesure à l écran
+    // positionné, son centre suit sa place dans la boîte. Tirée au-delà du point fixe, la boîte
+    // s inverse sur cet axe, et chacun avec elle, à l écran. Tout se mesure à l écran
     const saisir_selection = (evenement, poignee, selection) =>
     {
         const { document } = selection
@@ -7999,6 +8059,10 @@
                 largeur    : lire('largeur_mode') === 'fixe' ? lire('largeur') : taille.largeur,
                 hauteur    : lire('hauteur_mode') === 'fixe' ? lire('hauteur') : taille.hauteur,
                 angle      : lire('rotation') ?? 0,
+                repere     : $repere_lu(document, id),
+                // Repère de son parent à l écran (voir orientation_retournee)
+                hote       : repere_ecran(document, element.parentElement?.closest('.noeud')),
+                inversions : { horizontale: lire('inversion_horizontale') === true, verticale: lire('inversion_verticale') === true },
                 quart      : quart(angle_ecran(document, element)),
                 // Ses enfants positionnés suivent leur ancrage, sauf ceux de la sélection
                 enfants    : $etat_ancrages(document, id).filter(enfant => !selection.membres.some(membre => membre.id === enfant.id)),
@@ -8014,6 +8078,8 @@
             membres,
             pointeur : evenement.pointerId,
             sx, sy,
+            position : decrire_poignee(poignee).position,
+            saisie   : { x: evenement.clientX, y: evenement.clientY },
             depart   : boite,
             fixe     : { x: boite.x - sx * boite.largeur / 2, y: boite.y - sy * boite.hauteur / 2 },
             tire     : { x: boite.x + sx * boite.largeur / 2, y: boite.y + sy * boite.hauteur / 2 },
@@ -8045,6 +8111,21 @@
         return rect_points(coins)
     }
 
+    // Réglages d orientation d un membre de la sélection (son état au départ) inversé à l écran
+    // sur la largeur (x) et sur la hauteur (y) : dans son parent, l inversion de l écran passe
+    // dans son repère (voir $repere_noeud), qui garde l inversion de l autre axe
+    const INVERSIONS_ECRAN = { x: { angle: 0, miroir: true }, y: { angle: 180, miroir: true }, xy: { angle: 180, miroir: false } }
+
+    const orientation_retournee = (membre, x, y) =>
+    {
+        const { horizontale, verticale } = membre.inversions
+        if (!x && !y)
+            return { rotation: membre.angle || null, inversion_horizontale: horizontale || null, inversion_verticale: verticale || null }
+        const inversion = INVERSIONS_ECRAN[(x ? 'x' : '') + (y ? 'y' : '')]
+        const ecran     = $composer_reperes(inversion, $composer_reperes(membre.hote, membre.repere))
+        return $reglages_repere($composer_reperes($contraire_repere(membre.hote), ecran), x ? { verticale } : { horizontale })
+    }
+
     // Coin en haut à gauche d un nœud dont le centre va en ce point de l écran, dans son parent
     const coin_pour_centre = (membre, x, y, largeur, hauteur) =>
     {
@@ -8074,7 +8155,7 @@
                     const carte = noeuds.get(membre.id)
                     if (!carte)
                         continue
-                    const rotation = modulo(membre.angle + degres)
+                    const rotation = modulo(membre.angle + (membre.hote.miroir ? -degres : degres))
                     rotation === 0 ? carte.delete('rotation') : carte.set('rotation', rotation)
                     if (!membre.positionne)
                         continue
@@ -8090,16 +8171,25 @@
         // Depuis le côté ou le coin opposé, ou avec Alt depuis l origine de la sélection
         const { sx, sy, tire } = geste
         const fixe = evenement.altKey ? geste.origine : geste.fixe
+        // Le côté ou le coin tiré suit le déplacement du pointeur depuis sa saisie
         const rapport = (axe, sens, mesure) =>
-            sens && mesure >= 1 && Math.abs(tire[axe] - fixe[axe]) > 0.01 ? (evenement[axe === 'x' ? 'clientX' : 'clientY'] - fixe[axe]) / (tire[axe] - fixe[axe]) : 1
+            sens && mesure >= 1 && Math.abs(tire[axe] - fixe[axe]) > 0.01
+                ? (tire[axe] + evenement[axe === 'x' ? 'clientX' : 'clientY'] - geste.saisie[axe] - fixe[axe]) / (tire[axe] - fixe[axe])
+                : 1
+        // Rapports signés : négatifs au-delà du point fixe, où les nœuds s inversent
         let fx = rapport('x', sx, depart.largeur)
         let fy = rapport('y', sy, depart.hauteur)
         if (evenement.shiftKey)
-            fx = fy = !sx ? fy : !sy ? fx : Math.max(fx, fy)
-        fx = Math.max(fx, 0.01)
-        fy = Math.max(fy, 0.01)
+        {
+            const commun = !sx ? Math.abs(fy) : !sy ? Math.abs(fx) : Math.max(Math.abs(fx), Math.abs(fy))
+            fx = sx && fx < 0 ? -commun : commun
+            fy = sy && fy < 0 ? -commun : commun
+        }
+        fx = (fx < 0 ? -1 : 1) * Math.max(Math.abs(fx), 0.01)
+        fy = (fy < 0 ? -1 : 1) * Math.max(Math.abs(fy), 0.01)
         const etire_x = !!sx || evenement.shiftKey
         const etire_y = !!sy || evenement.shiftKey
+        geste.poignee = { ...geste.poignee, position: retourner_position(geste.position, fx < 0, fy < 0) }
 
         document.doc.transact(() =>
         {
@@ -8109,8 +8199,9 @@
                 if (!carte)
                     continue
                 const [ ex, ey, ax, ay ] = membre.quart ? [ fy, fx, etire_y, etire_x ] : [ fx, fy, etire_x, etire_y ]
-                const largeur = Math.max(1, grille(membre.largeur * ex))
-                const hauteur = Math.max(1, grille(membre.hauteur * ey))
+                const largeur = Math.max(1, grille(membre.largeur * Math.abs(ex)))
+                const hauteur = Math.max(1, grille(membre.hauteur * Math.abs(ey)))
+                ecrire_orientation(document, membre.id, carte, orientation_retournee(membre, fx < 0, fy < 0))
                 if (ax)
                     $ecrire_reglages(carte, $taille_fixe('largeur', largeur))
                 if (ay)
@@ -8147,11 +8238,12 @@
         if (geste.action === 'rotation')
         {
             const angle = Math.atan2(evenement.clientY - geste.centre.y, evenement.clientX - geste.centre.x)
-            let degres  = geste.angle + (angle - geste.angle_depart) * 180 / Math.PI
+            let degres  = geste.angle + geste.sens * (angle - geste.angle_depart) * 180 / Math.PI
             degres = evenement.shiftKey ? Math.round(degres / 15) * 15 : grille(degres)
             degres = modulo(degres)
+            const { horizontale, verticale } = geste.inversions
             const place = geste.origine
-                ? $place_tournee(geste.place, geste.origine, { largeur: geste.largeur, hauteur: geste.hauteur }, degres)
+                ? $place_orientee(geste.place, geste.origine, { largeur: geste.largeur, hauteur: geste.hauteur }, geste.repere, $repere_noeud(degres, horizontale, verticale))
                 : null
             document.doc.transact(() =>
             {
@@ -8164,7 +8256,7 @@
             return
         }
 
-        const { sx, sy, radians } = geste
+        const { sx, sy, repere } = geste
         const ancre = evenement.altKey ? geste.ancres.origine : geste.ancres.opposee
         // Part de la taille entre le point fixe et le côté tiré (0 : l origine sur ce côté, qui
         // ne s étire pas)
@@ -8173,49 +8265,67 @@
         // Point fixe dans le parent, depuis la place et la taille du départ
         const point_fixe = (largeur, hauteur, place) =>
         {
-            const decale = tourner((ancre.x - 0.5) * largeur, (ancre.y - 0.5) * hauteur, radians)
+            const decale = $orienter((ancre.x - 0.5) * largeur, (ancre.y - 0.5) * hauteur, repere)
             return { x: place.x + largeur / 2 + decale.x, y: place.y + hauteur / 2 + decale.y }
         }
         const fixe = point_fixe(geste.largeur, geste.hauteur, geste.depart_place)
+        // Tailles signées : négatives au-delà du point fixe
         let largeur, hauteur, place = null
         if (geste.positionne)
         {
-            // Pointeur dans le parent, ramené dans le repère du nœud depuis le point fixe
+            // Déplacement du pointeur dans le parent, ramené dans le repère du nœud : la taille
+            // suit le déplacement, et non la place du pointeur, pour qu une poignée saisie à côté
+            // de son bord ne le fasse pas sauter jusqu à lui
             const point = geste.parent ? point_boite(geste.parent, evenement.clientX, evenement.clientY) : point_plan(geste.plan, evenement.clientX, evenement.clientY)
-            const local = tourner(point.x - fixe.x, point.y - fixe.y, -radians)
-            largeur = sx && part_x > 0 ? sx * local.x / part_x : geste.largeur
-            hauteur = sy && part_y > 0 ? sy * local.y / part_y : geste.hauteur
+            const debut = geste.depart_parent
+            const local = $redresser(point.x - debut.x, point.y - debut.y, repere)
+            largeur = sx && part_x > 0 ? geste.largeur + sx * local.x / part_x : geste.largeur
+            hauteur = sy && part_y > 0 ? geste.hauteur + sy * local.y / part_y : geste.hauteur
         }
         else
         {
             const facteur = 1 / zoom_plan(geste.plan)
-            const local   = tourner((evenement.clientX - geste.depart.x) * facteur, (evenement.clientY - geste.depart.y) * facteur, -geste.radians_ecran)
+            const local   = $redresser((evenement.clientX - geste.depart.x) * facteur, (evenement.clientY - geste.depart.y) * facteur, geste.ecran)
             largeur = part_x > 0 ? geste.largeur + sx * local.x / part_x : geste.largeur
             hauteur = part_y > 0 ? geste.hauteur + sy * local.y / part_y : geste.hauteur
         }
-        // Maj garde les proportions : d après l axe du côté tiré, ou le plus agrandi pour un coin
+        // Maj garde les proportions : d après l axe du côté tiré, ou le plus agrandi pour un coin ;
+        // chaque axe tiré garde son sens
         const proportions = evenement.shiftKey && geste.largeur > 0 && geste.hauteur > 0
         if (proportions)
         {
-            const rapport = !sx ? hauteur / geste.hauteur : !sy ? largeur / geste.largeur : Math.max(largeur / geste.largeur, hauteur / geste.hauteur)
-            largeur = geste.largeur * rapport
-            hauteur = geste.hauteur * rapport
+            const rx      = largeur / geste.largeur
+            const ry      = hauteur / geste.hauteur
+            const rapport = !sx ? Math.abs(ry) : !sy ? Math.abs(rx) : Math.max(Math.abs(rx), Math.abs(ry))
+            largeur = geste.largeur * rapport * (sx && rx < 0 ? -1 : 1)
+            hauteur = geste.hauteur * rapport * (sy && ry < 0 ? -1 : 1)
         }
-        largeur = Math.max(1, grille(largeur))
-        hauteur = Math.max(1, grille(hauteur))
+        // Passé au-delà, le nœud s inverse sur cet axe, sa taille restant positive
+        const inverse = { x: largeur < 0, y: hauteur < 0 }
+        largeur = (inverse.x ? -1 : 1) * Math.max(1, grille(Math.abs(largeur)))
+        hauteur = (inverse.y ? -1 : 1) * Math.max(1, grille(Math.abs(hauteur)))
+        geste.poignee = { ...geste.poignee, position: retourner_position(geste.position, inverse.x, inverse.y) }
 
-        // Le point fixe reste en place : nouveau centre, puis coin en haut à gauche sans rotation
+        // Le point fixe reste en place : nouveau centre (le nœud inversé occupe la place de ses
+        // tailles signées), puis coin en haut à gauche sans rotation
         if (geste.positionne)
         {
-            const decale = tourner((ancre.x - 0.5) * largeur, (ancre.y - 0.5) * hauteur, radians)
-            place = { x: grille(fixe.x - decale.x - largeur / 2), y: grille(fixe.y - decale.y - hauteur / 2) }
+            const decale = $orienter((ancre.x - 0.5) * largeur, (ancre.y - 0.5) * hauteur, repere)
+            place = { x: grille(fixe.x - decale.x - Math.abs(largeur) / 2), y: grille(fixe.y - decale.y - Math.abs(hauteur) / 2) }
         }
+        largeur = Math.abs(largeur)
+        hauteur = Math.abs(hauteur)
+        const { horizontale, verticale } = geste.inversions
         document.doc.transact(() =>
         {
             if (sx || proportions)
                 $ecrire_reglages(carte, $taille_fixe('largeur', largeur))
             if (sy || proportions)
                 $ecrire_reglages(carte, $taille_fixe('hauteur', hauteur))
+            ecrire_orientation(document, id, carte, {
+                inversion_horizontale : horizontale !== inverse.x || null,
+                inversion_verticale   : verticale !== inverse.y || null
+            })
             if (place)
             {
                 carte.set('x', place.x)
@@ -8692,7 +8802,7 @@
     }
 
     // Arrivé dans une autre boîte libre (ou la racine), un nœud garde sa place à l écran : son
-    // centre, ramené dans son nouveau parent, et son angle, corrigé de la rotation des boîtes ;
+    // centre, ramené dans son nouveau parent, et son orientation (voir orientation_gardee) ;
     // null sinon (dans le flux, ou déjà dans ce parent)
     const coords_gardees = (document, id, id_parent) =>
     {
@@ -8706,18 +8816,14 @@
         if (id_parent !== 'root' && !accueil)
             return null
 
-        const rect     = element.getBoundingClientRect()
-        const centre   = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }
-        const point    = accueil ? point_boite(accueil, centre.x, centre.y) : point_plan(plan, centre.x, centre.y)
-        const taille   = $taille_noeud(element)
-        const ancien   = element.parentElement?.closest('.noeud')
-        const rotation = (lire_noeud(document, id, 'rotation') ?? 0)
-            + (ancien ? angle_ecran(document, ancien) : 0)
-            - (accueil ? angle_ecran(document, accueil) : 0)
+        const rect   = element.getBoundingClientRect()
+        const centre = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }
+        const point  = accueil ? point_boite(accueil, centre.x, centre.y) : point_plan(plan, centre.x, centre.y)
+        const taille = $taille_noeud(element)
         return {
-            x        : point.x - taille.largeur / 2,
-            y        : point.y - taille.hauteur / 2,
-            rotation : ((rotation % 360) + 360) % 360
+            x           : point.x - taille.largeur / 2,
+            y           : point.y - taille.hauteur / 2,
+            orientation : orientation_gardee(document, id, element, accueil)
         }
     }
 
@@ -9108,11 +9214,11 @@
     // ─── Écrasement des formes ───────────────────────────────────────────────
 
     // Écraser la forme (Ctrl + E, menu contextuel ou bouton des actions des nœuds) : chaque
-    // forme sélectionnée tournée ou aux angles arrondis voit sa rotation passer dans ses points
-    // et ses arrondis devenir des traits de son chemin, sans que son dessin bouge (voir
+    // forme sélectionnée tournée, inversée ou aux angles arrondis voit sa rotation et ses
+    // inversions passer dans ses points et ses arrondis devenir des traits de son chemin, sans que son dessin bouge (voir
     // $ecraser_forme). Une seule modification annulable. Dans le mode d édition d une forme,
     // avec des points choisis (ou des traits, leurs bouts), seuls leurs angles le sont, la
-    // rotation restant, et les points qui les remplacent sont choisis ; sans choix, toute la
+    // rotation et les inversions restant, et les points qui les remplacent sont choisis ; sans choix, toute la
     // forme
     const cles_ecrasement = (forme_editee, choisis) => forme_editee && choisis?.length ? new Set(choisis) : null
 
@@ -9132,6 +9238,168 @@
             oublier_choix()
             nouveaux.forEach(cle => edition.points.add(cle))
         }
+    }
+
+    // ─── Inversions ──────────────────────────────────────────────────────────
+
+    // Inverse la sélection sur la largeur (axe x) ou sur la hauteur (y) autour de son origine,
+    // qui ne bouge pas (voir $repere_noeud) : un nœud seul sur ses propres axes (son inversion
+    // basculée), plusieurs nœuds sur ceux de l écran (chacun inversé, et son centre passé de
+    // l autre côté de l origine s il est positionné) ; dans le mode d édition d une forme, ses
+    // points choisis, avec les poignées de leurs traits. Une modification annulable
+    $inverser_selection = (axe) =>
+    {
+        const document  = $document_atelier
+        const selection = selection_toile()
+        if (edition)
+            return inverser_points_forme(axe)
+        if (!document || !selection || !inversible(document, selection.membres.map(membre => membre.id)))
+            return
+        if (!selection.multiple)
+            return inverser_noeud(document, selection.id, selection.element, axe)
+
+        const suivi = suivre_changements(document)
+        const plan  = selection.element.closest('.plan-infini')
+        const boite = boite_selection(selection)
+        const cible = cible_origine()
+        const pivot = point_origine(boite, parts_origine(cible))
+        const noeuds = document.doc.getMap('nodes')
+        const etats  = selection.membres.map(({ id, element }) =>
+        {
+            const lire   = (nom) => lire_noeud(document, id, nom)
+            const parent = element.parentElement?.closest('.noeud')
+            const taille = $taille_noeud(element)
+            return {
+                id,
+                angle      : lire('rotation') ?? 0,
+                repere     : $repere_lu(document, id),
+                hote       : repere_ecran(document, parent),
+                inversions : { horizontale: lire('inversion_horizontale') === true, verticale: lire('inversion_verticale') === true },
+                parent     : parent?.dataset.id === 'root' ? null : parent,
+                positionne : $noeud_positionne(document, id),
+                centre     : centre_rect(element.getBoundingClientRect()),
+                taille     : { largeur: lire('largeur_mode') === 'fixe' ? lire('largeur') : taille.largeur, hauteur: lire('hauteur_mode') === 'fixe' ? lire('hauteur') : taille.hauteur }
+            }
+        })
+        document.doc.transact(() =>
+        {
+            for (const etat of etats)
+            {
+                const carte = noeuds.get(etat.id)
+                if (!carte)
+                    continue
+                ecrire_orientation(document, etat.id, carte, orientation_retournee(etat, axe === 'x', axe === 'y'))
+                if (!etat.positionne)
+                    continue
+                const centre = axe === 'x' ? { x: 2 * pivot.x - etat.centre.x, y: etat.centre.y } : { x: etat.centre.x, y: 2 * pivot.y - etat.centre.y }
+                const point  = etat.parent ? point_boite(etat.parent, centre.x, centre.y) : point_plan(plan, centre.x, centre.y)
+                ecrire_place(document, etat.id, carte, { x: point.x - etat.taille.largeur / 2, y: point.y - etat.taille.hauteur / 2 })
+            }
+        })
+        const changement = ancrer_origine(cible, rect_inverse(boite, pivot, axe), pivot)
+        conclure_changements(suivi)
+        noter_origine_document(document, suivi, changement)
+    }
+
+    // Peut-on inverser ces nœuds (le format ne fixe pas leurs inversions)
+    const inversible = (document, ids) => ids.length > 0 && ids.every(id =>
+    {
+        const proprietes = document.trame.properties(document.doc, id)
+        return [ 'inversion_horizontale', 'inversion_verticale' ].every(nom => proprietes[nom] && proprietes[nom].fixed === null)
+    })
+
+    // Rectangle d une boîte de l écran ({ x, y } son centre, largeur, hauteur) inversée autour de
+    // ce point
+    const rect_inverse = (boite, pivot, axe) =>
+    {
+        const centre = axe === 'x' ? { x: 2 * pivot.x - boite.x, y: boite.y } : { x: boite.x, y: 2 * pivot.y - boite.y }
+        return { gauche: centre.x - boite.largeur / 2, haut: centre.y - boite.hauteur / 2, droite: centre.x + boite.largeur / 2, bas: centre.y + boite.hauteur / 2 }
+    }
+
+    // Coordonnées d un nœud, écrites si elles changent (au dix-millième)
+    const ecrire_place = (document, id, carte, place) =>
+    {
+        for (const nom of [ 'x', 'y' ])
+            if (dix_millieme(place[nom]) !== (lire_noeud(document, id, nom) ?? 0))
+                carte.set(nom, dix_millieme(place[nom]))
+    }
+
+    // Un nœud s inverse sur l un de ses axes autour de son origine, qui ne bouge pas s il est
+    // positionné (dans le flux, il s inverse sur place)
+    const inverser_noeud = (document, id, element, axe) =>
+    {
+        const carte = document.doc.getMap('nodes').get(id)
+        if (!carte)
+            return
+        const lire      = (nom) => lire_noeud(document, id, nom)
+        const nom       = axe === 'x' ? 'inversion_horizontale' : 'inversion_verticale'
+        const suivantes = { inversion_horizontale: lire('inversion_horizontale') === true, inversion_verticale: lire('inversion_verticale') === true }
+        suivantes[nom] = !suivantes[nom]
+        const taille  = $taille_noeud(element)
+        const origine = $origine_noeud(document, id, taille)
+        const avant   = $repere_lu(document, id)
+        const apres   = $repere_noeud(lire('rotation'), suivantes.inversion_horizontale, suivantes.inversion_verticale)
+        document.doc.transact(() =>
+        {
+            $ecrire_reglages(carte, { [nom]: suivantes[nom] || null })
+            if ($noeud_positionne(document, id) && (origine.x !== 0.5 || origine.y !== 0.5))
+                ecrire_place(document, id, carte, $place_orientee({ x: lire('x') ?? 0, y: lire('y') ?? 0 }, origine, taille, avant, apres))
+        })
+    }
+
+    // Les points choisis de la forme éditée (au moins deux), inversés à l écran autour de
+    // l origine de leur sélection, avec les poignées de leurs traits ; l origine ne bouge pas
+    const inverser_points_forme = (axe) =>
+    {
+        const element = element_toile(edition.id)
+        const boite   = rectangle_choisis()
+        if (!element || !boite || $sous_outil_forme !== 'selection')
+            return
+        const { document, id } = edition
+        const cible   = cible_origine()
+        const pivot   = point_origine(boite, parts_origine(cible))
+        const inverse = (ecran) => axe === 'x' ? { x: 2 * pivot.x - ecran.x, y: ecran.y } : { x: ecran.x, y: 2 * pivot.y - ecran.y }
+        const vers    = (point) =>
+        {
+            const ecran = inverse(ecran_forme(element, point))
+            return point_boite(element, ecran.x, ecran.y)
+        }
+        const { points } = lire_forme(document, id)
+        const choisis = [ ...points_choisis() ].filter(cle => points.has(cle))
+        const places  = new Map(choisis.map(cle => [ cle, vers(points.get(cle)) ]))
+        // Bout de chaque poignée d un point choisi, inversé, puis ramené à son point
+        const poignees = new Map((lire_noeud(document, id, 'traits') ?? [])
+            .filter(trait => places.has(trait.debut) || places.has(trait.fin))
+            .map(trait =>
+            {
+                const bout = (nom) =>
+                {
+                    const poignee = $poignee_trait(trait, nom)
+                    if (!places.has(trait[nom]))
+                        return poignee
+                    const point = points.get(trait[nom])
+                    const fin   = vers({ x: point.x + poignee.x, y: point.y + poignee.y })
+                    return { x: arrondi_forme(fin.x - places.get(trait[nom]).x), y: arrondi_forme(fin.y - places.get(trait[nom]).y) }
+                }
+                return [ $clef_trait(trait.debut, trait.fin), { debut: bout('debut'), fin: bout('fin') } ]
+            }))
+        const suivi = suivre_changements(document)
+        modifier_forme((document, id) =>
+        {
+            (lire_noeud(document, id, 'points') ?? []).forEach((point, rang) =>
+            {
+                const place = places.get(point.cle)
+                if (place)
+                    document.list_update(id, 'points', rang, { x: arrondi_forme(place.x), y: arrondi_forme(place.y) })
+            })
+            ;(lire_noeud(document, id, 'traits') ?? []).forEach((trait, rang) =>
+            {
+                const bouts = poignees.get($clef_trait(trait.debut, trait.fin))
+                if (bouts)
+                    document.list_update(id, 'traits', rang, $champs_poignees(bouts))
+            })
+        })
+        noter_origine_document(document, suivi, ancrer_origine(cible, rect_inverse(boite, pivot, axe), pivot))
     }
 
     // Actions des nœuds (voir actions-noeud-atelier) : celles des formes, montrées s il y en a
@@ -9168,7 +9436,7 @@
             ...(ecrasables.length ? [ {
                 etiquette : ecrasables.length > 1 ? "Écraser les formes" : "Écraser la forme",
                 icone     : 'icone-poids',
-                titre     : "Ramener la rotation à 0 et changer les angles arrondis en traits, sans changer le dessin (Ctrl + E)",
+                titre     : "Ramener la rotation à 0, retirer les inversions et changer les angles arrondis en traits, sans changer le dessin (Ctrl + E)",
                 action    : $ecraser_formes
             } ] : [])
         ]
@@ -9276,21 +9544,23 @@
     }
 
     // Pose un aperçu dans une boîte de la toile (ou sa racine), son centre à ce point de l écran,
-    // tourné à l écran de cet angle (en degrés) : la rotation de la boîte en est retirée, et son
-    // décalage ramené dans elle
-    const poser_apercu = (apercu, document, plan, accueil, centre, angle) =>
+    // orienté à l écran selon ce repère (voir $repere_noeud) : celui de la boîte en est retiré,
+    // et son décalage ramené dans elle
+    const poser_apercu = (apercu, document, plan, accueil, centre, repere) =>
     {
         if (!accueil?.isConnected)
             return
         const { porteur, clone } = apercu
         if (porteur.parentElement !== accueil)
             accueil.append(porteur)
-        const angle_accueil = angle_ecran(document, accueil)
-        clone.style.rotate = `${modulo(angle - angle_accueil)}deg`
+        const repere_accueil = repere_ecran(document, accueil)
+        const local_repere   = $composer_reperes($contraire_repere(repere_accueil), repere)
+        clone.style.rotate    = `${modulo(local_repere.angle)}deg`
+        clone.style.transform = local_repere.miroir ? 'scale(-1, 1)' : ''
         porteur.style.removeProperty('translate')
         const place = centre_rect(clone.getBoundingClientRect())
         const zoom  = zoom_plan(plan)
-        const local = tourner(centre.x - place.x, centre.y - place.y, -angle_accueil * Math.PI / 180)
+        const local = $redresser(centre.x - place.x, centre.y - place.y, repere_accueil)
         porteur.style.translate = `calc(${local.x / zoom} * var(--px-plan)) calc(${local.y / zoom} * var(--px-plan))`
     }
 
@@ -9319,8 +9589,11 @@
     // Partie décimale d une coordonnée, au centième
     const decimales = (valeur) => centieme((Number(valeur) || 0) - Math.floor(Number(valeur) || 0))
 
+    // Repère d une copie JSON (voir $repere_noeud)
+    const repere_copie = (copie) => $repere_noeud(copie.rotation, copie.inversion_horizontale, copie.inversion_verticale)
+
     // Prend ces nœuds : leur copie JSON, et ce que leur placement demande (parent, taille,
-    // rotation de leur parent à l écran, décimales de leurs coordonnées s ils sont positionnés,
+    // repère de leur parent à l écran, décimales de leurs coordonnées s ils sont positionnés,
     // sinon aucune) ; ancre : le point de l écran qui suit le pointeur (par défaut, le centre
     // de leur ensemble), gardé en pixels du document (la vue peut changer). partielles : par
     // identifiant, une copie à prendre à la place de celle du nœud (une forme réduite à
@@ -9341,7 +9614,7 @@
                     ...membre,
                     parent       : noeuds.get(membre.id).parent.id,
                     taille       : $taille_noeud(membre.element),
-                    angle_parent : angle_ecran(document, membre.element.parentElement.closest('.noeud')),
+                    repere_parent : repere_ecran(document, membre.element.parentElement.closest('.noeud')),
                     decimales    : {
                         x : positionne ? decimales(lire_noeud(document, membre.id, 'x')) : 0,
                         y : positionne ? decimales(lire_noeud(document, membre.id, 'y')) : 0
@@ -9452,8 +9725,8 @@
         const coords   = coords_copie(plan, conteneur, meneur, centre(meneur))
         const cible    = garder_decimales(coords, meneur)
         const zoom     = zoom_plan(plan)
-        const angle    = conteneur.element ? angle_ecran(document, conteneur.element) : 0
-        return { ...tourner((cible.x - coords.x) * zoom, (cible.y - coords.y) * zoom, angle * Math.PI / 180), cale: aimante() }
+        const repere   = conteneur.element ? repere_ecran(document, conteneur.element) : $repere_noeud(0)
+        return { ...$orienter((cible.x - coords.x) * zoom, (cible.y - coords.y) * zoom, repere), cale: aimante() }
     }
 
     // Où vont les copies, d après le pointeur : la boîte qui les recevrait, et leur décalage à
@@ -9513,20 +9786,19 @@
                     $actualiser_forme(membre.apercu.clone, membre.copie)
             }
             const hote    = conteneur ? conteneur.element ?? racine : membre.apercu.porteur.parentElement ?? racine
-            // Dans un flux, elle garde sa rotation, à laquelle s ajoute celle de la boîte ;
-            // ailleurs, l angle à l écran du nœud copié
-            const angle   = en_flux(membre)
-                ? (Number(membre.copie.rotation) || 0) + angle_ecran(document, hote)
-                : angle_ecran(document, membre.element)
+            // Dans un flux, elle garde sa rotation et ses inversions, dans le repère de la boîte ;
+            // ailleurs, l orientation à l écran du nœud copié
+            const repere  = en_flux(membre)
+                ? $composer_reperes(repere_ecran(document, hote), repere_copie(membre.copie))
+                : repere_ecran(document, membre.element)
             const origine = centre_rect(membre.element.getBoundingClientRect())
-            poser_apercu(membre.apercu, document, plan, hote, { x: origine.x + ecart.x, y: origine.y + ecart.y }, angle)
+            poser_apercu(membre.apercu, document, plan, hote, { x: origine.x + ecart.x, y: origine.y + ecart.y }, repere)
         }
     }
 
     // Place les copies sous le pointeur (voir visee_copies) : dans une boîte libre (ou la
     // racine), chacune positionnée où son clone est affiché (les décimales des coordonnées du
-    // nœud copié gardées), son angle corrigé de la rotation des boîtes (comme
-    // deposer_selection), au-dessus des autres nœuds ; dans le flux d une boîte, elles
+    // nœud copié gardées), son orientation à l écran gardée (comme deposer_selection), au-dessus des autres nœuds ; dans le flux d une boîte, elles
     // s insèrent près du pointeur. Ailleurs que dans le parent du nœud copié, une copie perd son
     // exception de position. Une seule transaction ; l outil reste choisi
     const placer_copies = (pointeur) =>
@@ -9540,7 +9812,7 @@
         // Dans un flux, à la place réservée (voir placer_fantomes)
         const flux     = copie_portee.flux
         const index    = libre ? null : index_avant(accueil, flux?.accueil === accueil.id ? flux.ref : null)
-        const angle    = conteneur.element ? angle_ecran(document, conteneur.element) : 0
+        const repere   = conteneur.element ? repere_ecran(document, conteneur.element) : $repere_noeud(0)
         const nouveaux = []
         document.doc.transact(() => membres.forEach((membre, rang) =>
         {
@@ -9554,10 +9826,10 @@
                     return
                 const centre   = centre_rect(source.getBoundingClientRect())
                 const vise     = present ? { x: centre.x + ecart.x, y: centre.y + ecart.y } : centre
-                const rotation = centieme(modulo((Number(membre.copie.rotation) || 0) + membre.angle_parent - angle))
-                Object.assign(reglages, garder_decimales(coords_copie(plan, conteneur, membre, vise), membre), {
-                    rotation : rotation % 360 === 0 ? undefined : rotation
-                })
+                const local    = $composer_reperes($contraire_repere(repere), $composer_reperes(membre.repere_parent, repere_copie(membre.copie)))
+                const oriente  = $reglages_repere(local, { verticale: membre.copie.inversion_verticale === true })
+                Object.assign(reglages, garder_decimales(coords_copie(plan, conteneur, membre, vise), membre),
+                    Object.fromEntries(Object.entries(oriente).map(([ nom, valeur ]) => [ nom, valeur ?? undefined ])))
             }
             const nouveau = inserer_copie(document, membre.copie, conteneur.id, libre ? rang : index === null ? null : index + rang, reglages)
             // Une copie partielle (voir porter_copies) garde la boîte du nœud copié : elle est
@@ -9739,7 +10011,8 @@
     // forme passent avant, voir sur_touche_forme ; Échap revient à la sélection et abandonne un tracé ;
     // les flèches sont dans base.avec), Suppr ou Retour arrière, Ctrl + C, Ctrl + X, Ctrl + V,
     // Ctrl + D, Ctrl + Maj + O (diviser les formes, voir $diviser_formes), Ctrl + E (écraser les
-    // formes, voir $ecraser_formes), Ctrl + Z, Ctrl + Maj + Z
+    // formes, voir $ecraser_formes), Maj + H et Maj + V (inverser la sélection sur la largeur ou
+    // la hauteur, voir $inverser_selection, aussi dans le mode d édition), Ctrl + Z, Ctrl + Maj + Z
     // et Ctrl + Y. Ctrl + C et Ctrl + X sans nœud sélectionné
     // laissent faire le navigateur (copie d un texte sélectionné ailleurs). Ctrl + 0 fait comme
     // un clic sur le pourcentage du zoom (100 %, puis cadrage sur le contenu), même depuis un
@@ -9821,7 +10094,9 @@
             return
         }
         const action   =
-              !commande && touche === 'v'                                 ? () => $choisir_outil('selection')
+              !commande && evenement.shiftKey && touche === 'h'           ? () => $inverser_selection('x')
+            : !commande && evenement.shiftKey && touche === 'v'           ? () => $inverser_selection('y')
+            : !commande && touche === 'v'                                 ? () => $choisir_outil('selection')
             : !commande && touche === 'c'                                 ? () => $choisir_outil('copie')
             : !commande && touche === 't'                                 ? () => $choisir_outil('texte')
             : !commande && touche === 'b'                                 ? () => $choisir_outil('boite')

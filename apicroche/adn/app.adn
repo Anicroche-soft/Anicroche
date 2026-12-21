@@ -89,6 +89,10 @@ groupes_proprietes : {
         y                          : { type : nombre, defaut : 0 }
         # En degrés, dans le sens horaire, autour du centre du nœud (le site l écrit modulo 360)
         rotation                   : { type : nombre, defaut : 0 }
+        # Inversions du nœud sur sa largeur et sur sa hauteur (en miroir, son contenu compris),
+        # autour de son centre, avant sa rotation
+        inversion_horizontale      : { type : booleen, defaut : :( }
+        inversion_verticale        : { type : booleen, defaut : :( }
         # Ancrage d un nœud positionné sur chaque axe : ce qu il garde quand l atelier change la
         # taille de son parent (le cadre de sa rotation comprise) : sa distance au bord de début
         # (gauche, haut), au bord de fin (droite, bas), aux deux (sa taille change), son écart
@@ -362,21 +366,23 @@ types_formats : {
                     nombre_blocs : 1-1
                     marques      : []
                 }
-                police           : { valeur : serif }
-                taille_texte     : { valeur : 24 }
-                interligne       : { valeur : 1 }
-                positionne       : { valeur : :( }
-                largeur_mode     : { valeur : contenant }
-                hauteur_mode     : { valeur : contenu }
-                marge_haut       : { valeur : 0 }
-                marge_droite     : { valeur : 0 }
-                marge_bas        : { valeur : 0 }
-                marge_gauche     : { valeur : 0 }
-                ecart_vertical   : { valeur : 12 }
-                ecart_horizontal : { valeur : 12 }
-                rogner           : { valeur : :( }
-                peintures        : { valeur : [] }
-                rotation         : { valeur : 0 }
+                police                : { valeur : serif }
+                taille_texte          : { valeur : 24 }
+                interligne            : { valeur : 1 }
+                positionne            : { valeur : :( }
+                largeur_mode          : { valeur : contenant }
+                hauteur_mode          : { valeur : contenu }
+                marge_haut            : { valeur : 0 }
+                marge_droite          : { valeur : 0 }
+                marge_bas             : { valeur : 0 }
+                marge_gauche          : { valeur : 0 }
+                ecart_vertical        : { valeur : 12 }
+                ecart_horizontal      : { valeur : 12 }
+                rogner                : { valeur : :( }
+                peintures             : { valeur : [] }
+                rotation              : { valeur : 0 }
+                inversion_horizontale : { valeur : :( }
+                inversion_verticale   : { valeur : :( }
             }
         }
     }
@@ -408,21 +414,23 @@ types_formats : {
                 contenu : {
                     marques : [ gras, italique, souligne, barre, lien ]
                 }
-                positionne       : { valeur : :( }
-                largeur_mode     : { valeur : contenant }
-                hauteur_mode     : { valeur : contenu }
-                marge_haut       : { valeur : 0 }
-                marge_droite     : { valeur : 0 }
-                marge_bas        : { valeur : 0 }
-                marge_gauche     : { valeur : 0 }
-                ecart_vertical   : { valeur : 8 }
-                ecart_horizontal : { valeur : 8 }
-                rogner           : { valeur : :( }
-                police           : { valeur : sans }
-                taille_texte     : { valeur : 16 }
-                interligne       : { valeur : 1.25 }
-                peintures        : { valeur : [] }
-                rotation         : { valeur : 0 }
+                positionne            : { valeur : :( }
+                largeur_mode          : { valeur : contenant }
+                hauteur_mode          : { valeur : contenu }
+                marge_haut            : { valeur : 0 }
+                marge_droite          : { valeur : 0 }
+                marge_bas             : { valeur : 0 }
+                marge_gauche          : { valeur : 0 }
+                ecart_vertical        : { valeur : 8 }
+                ecart_horizontal      : { valeur : 8 }
+                rogner                : { valeur : :( }
+                police                : { valeur : sans }
+                taille_texte          : { valeur : 16 }
+                interligne            : { valeur : 1.25 }
+                peintures             : { valeur : [] }
+                rotation              : { valeur : 0 }
+                inversion_horizontale : { valeur : :( }
+                inversion_verticale   : { valeur : :( }
             }
         }
     }
