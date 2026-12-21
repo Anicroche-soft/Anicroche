@@ -3,11 +3,6 @@
         width: 1rem;
         height: 1rem;
     }
-
-    .icone-inversion-horizontale .plein {
-        fill: var(--c-flux);
-        transition: fill var(--d-animation);
-    }
 ]
 
 <svg .icone .icone-inversion-horizontale viewBox="0 0 16 16">
